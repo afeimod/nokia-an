@@ -61,8 +61,8 @@ public class MainActivity extends Activity {
         }
         void rect(int color,float x,float y,float w,float h){p.setShader(null);p.setColor(color);p.setAlpha(255);c.drawRect(x,y,x+w,y+h,p);}
         void round(int color,float x,float y,float w,float h,float radius){p.setShader(null);p.setColor(color);c.drawRoundRect(x,y,x+w,y+h,radius,radius,p);}
-        void text(String s,float x,float y,float size,int color,boolean bold){p.setShader(null);p.setColor(color);p.setTypeface(Typeface.create("sans-serif",bold?1:0));p.setTextSize(size);p.setTextAlign(Paint.Align.LEFT);c.drawText(s,x,y,p);}
-        void center(String s,float x,float y,float size,int color){p.setShader(null);p.setColor(color);p.setTypeface(Typeface.create("sans-serif",0));p.setTextSize(size);p.setTextAlign(Paint.Align.CENTER);c.drawText(s,x,y,p);p.setTextAlign(Paint.Align.LEFT);}
+        void text(String s,float x,float y,float size,int color,boolean bold){p.setShader(null);p.setColor(color);p.setTypeface(Typeface.create("sans-serif",bold?Typeface.BOLD:Typeface.NORMAL));p.setTextSize(size);p.setTextAlign(Paint.Align.LEFT);c.drawText(s,x,y,p);}
+        void center(String s,float x,float y,float size,int color){p.setShader(null);p.setColor(color);p.setTypeface(Typeface.create("sans-serif",Typeface.NORMAL));p.setTextSize(size);p.setTextAlign(Paint.Align.CENTER);c.drawText(s,x,y,p);p.setTextAlign(Paint.Align.LEFT);}
         void wallpaper(){boolean dark=getPreferences(0).getBoolean("dark",false);p.setShader(new LinearGradient(0,0,100,416,dark?new int[]{0xff001a4b,0xff074987,0xff197a9e}:new int[]{0xff00449b,0xff0866b8,0xff64c99b},null,Shader.TileMode.CLAMP));c.drawRect(0,0,352,416,p);p.setShader(null);p.setColor(0x30cbeaff);c.drawOval(new RectF(-12,220,169,295),p);c.drawOval(new RectF(27,260,265,376),p);c.drawOval(new RectF(155,142,335,175),p);}
         void status(String title){rect(0x22002d79,0,0,352,39);text(title,47,29,27,WHITE,false);
             for(int i=0;i<7;i++){round(WHITE,2,i*4+2,13-i,3,1);round(WHITE,338+i,i*4+2,13-i,3,1);}text("♧",18,32,17,WHITE,false);
