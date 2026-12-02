@@ -1,0 +1,50 @@
+name: Android APK (manual)
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_type:
+        description: Android build variant
+        required: true
+        default: debug
+        type: choice
+        options:
+          - debug
+          - release
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Build and check APK
+        env:
+          BUILD_TYPE: ${{ inputs.build_type }}
+        run: |
+          if [ "$BUILD_TYPE" = "release" ]; then
+            gradle --no-daemon :app:assembleRelease :app:testReleaseUnitTest :app:lintRelease
+          else
+            gradle --no-daemon :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
+          fi
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: nokia-ultra-${{ inputs.build_type }}-apk
+          path: app/build/outputs/apk/${{ inputs.build_type }}/*.apk
+          if-no-files-found: error
+          retention-days: 14
