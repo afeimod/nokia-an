@@ -1,0 +1,3 @@
+[submodule "runtime/eka"]
+	path = runtime/eka
+	url = https://github.com/afeimod/EKA2L1-Mod.git

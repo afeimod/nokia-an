@@ -1,0 +1,83 @@
+{
+  "format": "PCM signed 16-bit little-endian, mono, 22050 Hz",
+  "source": "Original deterministic procedural synthesis; no sampled handset recordings",
+  "nokiaTune": true,
+  "generator": "tools/generate-nokia-sounds.py",
+  "nokiaTuneSource": {
+    "composer": "Francisco Tarrega",
+    "composition": "Gran Vals",
+    "measures": "13-16",
+    "historicalScore": "Boije collection, Antich y Tena, plate A.y.T. 360 (IMSLP #44650)",
+    "catalogUrl": "https://cn.imslp.org/wiki/Gran_vals_(T%C3%A1rrega,_Francisco)",
+    "notesMidi": [
+      76,
+      74,
+      66,
+      68,
+      73,
+      71,
+      62,
+      64,
+      71,
+      69,
+      61,
+      64,
+      69
+    ],
+    "quarterNoteBeats": [
+      0.5,
+      0.5,
+      1,
+      1,
+      0.5,
+      0.5,
+      1,
+      1,
+      0.5,
+      0.5,
+      1,
+      1,
+      3
+    ],
+    "tempoQuarterBpm": 225,
+    "performance": "New procedural monophonic synthesis, not an original Nokia recording"
+  },
+  "effects": {
+    "move": {
+      "file": "move.wav",
+      "frames": 1103,
+      "seconds": 0.05,
+      "sha256": "8e111f65658af6276b085d187204858fe608aad537e4ad816528aa6fe5e6bd6b"
+    },
+    "confirm": {
+      "file": "confirm.wav",
+      "frames": 3439,
+      "seconds": 0.156,
+      "sha256": "b65aa5a13f7c6d3e64ba68d0a5efd8eb427d3c69260d13ebea824083d1831168"
+    },
+    "back": {
+      "file": "back.wav",
+      "frames": 2777,
+      "seconds": 0.1259,
+      "sha256": "3dc15bd019d0dec4c6d2287f252adbc45b716b55179886cf7936b53eb587d5bd"
+    },
+    "error": {
+      "file": "error.wav",
+      "frames": 5733,
+      "seconds": 0.26,
+      "sha256": "e39fda8e57027666f1161feefc024fabf0145100d29acc89b28814c30e200ca2"
+    },
+    "startup": {
+      "file": "startup.wav",
+      "frames": 16030,
+      "seconds": 0.727,
+      "sha256": "692b799a038963764d72002c4367ba97e9d9bbb8dc08ea07f6f6f614d9c3b644"
+    },
+    "ringtone": {
+      "file": "ringtone.wav",
+      "frames": 83790,
+      "seconds": 3.8,
+      "sha256": "c94155ee810e76783d9e0545b78b7a3078dfedd56aa47fd02d9fc5e2879af065"
+    }
+  }
+}

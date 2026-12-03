@@ -1,0 +1,27 @@
+THIRD-PARTY RESOURCE NOTICE
+
+Ruffle self-hosted web player
+  Package: @ruffle-rs/ruffle 0.8.0
+  Source tarball: https://registry.npmjs.org/@ruffle-rs/ruffle/-/ruffle-0.8.0.tgz
+  Upstream: https://github.com/ruffle-rs/ruffle (package gitHead cd4cb8f45f144d5a9209f496ee09b60ad136b5b3)
+  Package license expression: MIT OR Apache-2.0
+  The complete upstream LICENSE_MIT and LICENSE_APACHE texts are included beside the player assets.
+
+Bundled runtime files and SHA-256:
+  ruffle.js
+    3abfdeee9373e3ad654973d31cbb255d75dfdcbf44124d5d9882f026d99bc8b7
+  ruffle_web_bg.QDRSAAAZ.wasm
+    ab23c8d226603425f4f4b620aa035c64df46dba9e8149e7e33ef54e0a25547cb
+  ruffle_web-wasm_mvp_bg.UMWKJ7EM.wasm
+    070f9859d2ebe421388cc437ccf950fe98c344850ba91faf340730a00e14df44
+
+The downloaded npm archive SHA-512 (hex) was:
+  ccdde2d471634ab1f4561754973d1ce45776695a98cf8a604385259a6789fc6742708760225e2e58e74fc06f8ba14ff826eb8d0273de723b682db8224934420b
+Its registry integrity field was sha512-zN3i1HFjSrH0VhdUlz0c5Fd2aVqYz4pgQ4UlmmeJ/GdCcIdgIl4uWOdPwG+LoU/4JuuNAnPecjtoLbgiSTRCCw==.
+
+Reference implementation inspected (not copied):
+  https://github.com/afeimod/AnwindWeb
+  Shallow-cloned commit: 9a7b299ca767450f77130d06ea1f92a524cd10ef
+  The cloned project tree did not contain a top-level LICENSE file. No source code, fonts, or Ruffle binaries from that repository are redistributed here.
+
+The BrowserPanel Java implementation and its small local-page bootstrap are original project code, not copied from AnwindWeb.

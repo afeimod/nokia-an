@@ -24,6 +24,8 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+        with:
+          submodules: recursive
       - name: Set up Java
         uses: actions/setup-java@v5
         with:
@@ -53,7 +55,9 @@ jobs:
           # yes may exit with SIGPIPE once sdkmanager finishes. Preserve the
           # sdkmanager exit status rather than failing on yes (exit 141).
           (set +o pipefail; yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses > /dev/null)
-          "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platform-tools" "platforms;android-35" "build-tools;35.0.0" "ndk;30.0.16248370"
+      - name: Verify pinned EKA runtime files
+        run: python3 tools/fetch-eka-runtime.py --check
       - name: Build and check APK
         env:
           BUILD_TYPE: ${{ inputs.build_type }}

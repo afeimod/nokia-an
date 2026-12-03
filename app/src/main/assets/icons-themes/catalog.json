@@ -1,0 +1,71 @@
+{
+  "format": "128x128 RGBA PNG; transparent silhouette and original alpha preserved",
+  "source": "Project-authored tools/draw-s60-icons.py and assets/icons/*.png",
+  "generator": "tools/generate-nokia-themes.py (Python standard library)",
+  "styles": [
+    {
+      "key": "classic",
+      "name": "经典原色",
+      "assetPath": "icons/"
+    },
+    {
+      "key": "deep-blue",
+      "name": "冰蓝钢色",
+      "assetPath": "icons-themes/deep-blue/"
+    },
+    {
+      "key": "violet",
+      "name": "紫晶铜色",
+      "assetPath": "icons-themes/violet/"
+    }
+  ],
+  "originalSha256": {
+    "messages.png": "2c38c8f61a10eca718bcf22f7fbd81edea93a8d964de20210a29f2c3fb9935fe",
+    "contacts.png": "8ed7df0a74d40b3cd2b5fb8d784d82934db376deceec127599adcdfb320fda56",
+    "calendar.png": "26bc105c6137370137aa3e8e211db71059e357b3e4730a4cbcd647dca7ab4c98",
+    "media-tools.png": "f29d3bb0dd34d60fc1db3670d4dcfb9ef1a3ba13205d2d85a1e5c96b26ef6e8c",
+    "tools.png": "d3089489d27beb2d1efba8927020d894a83505c4d3f74cf8b91ec1692055f4d8",
+    "connections.png": "d42ff96aa781448188c88f50a0433a8c1fb3631ad7cb6898e72b668fe13ed2cf",
+    "games.png": "218f45b6dfa417570637d9331656a24cb910d1705445d2fe3a8fe6ff274b3d90",
+    "notes.png": "d6dfedc45d4789fd9a76b8cb9f44ba62913aacdbfd9f73619e32d50110c29e33",
+    "browser.png": "59d63d7b47763494821c1098216af9cdc8f488c8622ea224bebd340314fc6c71",
+    "file-manager.png": "57f5cfe949994b41a06f2e921ff7af7c440994a72295a9a934cb8ecacdcfcc43",
+    "help.png": "67aecf67767dc89ffc5c6aab25aaf93e3beefccb90584ce4416586e7c53c87db",
+    "installer.png": "24ae14f43cfc3fa016763f59e291c309939f091ab8063e5185b89ccd38f3ef9a",
+    "app-manager.png": "73ce3ba33b6ebc52346caa0041235a0d80c1a7d5ce5c6cff5f647e9d369ae84c",
+    "memory-card.png": "44594a17156b74fba028c5a4d90ab4eca98ce07fa791739b087ef5ff7b1dd878",
+    "transfer.png": "425737b6979d527495a034b0e5d220cffb4603cf2217a6b38e99f722968f99b2",
+    "profiles.png": "84ff1db3e12629354d8c973dba3c2c5190f9f1acd650427387f7496836fc65c6",
+    "settings.png": "f67df74fcd5ddb2d4cd0fa2abf4e726a60b09489b8383d0fe3af9e2358dd4019",
+    "themes.png": "b7a3646b61ba8957b4cb8b55d3d249848b4d9ffc0cf7377519d1e504594b93e0",
+    "directory.png": "35f90b15b97a3e101bc5e1a0c9977918f58b5e20a2291d3475380c938c052d41",
+    "speed-dial.png": "e8decdb44aa8604509692535cde5ec712f0b34047ce4dd267beaececb5f2f0dd",
+    "wizard.png": "9b0081445b319c15681a534095dd163bff507c03ec119ab646e1a905b5508e29",
+    "position.png": "27c203f96d469c8af18ceed98b75fd826738e70c9c08af6b95f9f2cec49f03cb",
+    "compass.png": "1b51ca69fed7a974c36e2899d3e9accd175c444c69c37c5c0fafb3bdb245328b",
+    "landmarks.png": "44042d8979f117a8899fdcdc63dd193d96a633ff8fedfb3186edf1a451d44b6c",
+    "calculator.png": "7063aa47fdd27a88bd0555d02c67cbb696fce7414641c258642f931aff71969e",
+    "alarm.png": "9fcb04fe9d400f2f403ea3df5cf5f1adb65bac05bd1a2e8c445f01cb02b89799",
+    "bluetooth.png": "e3aa9babca6464442bc955e68858022a8eb761508ea06ab1ce2ae50a865d606c",
+    "infrared.png": "bdaddaec130b17f4941728f8cde94f9a0b7c2c00e0bab78e3b18f1c4d20879a8",
+    "usb.png": "9acabebe4bdc5f308137731dd0f5d453555c50515ae6575b3f1a126574dc5bf0",
+    "modem.png": "4cabadd5ac4fa16896008729614a933b27c50f0a4d0443e37e37862fca5e6f8e",
+    "connection-manager.png": "523b262c205fed9c5e8c28e37bdf527fe4786c5f0dad5e6e2797b21df88f26a2",
+    "device-manager.png": "1a7f9330246d02e205d01ce015352349248121d6afb1b4a8a7d5cf714c20ce5f",
+    "voip.png": "ad3384cca224ef56b2e7fc7d588be51603afe703291e38231c3d6c2c738a9b4f",
+    "ptt.png": "1a0fdc2fba743b1b871cf86f3dfb6cca7f3b252ed0833c4d5f5a5b7016d6e8fb",
+    "chat.png": "781d0f8d63ad704100a241b55241e5f7e9d09fa0e457e6f0671a9d703a8185ab",
+    "sync.png": "6ac4a8ee463285869fd052940fd6232585fea4ea2a79751d752940f4f7b07b06",
+    "multimedia.png": "f91efd331916989356f7d51842b075e17e5193049c3911ddd892c3661eb2c7d9",
+    "realplayer.png": "396b0941664d2da2231012b246290659528c01b48752fd8262958209048989dd",
+    "music.png": "46531a0beb8b574e396637ec1de0634437c1dac776c64e5990de64a9ba5cd038",
+    "recorder.png": "f85ec5cf0a4829cab7154d96293a826368fafce6e2918874309c8db745b12499",
+    "services.png": "59d63d7b47763494821c1098216af9cdc8f488c8622ea224bebd340314fc6c71",
+    "flash.png": "70793b189c939a1d5a4c752bd056125a403ec27376c4cf20cc954976c7a7c984",
+    "clock.png": "ef02c2656a6c89116d95f93cf28f06abf250958c9e5a0aa3a08a46a4585c615d",
+    "album.png": "14b550ff5169a74d65425b7d51fbccb08c33b9af651e3a248fca2f9d51688f5d",
+    "video.png": "04844da044063e35336498d28e9bf070b2128a88b7483085c627244889e58879",
+    "camera.png": "98e488294d312650b2d9c47d350e7b9918aa742d69b7b1bf7ae2c55a6be416ac",
+    "snake.png": "55f4cebc02fb365a9b65ab912fdc8dcf837fb03c8e37c4a91745b838bc8dcaaa"
+  }
+}

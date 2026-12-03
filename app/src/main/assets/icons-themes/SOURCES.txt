@@ -1,0 +1,19 @@
+S60 icon color themes — project-authored artwork
+
+The 47 source application icons are original transparent vectors authored in
+this project by tools/draw-s60-icons.py and stored in assets/icons/. The two
+new sets derive only from those local originals; no JPEG screenshot, downloaded
+icon pack, font glyph, brand resource bundle, or third-party texture is sampled.
+
+The deterministic standard-library tool tools/generate-nokia-themes.py creates:
+- deep-blue / 冰蓝钢色: icy steel neutral surfaces and blue/cyan enamel.
+- violet / 紫晶铜色: amethyst/lavender surfaces with warm copper/gold accents.
+
+Each set contains 47 actual 128x128 RGBA PNG images, not runtime tint declarations.
+Local shading, bevels, silhouettes and all original alpha bytes are retained so
+small S60 menu icons remain readable. The original icons directory is never
+written by this tool. The default classic style still loads that original path.
+
+No new third-party material or additional third-party license is introduced.
+catalog.json contains source SHA-256 digests and theme metadata; each style's
+manifest mirrors the original application label-to-file mapping.
