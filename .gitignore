@@ -11,3 +11,6 @@ captures/
 **/__pycache__/
 *.pyc
 /预置包.zip
+
+# Local APK builds and release artifacts; distribute them through GitHub Releases.
+/dist/
