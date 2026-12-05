@@ -30,17 +30,25 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     implements DeviceServices.Listener {
   private final Handler handler = new Handler(Looper.getMainLooper());
   private final ExecutorService worker = Executors.newSingleThreadExecutor();
+  private final ExecutorService imageWorker = Executors.newSingleThreadExecutor();
   private final HashMap<String, Bitmap> assets = new HashMap<>();
   private final ArrayDeque<Runnable> history = new ArrayDeque<>();
   private DeviceServices device;
   private CellularStatus cellular;
   private JSONObject iconFiles = new JSONObject();
   private EkaRuntime eka;
-  private volatile boolean nativeRunning, javaRunning;
+  private volatile boolean nativeRunning, javaRunning, nativeClosePending;
+  private volatile boolean nativeLaunchReady;
+  private volatile long nativeSessionGeneration;
+  private volatile long javaSessionGeneration;
+  private volatile String javaTaskId = "";
+  private volatile boolean javaClosePending;
+  private volatile String nativeTaskId = "";
   private boolean nativeAttached;
   private Surface nativeSurface;
   private TextureView nativeTexture;
   private String runtimeHeld = "";
+  private final LinkedHashSet<String> runtimePressedKeys = new LinkedHashSet<>();
   private volatile CountDownLatch nativePermission;
   private volatile boolean nativePermissionGranted;
   private long questionId;
@@ -52,6 +60,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
 
   private Shell shell;
   private FrameLayout lcd, body, overlay;
+  private final WeakHashMap<View, int[]> overlayPreferredSizes = new WeakHashMap<>();
   private View overlayLastFocus, browserLastFocus, pendingMediaMenuParent;
   private Runnable mediaMenuRoot, overlayMenuBack;
   private LinearLayout page;
@@ -64,8 +73,22 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       overlayCancel,
       overlaySubmit;
   private String pageName = "", dial = "", messageAddress = "", filter = "";
+  private int editingDraftIndex = -1;
   private boolean powered, booting, resumed, muted;
-  private int theme, index, columns = 1, pageEpoch;
+  private boolean keyVibration = true;
+  private HandsetModel handset = HandsetModel.ULTRA;
+  private HandsetGuideView handsetGuide;
+  private int homeShortcutIndex;
+  private int theme, index, columns = 1;
+  private volatile int pageEpoch;
+  private String themeFont = "system";
+  private String lcdRotationMode = "auto";
+  private int lcdRotation, lcdSensorRotation;
+  private OrientationEventListener lcdOrientationListener;
+  private final LcdAutoRotationPolicy lcdAutoRotation = new LcdAutoRotationPolicy();
+  private final Runnable lcdRotationCommit = this::commitLcdAutoRotation;
+  private Calendar calendarMonth;
+  private TextView calendarLunarLabel;
   private long choiceGeneration;
   private int mediaMenuRootIndex;
   private String iconStyle = "auto";
@@ -73,7 +96,12 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
   private long lastHandsetKeySound = -1000;
   private List<DeviceServices.Row> folderRows, cachedGames;
   private Map<String, Bitmap> cachedGameIcons = Collections.emptyMap();
-  private long installedAppsGeneration;
+  private final InstalledCatalogLoadPolicy installedCatalog = new InstalledCatalogLoadPolicy();
+  private volatile boolean installedCatalogDestroyed;
+  private volatile boolean runtimePackageBusy;
+  private String installedCatalogError;
+  private Runnable installedCatalogPageRefresh;
+  private int installedCatalogPageEpoch;
   private final HashMap<String, String> folderSelections = new HashMap<>();
   private final ArrayList<View> choices = new ArrayList<>();
   private final ArrayList<Runnable> actions = new ArrayList<>();
@@ -89,13 +117,28 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
   private int wallpaperImportGeneration;
   private static final int WALLPAPER_IMAGE = 6030, WALLPAPER_VIDEO = 6031;
   private static final int MEDIA_FILES = 6032, MEDIA_PERMISSION = 6033, SOUND_FILE = 6034;
+  private static final int CALL_BACKGROUND_IMAGE = 6035, THEME_FONT_FILE = 6036;
+  private Bitmap callBackgroundBitmap;
   private Surface videoSurface;
   private CameraPanel camera;
   private MediaRecorder recorder;
   private BrowserPanel browser;
   private String browserHeld = "";
+  private final LinkedHashMap<String, TaskSession> taskSessions = new LinkedHashMap<>();
+  private final HashMap<String, View> retainedTaskViews = new HashMap<>();
+  private final HashMap<String, Bitmap> retainedTaskIcons = new HashMap<>();
+  private final HashMap<String, Boolean> retainedBrowserFullscreen = new HashMap<>();
+  private String activeTaskId = "";
+  private boolean taskSwitcherOpen;
+  private int taskSwitcherIndex;
+  private final ArrayList<TaskSession> taskSwitcherSnapshot = new ArrayList<>();
+  private FrameLayout javaViewport;
   private EditText editing;
   private LinearLayout keyboard;
+  private final ArrayList<EditText> formFields = new ArrayList<>();
+  private View formSelection;
+  private boolean calculatorKeyboard;
+  private DirectionAction pageDirection;
   private String inputMode = "123";
   private String pendingPermission = "";
   private long lastTap;
@@ -126,7 +169,13 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     getWindow().addFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM);
     setVolumeControlStream(AudioManager.STREAM_MUSIC);
     theme = getPreferences(0).getInt("theme", 0);
+    lcdRotationMode =
+        LcdDisplayPolicy.normalizeMode(getPreferences(0).getString("lcd-rotation", "auto"));
+    lcdRotation = LcdDisplayPolicy.rotation(lcdRotationMode, 0);
+    themeFont = ThemeTypography.normalizeKey(getPreferences(0).getString("theme_font", "system"));
     muted = getPreferences(0).getBoolean("muted", false);
+    keyVibration = getPreferences(0).getBoolean("key-vibration", true);
+    handset = HandsetModel.fromId(getPreferences(0).getString("handset-model", "ultra"));
     iconStyle = getPreferences(0).getString("icon-style", "auto");
     soundEffects = new NokiaSoundEffects(this);
     soundEffects.setMuted(muted);
@@ -146,13 +195,26 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     lcd.setOutlineProvider(
         new ViewOutlineProvider() {
           public void getOutline(View v, Outline o) {
-            o.setRoundRect(0, 0, 352, 416, 12);
+            o.setRoundRect(0, 0, v.getWidth(), v.getHeight(), 12);
           }
         });
     shell.addView(lcd);
     setContentView(shell);
-    UltraCallService.changed = () -> runOnUiThread(this::callPage);
+    lcdOrientationListener =
+        new OrientationEventListener(this) {
+          @Override
+          public void onOrientationChanged(int orientation) {
+            if (!resumed || !"auto".equals(lcdRotationMode)) return;
+            lcdSensorRotation = lcdAutoRotation.update(orientation, SystemClock.elapsedRealtime());
+            setLcdRotation(LcdDisplayPolicy.rotation(lcdRotationMode, lcdSensorRotation));
+            scheduleLcdAutoRotation();
+          }
+        };
+    UltraCallService.changed = () -> runOnUiThread(this::refreshCallPageIfVisible);
+    UltraCallService.audioChanged = () -> runOnUiThread(this::refreshCallPageIfVisible);
     handleIntent(getIntent());
+    if (!powered && !getPreferences(0).getBoolean("handset-guide-seen", false)) showHandsetGuide();
+    requestInstalledAppsRefresh();
   }
 
   /** Keep the handset edge-to-edge, including display cutouts and after system dialogs. */
@@ -178,14 +240,22 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
   @Override
   public void onWindowFocusChanged(boolean hasFocus) {
     super.onWindowFocusChanged(hasFocus);
-    if (hasFocus) enterImmersiveMode();
+    if (hasFocus) {
+      enterImmersiveMode();
+      restoreLcdGeometry();
+    }
   }
 
   private void loadAssets() {
-    try (InputStream in = getAssets().open("images/nokia-ultra-body.webp")) {
-      assets.put("nokia-ultra-body.webp", BitmapFactory.decodeStream(in));
-    } catch (IOException e) {
-      throw new IllegalStateException("无法读取机身图片", e);
+    for (HandsetModel model : HandsetModel.all()) {
+      String name = model.assetName;
+      try (InputStream in = getAssets().open("images/" + name)) {
+        Bitmap image = BitmapFactory.decodeStream(in);
+        if (image == null) throw new IOException("无法解码 " + name);
+        assets.put(name, image);
+      } catch (IOException e) {
+        throw new IllegalStateException("无法读取机身图片", e);
+      }
     }
     try (Reader in = new InputStreamReader(getAssets().open("icons/manifest.json"), "UTF-8")) {
       StringBuilder json = new StringBuilder();
@@ -226,6 +296,11 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     super.onResume();
     resumed = true;
     enterImmersiveMode();
+    resetLcdAutoRotation();
+    if (lcdOrientationListener != null
+        && lcdOrientationListener.canDetectOrientation()
+        && "auto".equals(lcdRotationMode)) lcdOrientationListener.enable();
+    restoreLcdGeometry();
     cellular.start();
     soundEffects.onResume();
     if (browser != null) browser.onResume();
@@ -249,6 +324,8 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
   @Override
   public void onPause() {
     resumed = false;
+    if (lcdOrientationListener != null) lcdOrientationListener.disable();
+    resetLcdAutoRotation();
     if (themeBackdrop != null) themeBackdrop.pause();
     cellular.stop();
     soundEffects.onPause();
@@ -268,7 +345,14 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
 
   @Override
   protected void onDestroy() {
+    installedCatalogDestroyed = true;
+    installedCatalog.destroy();
+    installedCatalogPageRefresh = null;
     UltraCallService.changed = null;
+    UltraCallService.audioChanged = null;
+    if (lcdOrientationListener != null) lcdOrientationListener.disable();
+    resetLcdAutoRotation();
+    discardTaskSessions();
     releaseContent();
     releaseBackdrop();
     releaseBoot();
@@ -281,6 +365,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     if (nativePermission != null) nativePermission.countDown();
     handler.removeCallbacksAndMessages(null);
     worker.shutdown();
+    imageWorker.shutdown();
     super.onDestroy();
   }
 
@@ -313,6 +398,12 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
   public void onActivityResult(int req, int result, Intent data) {
     super.onActivityResult(req, result, data);
     if (browser != null && browser.onActivityResult(req, result, data)) return;
+    if (req == CALL_BACKGROUND_IMAGE || req == THEME_FONT_FILE) {
+      if (result == RESULT_OK && data != null && data.getData() != null)
+        importAppearanceFile(data.getData(), req == THEME_FONT_FILE);
+      enterImmersiveMode();
+      return;
+    }
     if (req == WALLPAPER_IMAGE || req == WALLPAPER_VIDEO) {
       if (result == RESULT_OK && data != null && data.getData() != null)
         importWallpaper(data.getData(), req == WALLPAPER_VIDEO);
@@ -355,23 +446,32 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
   }
 
   private void applyColors() {
-    if (theme == 1) {
-      top = 0xff031a3c;
-      bottom = 0xff164869;
-      accent = 0xff78cedc;
-      ink = 0xff001d3b;
-    } else if (theme == 2) {
-      top = 0xff382050;
-      bottom = 0xff8c5889;
-      accent = 0xffefbadc;
-      ink = 0xff3a1245;
-    } else {
-      top = 0xff0754a5;
-      bottom = 0xff65c69b;
-      accent = 0xffb6ebdb;
-      ink = 0xff00346e;
+    theme = ShellThemes.normalizeIndex(theme);
+    top = ShellThemes.top(theme);
+    bottom = ShellThemes.bottom(theme);
+    accent = ShellThemes.accent(theme);
+    ink = ShellThemes.ink(theme);
+    fg = ShellThemes.foreground(theme);
+  }
+
+  private Drawable themeBackground() {
+    String path = ShellThemes.backgroundAsset(theme);
+    if (!path.isEmpty()) {
+      Bitmap image = assets.get(path);
+      if (image == null) {
+        try (InputStream in = getAssets().open(path)) {
+          image = BitmapFactory.decodeStream(in);
+          if (image != null) assets.put(path, image);
+        } catch (IOException ignored) {
+        }
+      }
+      if (image != null) {
+        BitmapDrawable drawable = new BitmapDrawable(getResources(), image);
+        drawable.setGravity(Gravity.FILL);
+        return drawable;
+      }
     }
-    fg = Color.WHITE;
+    return gradient(top, bottom);
   }
 
   private GradientDrawable gradient(int first, int last) {
@@ -385,8 +485,9 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     v.setTextColor(color);
     v.setGravity(Gravity.CENTER_VERTICAL);
     v.setFontFeatureSettings("kern");
-    v.setIncludeFontPadding(false);
+    v.setIncludeFontPadding(true);
     v.setSoundEffectsEnabled(false);
+    v.setTypeface(ThemeTypography.load(this, themeFont));
     return v;
   }
 
@@ -408,9 +509,96 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     if (mediaPanel != null) mediaPanel.onPause();
   }
 
+  private boolean hasLiveRuntimeTask() {
+    for (TaskSession session : taskSessions.values())
+      if (session.isLive() && session.isRuntime()) return true;
+    return false;
+  }
+
+  private TaskSession taskSession(String id) {
+    return id == null ? null : taskSessions.get(id);
+  }
+
+  private void registerTask(String id, TaskSession.Kind kind, String name, Bitmap icon) {
+    TaskSession session = taskSessions.get(id);
+    if (session == null || !session.isLive()) {
+      session = new TaskSession(id, kind, name);
+      taskSessions.put(id, session);
+    } else {
+      session.foreground();
+      session.updateTitle(name);
+    }
+    if (icon != null && !icon.isRecycled()) retainedTaskIcons.put(id, icon);
+    activeTaskId = id;
+  }
+
+  private void finishTask(String id) {
+    TaskSession session = taskSessions.remove(id);
+    if (session != null) session.finish();
+    retainedTaskViews.remove(id);
+    retainedTaskIcons.remove(id);
+    retainedBrowserFullscreen.remove(id);
+    if (id != null && id.equals(activeTaskId)) activeTaskId = "";
+  }
+
+  /** Keep the real host/view object alive while the ordinary LCD page is replaced. */
+  private void parkActiveTask() {
+    if (activeTaskId.isEmpty()) return;
+    TaskSession session = taskSessions.get(activeTaskId);
+    if (session == null || !session.isLive()) {
+      activeTaskId = "";
+      return;
+    }
+    String id = activeTaskId;
+    if (session.kind == TaskSession.Kind.BROWSER && browser != null) {
+      browser.releaseInputForOverlay();
+      browserHeld = "";
+      browser.pauseForTaskSwitch();
+      setBrowserImeEnabled(false);
+      if (browser.getParent() instanceof ViewGroup)
+        ((ViewGroup) browser.getParent()).removeView(browser);
+      retainedTaskViews.put(id, browser);
+      browser = null;
+      browserLastFocus = null;
+    } else if (session.kind == TaskSession.Kind.SYMBIAN && nativeTexture != null) {
+      releaseRuntimeInput();
+      if (nativeTexture.getParent() instanceof ViewGroup)
+        ((ViewGroup) nativeTexture.getParent()).removeView(nativeTexture);
+      retainedTaskViews.put(id, nativeTexture);
+      nativeTexture = null;
+    } else if (session.kind == TaskSession.Kind.JAVA && javaViewport != null) {
+      releaseRuntimeInput();
+      if (javaViewport.getParent() instanceof ViewGroup)
+        ((ViewGroup) javaViewport.getParent()).removeView(javaViewport);
+      retainedTaskViews.put(id, javaViewport);
+      javaViewport = null;
+    }
+    session.background();
+    activeTaskId = "";
+    updateBackdropPlayback();
+  }
+
+  private void discardTaskSessions() {
+    for (TaskSession session : taskSessions.values()) session.finish();
+    taskSessions.clear();
+    retainedTaskIcons.clear();
+    retainedBrowserFullscreen.clear();
+    activeTaskId = "";
+    if (browser != null) {
+      browser.destroy();
+      browser = null;
+    }
+    for (View view : retainedTaskViews.values())
+      if (view instanceof BrowserPanel) ((BrowserPanel) view).destroy();
+    retainedTaskViews.clear();
+    stopRuntime();
+    javaViewport = null;
+  }
+
   private void releaseContent() {
     pageEpoch++;
-    stopRuntime();
+    parkActiveTask();
+    if (!hasLiveRuntimeTask()) stopRuntime();
     snakeView = null;
     if (camera != null) {
       camera.close();
@@ -438,6 +626,9 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     }
     editing = null;
     keyboard = null;
+    formFields.clear();
+    formSelection = null;
+    pageDirection = null;
   }
 
   private void base(String name, Runnable redraw) {
@@ -453,6 +644,8 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     acceptAction = null;
     optionAction = null;
     pageName = name;
+    calendarMonth = null;
+    calendarLunarLabel = null;
     ttpodScreen = false;
     mediaMenuRoot = null;
     mediaMenuRootIndex = 0;
@@ -460,19 +653,20 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     currentPage = redraw;
     page = vertical();
     ensureThemeBackdrop();
-    if (themeBackdrop == null) page.setBackground(gradient(top, bottom));
+    if (themeBackdrop == null) page.setBackground(themeBackground());
     else page.setBackgroundColor(Color.TRANSPARENT);
-    lcd.addView(page, new FrameLayout.LayoutParams(352, 416));
+    lcd.addView(page, new FrameLayout.LayoutParams(-1, -1));
     updateBackdropPlayback();
     title = new StatusTitle();
     title.setText(name);
+    title.setTypeface(ThemeTypography.load(this, themeFont), Typeface.BOLD);
     refreshCellularHeader();
     title.setBackgroundColor(0x55001545);
     page.addView(title, new LinearLayout.LayoutParams(-1, 40));
     body = new FrameLayout(this);
     page.addView(body, new LinearLayout.LayoutParams(-1, 0, 1));
     LinearLayout footer = new LinearLayout(this);
-    footer.setBackground(gradient(accent, bottom));
+    footer.setBackground(gradient(accent, theme < ShellThemes.LEGACY_COUNT ? bottom : accent));
     left = label("选择", 25, ink);
     right = label("返回", 25, ink);
     left.setPadding(5, 0, 0, 0);
@@ -517,6 +711,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       else dismissOverlay();
       return;
     }
+    if (camera != null && camera.handleKey("BACK")) return;
     if (booting || !powered) return;
     if (browser != null && browser.onBackPressed()) return;
     if (!history.isEmpty()) history.pop().run();
@@ -533,30 +728,53 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
           () -> {
             if (resumed && powered && !booting && "待机".equals(pageName)) requestCellularAccess();
           });
+    ScrollView homeScroll = new ScrollView(this);
+    homeScroll.setFillViewport(true);
     LinearLayout content = vertical();
-    body.addView(content, new FrameLayout.LayoutParams(-1, -1));
-    TextView time = label(new SimpleDateFormat("HH:mm", Locale.CHINA).format(new Date()), 48, fg);
-    time.setTypeface(Typeface.DEFAULT_BOLD);
-    time.setPadding(18, 0, 0, 0);
-    content.addView(time, new LinearLayout.LayoutParams(-1, 57));
-    TextView date =
-        label(new SimpleDateFormat("yyyy/MM/dd E", Locale.CHINA).format(new Date()), 19, fg);
-    date.setPadding(18, 0, 0, 0);
+    homeScroll.addView(content);
+    body.addView(homeScroll, new FrameLayout.LayoutParams(-1, -1));
+    String clockStyle = getPreferences(0).getString("home-clock-style", "digital");
+    HomeClockView time = new HomeClockView(this, clockStyle, fg, accent);
+    time.setClockTypeface(ThemeTypography.load(this, themeFont));
+    time.setContentDescription("主页时钟，点按设置样式");
+    time.setOnClickListener(v -> push(this::homeClockSettings));
+    content.addView(
+        time, new LinearLayout.LayoutParams(-1, "digital".equals(clockStyle) ? 57 : 88));
+    Calendar now = Calendar.getInstance();
+    String dateText = new SimpleDateFormat("yyyy/MM/dd E", Locale.CHINA).format(now.getTime());
+    if (getPreferences(0).getBoolean("home-lunar", true)) dateText += "  " + lunarShort(now);
+    TextView date = label(dateText, 16, fg);
+    date.setPadding(12, 0, 0, 0);
+    date.setSingleLine(true);
+    date.setEllipsize(TextUtils.TruncateAt.END);
     content.addView(date, new LinearLayout.LayoutParams(-1, 31));
     LinearLayout row = new LinearLayout(this);
     content.addView(row, new LinearLayout.LayoutParams(-1, 62));
     columns = 6;
-    for (String s : shortcuts) {
-      Icon icon = new Icon(s, false);
+    for (int slot = 0; slot < shortcuts.length; slot++) {
+      final int position = slot;
+      String target = homeShortcutKey(slot), caption = homeShortcutTitle(slot);
+      Icon icon = new Icon(caption, false, homeShortcutIcon(target, caption));
+      icon.setContentDescription("快捷方式 " + (slot + 1) + "：" + caption);
       row.addView(icon, new LinearLayout.LayoutParams(0, 61, 1));
-      addChoice(icon, () -> push(() -> launch(s)));
+      addChoice(icon, () -> openHomeShortcut(position));
+      icon.setOnLongClickListener(
+          v -> {
+            push(() -> shortcutCategories(position));
+            return true;
+          });
     }
-    TextView info = label("▦  " + events().length() + " 项本地日程\n\n长按中间电源键 · 电源菜单", 19, fg);
-    info.setPadding(12, 20, 4, 4);
-    info.setGravity(Gravity.TOP);
-    content.addView(info, new LinearLayout.LayoutParams(-1, 0, 1));
+    TextView agenda = label("▦  " + events().length() + " 项本地日程  ›", 20, fg);
+    agenda.setPadding(12, 4, 8, 4);
+    content.addView(agenda, new LinearLayout.LayoutParams(-1, 54));
+    addChoice(agenda, () -> push(() -> calendarPage(0)));
+    String standbyHint = handset.usesEndAsPower() ? "长按红色挂机键 · 电源菜单" : "长按中间方形电源键 · 电源菜单";
+    TextView info = label(standbyHint + "\n使用说明与按键帮助  ›", 18, fg);
+    info.setPadding(12, 5, 8, 5);
+    content.addView(info, new LinearLayout.LayoutParams(-1, 76));
+    addChoice(info, () -> push(this::help));
     foot("信息", () -> push(() -> launch("信息")), "名片夹", () -> push(this::contacts));
-    select(0);
+    select(homeShortcutIndex);
   }
 
   private void menu(String name, String[] items) {
@@ -581,17 +799,17 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     if (grid) {
       for (int start = 0; start < rows.size(); start += 3) {
         LinearLayout line = new LinearLayout(this);
-        contents.addView(line, new LinearLayout.LayoutParams(-1, 84));
+        contents.addView(line, new LinearLayout.LayoutParams(-1, -2));
         for (int col = 0; col < 3; col++) {
           int position = start + col;
           if (position >= rows.size()) {
-            line.addView(new View(this), new LinearLayout.LayoutParams(0, 84, 1));
+            line.addView(new View(this), new LinearLayout.LayoutParams(0, -1, 1));
             continue;
           }
           DeviceServices.Row row = rows.get(position);
           Icon icon = new Icon(row.title, true, folderIcon(row, rowIcons));
           icon.setContentDescription(row.title + (row.detail.isEmpty() ? "" : "，" + row.detail));
-          line.addView(icon, new LinearLayout.LayoutParams(0, 84, 1));
+          line.addView(icon, new LinearLayout.LayoutParams(0, -2, 1));
           addChoice(icon, () -> open.accept(row));
         }
       }
@@ -599,8 +817,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       for (DeviceServices.Row row : rows) {
         TextView item = label(row.title + (row.detail.isEmpty() ? "" : "\n" + row.detail), 21, fg);
         item.setPadding(10, 5, 8, 5);
-        item.setMaxLines(2);
-        item.setEllipsize(TextUtils.TruncateAt.END);
+        item.setMinHeight(61);
         Bitmap bitmap = folderIcon(row, rowIcons);
         if (bitmap != null) {
           BitmapDrawable drawable = new BitmapDrawable(getResources(), bitmap);
@@ -608,7 +825,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
           item.setCompoundDrawables(drawable, null, null, null);
           item.setCompoundDrawablePadding(9);
         }
-        contents.addView(item, new LinearLayout.LayoutParams(-1, 61));
+        contents.addView(item, new LinearLayout.LayoutParams(-1, -2));
         addChoice(item, () -> open.accept(row));
       }
     }
@@ -645,10 +862,21 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
           if (redraw != null) redraw.run();
         });
     if (games) {
+      DeviceServices.Row selectedGame = selectedInstalledGame();
+      if (selectedGame != null) {
+        labels.add("卸载 " + selectedGame.title);
+        callbacks.add(() -> confirmUninstallGame(selectedGame));
+      }
+      labels.add("游戏设置");
+      callbacks.add(() -> push(this::gameSettings));
       labels.add("安装 SIS / Java");
       callbacks.add(() -> push(() -> fileRoots("")));
       labels.add("刷新游戏");
-      callbacks.add(this::runtimeManager);
+      callbacks.add(
+          () -> {
+            invalidateInstalledApps();
+            runtimeManager();
+          });
     }
     labels.add("图标风格");
     callbacks.add(() -> push(this::iconStyles));
@@ -699,6 +927,13 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     int previous = index;
     boolean hadSelection = previous < choices.size() && choices.get(previous).isSelected();
     index = ((n % choices.size()) + choices.size()) % choices.size();
+    if ("待机".equals(pageName)) {
+      if (index < shortcuts.length) homeShortcutIndex = index;
+      if (left != null) {
+        left.setText(index < shortcuts.length ? "信息" : "打开");
+        leftAction = index < shortcuts.length ? () -> push(() -> launch("信息")) : this::accept;
+      }
+    }
     for (int i = 0; i < choices.size(); i++) {
       View v = choices.get(i);
       boolean chosen = i == index;
@@ -717,6 +952,11 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     }
     if (folderRows != null && index < folderRows.size())
       folderSelections.put(pageName, folderRows.get(index).key);
+    if (calendarLunarLabel != null && calendarMonth != null && "日历".equals(pageName)) {
+      Calendar date = (Calendar) calendarMonth.clone();
+      date.set(Calendar.DAY_OF_MONTH, index + 1);
+      calendarLunarLabel.setText(lunarFull(date));
+    }
     if (hadSelection && previous != index) playEffect(NokiaSoundEffects.Effect.MOVE);
     View selected = choices.get(index);
     if (overlay == null && !selected.hasFocus()) selected.requestFocusFromTouch();
@@ -729,8 +969,24 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     chosen.requestRectangleOnScreen(new Rect(0, 0, chosen.getWidth(), chosen.getHeight()), true);
   }
 
+  private boolean isRuntimeForeground() {
+    return TaskPolicy.isRuntimeForeground(
+        taskSessions.get(activeTaskId), nativeRunning, javaRunning);
+  }
+
+  private boolean softwareKeyContext() {
+    return isRuntimeForeground();
+  }
+
+  private void keyHaptic(boolean longPress) {
+    if (shell != null && HandsetFeedbackPolicy.allowHaptics(keyVibration))
+      shell.performHapticFeedback(
+          longPress ? HapticFeedbackConstants.LONG_PRESS : HapticFeedbackConstants.VIRTUAL_KEY);
+  }
+
   private void playEffect(NokiaSoundEffects.Effect effect) {
-    if (soundEffects == null || !powered || booting || nativeRunning || javaRunning) return;
+    if (soundEffects == null
+        || !HandsetFeedbackPolicy.allowKeySound(powered, booting, softwareKeyContext())) return;
     // A handset press has already sounded; keep its resulting UI action from doubling the click.
     if ((effect == NokiaSoundEffects.Effect.MOVE
             || effect == NokiaSoundEffects.Effect.CONFIRM
@@ -741,8 +997,9 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
   }
 
   private void playKeySound() {
-    if (soundEffects != null && powered && !booting && soundEffects.playKey())
-      lastHandsetKeySound = SystemClock.uptimeMillis();
+    if (soundEffects != null
+        && HandsetFeedbackPolicy.allowKeySound(powered, booting, softwareKeyContext())
+        && soundEffects.playKey()) lastHandsetKeySound = SystemClock.uptimeMillis();
   }
 
   private void tapView(View v) {
@@ -769,12 +1026,18 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       return;
     }
     playEffect(NokiaSoundEffects.Effect.CONFIRM);
-    if (acceptAction != null) acceptAction.run();
+    if (formSelection != null && !(formSelection instanceof EditText)) {
+      formSelection.performClick();
+    } else if (acceptAction != null) acceptAction.run();
     else if (!actions.isEmpty()) actions.get(index).run();
   }
 
   interface RowAction {
     void accept(DeviceServices.Row row);
+  }
+
+  private interface DirectionAction {
+    void accept(String direction);
   }
 
   private void list(String name, List<DeviceServices.Row> rows, RowAction action, Runnable redraw) {
@@ -798,10 +1061,18 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       list.addView(empty, new LinearLayout.LayoutParams(-1, 100));
     }
     for (DeviceServices.Row row : rows) {
-      TextView item =
-          label(row.title + (row.detail.isEmpty() ? "" : "\n" + shorten(row.detail, 60)), 21, fg);
+      String text = row.title + (row.detail.isEmpty() ? "" : "\n" + row.detail);
+      SpannableString styled = new SpannableString(text);
+      if (!row.detail.isEmpty())
+        styled.setSpan(
+            new android.text.style.RelativeSizeSpan(.80f),
+            row.title.length() + 1,
+            text.length(),
+            Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+      TextView item = label("", 21, fg);
+      item.setText(styled);
       item.setPadding(10, 5, 8, 5);
-      item.setMaxLines(2);
+      item.setMinHeight(61);
       Bitmap icon = rowIcons.get(row.key);
       if (icon != null) {
         BitmapDrawable drawable = new BitmapDrawable(getResources(), icon);
@@ -809,7 +1080,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
         item.setCompoundDrawables(drawable, null, null, null);
         item.setCompoundDrawablePadding(9);
       }
-      list.addView(item, new LinearLayout.LayoutParams(-1, 61));
+      list.addView(item, new LinearLayout.LayoutParams(-1, -2));
       addChoice(item, () -> action.accept(row));
     }
     select(0);
@@ -826,6 +1097,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     overlaySubmit = null;
     overlayMenuBack = null;
     overlayLastFocus = null;
+    taskSwitcherOpen = false;
     if (overlay != null) {
       lcd.removeView(overlay);
       overlay = null;
@@ -834,6 +1106,10 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     if (powered && !choices.isEmpty() && index < choices.size()) {
       View selected = choices.get(index);
       if (selected.isAttachedToWindow() && selected.isSelected()) selected.requestFocusFromTouch();
+    } else if (formSelection != null && formSelection.isAttachedToWindow()) {
+      View selected = formSelection;
+      if (editing != null) editing.requestFocus();
+      selectFormControl(selected);
     }
     if (cancel != null) cancel.run();
   }
@@ -872,7 +1148,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     int textHeight = text.isEmpty() ? 0 : Math.min(190, 45 + (text.length() / 14) * 25);
     int cardHeight =
         Math.min(
-            376,
+            lcdContentHeight() - 24,
             floatingMediaMenu ? 16 + labels.length * 34 : 52 + textHeight + labels.length * 41);
     FrameLayout.LayoutParams cp = new FrameLayout.LayoutParams(328, cardHeight, Gravity.CENTER);
     if (ttpodScreen) {
@@ -894,14 +1170,14 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       overlay.addView(parentMenu, pp);
     }
     overlay.addView(card, cp);
-    TextView heading = label(name, 25, fg);
+    TextView heading = label(name, 25, ttpodScreen ? TtpodUi.FG : fg);
     heading.setSingleLine(true);
     heading.setEllipsize(TextUtils.TruncateAt.END);
-    heading.setTypeface(Typeface.DEFAULT_BOLD);
+    heading.setTypeface(ThemeTypography.load(MainActivity.this, themeFont), Typeface.BOLD);
     if (!floatingMediaMenu) card.addView(heading, new LinearLayout.LayoutParams(-1, 36));
     if (!text.isEmpty()) {
       ScrollView messageScroll = new ScrollView(this);
-      TextView message = label(text, 20, fg);
+      TextView message = label(text, 20, ttpodScreen ? TtpodUi.FG : fg);
       message.setGravity(Gravity.TOP);
       message.setPadding(0, 5, 0, 8);
       messageScroll.addView(message, new ScrollView.LayoutParams(-1, -2));
@@ -923,10 +1199,9 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
               floatingMediaMenu ? 18 : ttpodScreen ? 20 : 22,
               ttpodScreen ? TtpodUi.FG : fg);
       button.setGravity(Gravity.CENTER_VERTICAL);
-      button.setPadding(8, 0, 8, 0);
-      button.setSingleLine(true);
-      button.setEllipsize(TextUtils.TruncateAt.END);
-      LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-1, floatingMediaMenu ? 30 : 36);
+      button.setPadding(8, 3, 8, 3);
+      button.setMinHeight(floatingMediaMenu ? 30 : 36);
+      LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-1, -2);
       bp.topMargin = floatingMediaMenu ? 4 : 5;
       content.addView(button, bp);
       button.setFocusable(true);
@@ -1089,7 +1364,36 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
         address();
         break;
       case "设置":
-        menu(action, new String[] {"主题模式", "情景模式", "显示", "日期和时间", "蓝牙", "连接管理", "声音开关", "默认电话"});
+        menu(
+            action,
+            new String[] {
+              "机身外观", "屏幕旋转", "按键震动", "主题模式", "主题字体", "主页设置", "通话背景", "情景模式", "显示", "日期和时间", "蓝牙",
+              "连接管理", "声音开关", "游戏设置", "默认电话", "使用向导"
+            });
+        break;
+      case "游戏设置":
+        gameSettings();
+        break;
+      case "机身外观":
+        handsetSettings();
+        break;
+      case "屏幕旋转":
+        rotationSettings();
+        break;
+      case "按键震动":
+        vibrationSettings();
+        break;
+      case "主页设置":
+        homeSettings();
+        break;
+      case "主题字体":
+        fontSettings();
+        break;
+      case "通话背景":
+        callBackgroundSettings();
+        break;
+      case "使用向导":
+        showHandsetGuide();
         break;
       case "主题模式":
         themes();
@@ -1181,7 +1485,20 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
           else if (row.key.equals("prepare-drives")) prepareDrives(type);
           else push(() -> files(row.title, row.key, type));
         },
-        () -> fileRoots(type));
+        () -> fileRoots(type),
+        fileRowIcons(rows, true));
+    optionAction =
+        () ->
+            sheet(
+                "存储目录",
+                new String[] {"打开", "添加存储目录", "管理 / 取消存储授权", "刷新"},
+                new Runnable[] {
+                  this::accept,
+                  device::chooseDirectory,
+                  () -> push(this::storageGrants),
+                  () -> fileRoots(type)
+                });
+    foot("选项", optionAction, "返回", this::back);
   }
 
   private void prepareDrives(String type) {
@@ -1224,7 +1541,8 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
           if (row.detail.equals("文件夹")) push(() -> files(row.title, row.key, type));
           else push(() -> viewFile(row));
         },
-        () -> files(name, key, type));
+        () -> files(name, key, type),
+        fileRowIcons(rows, false));
     optionAction =
         () ->
             sheet(
@@ -1355,9 +1673,11 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     if (source.isEmpty()) return;
     ArrayList<MediaLibrary.Entry> queue = new ArrayList<>(source);
     int start = Math.max(0, Math.min(queue.size() - 1, selected));
-    base("天天动听 · 播放", () -> playQueue(queue, start));
-    ttpodScreen = true;
-    page.setBackground(TtpodUi.createBackground());
+    final boolean video = queue.get(start).isVideo();
+    base(video ? "RealPlayer · 视频播放" : "天天动听 · 播放", () -> playQueue(queue, start));
+    ttpodScreen = !video;
+    if (video) page.setBackgroundColor(Color.BLACK);
+    else page.setBackground(TtpodUi.createBackground());
     title.setVisibility(View.GONE);
     ((View) left.getParent()).setVisibility(View.GONE);
     final int epoch = pageEpoch;
@@ -1422,7 +1742,8 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
               public void onError(MediaPlayerPanel.Track track, String message) {
                 if (epoch == pageEpoch) notice("播放失败", message);
               }
-            });
+            },
+            video);
     body.addView(mediaPanel, new FrameLayout.LayoutParams(-1, -1));
     mediaPanel.setMuted(muted);
     mediaPanel.setQueue(tracks, start, true);
@@ -1439,6 +1760,26 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
 
   private void mediaOptions(int epoch) {
     if (epoch != pageEpoch || mediaPanel == null) return;
+    if (mediaPanel.isVideoMode()) {
+      sheet(
+          "RealPlayer 选项",
+          new String[] {"暂停 / 继续", "上一个视频", "下一个视频", "视频播放列表", "视频库", "播放模式", "播放工具", "退出"},
+          new Runnable[] {
+            this::toggleMedia,
+            () -> {
+              if (mediaPanel != null) mediaPanel.previous();
+            },
+            () -> {
+              if (mediaPanel != null) mediaPanel.next();
+            },
+            () -> showCurrentMediaQueue(epoch),
+            () -> push(() -> mediaHome(true)),
+            () -> mediaModes(epoch, true),
+            () -> mediaTools(epoch),
+            this::back
+          });
+      return;
+    }
     sheet(
         "选项",
         new String[] {"1. 歌曲 ▶", "2. 模式 ▶", "3. 工具 ▶", "4. 退出"},
@@ -1524,7 +1865,9 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
                   "按键操作说明",
                   "方向键：选择屏内控件\n"
                       + "确认：操作选中控件；5：暂停或继续\n"
-                      + "4、6：上一曲 / 下一曲；长按快退 / 快进\n"
+                      + (mediaPanel != null && mediaPanel.isVideoMode()
+                          ? "4、6：上一个 / 下一个视频；长按快退 / 快进\n"
+                          : "4、6：上一曲 / 下一曲；长按快退 / 快进\n")
                       + "2、8：调节音量\n"
                       + "进度条：拖动定位\n"
                       + "左软键：选项；右软键：返回\n"
@@ -1533,15 +1876,22 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
   }
 
   private void mediaModes(int epoch) {
+    mediaModes(epoch, mediaPanel != null && mediaPanel.isVideoMode());
+  }
+
+  private void mediaModes(int epoch, boolean video) {
     if (epoch != pageEpoch) return;
-    PlaybackPolicy.Mode current = PlaybackPolicy.Mode.LIST_LOOP;
+    MediaPresentationPolicy presentation = new MediaPresentationPolicy(video);
+    String modePreference = presentation.playbackModePreferenceKey();
+    PlaybackPolicy.Mode defaultMode = presentation.defaultPlaybackMode();
+    PlaybackPolicy.Mode current = defaultMode;
     if (mediaPanel != null) current = mediaPanel.getMode();
     else
       try {
         current =
             PlaybackPolicy.Mode.valueOf(
                 getSharedPreferences("ultra-media-library", MODE_PRIVATE)
-                    .getString("playback-mode", PlaybackPolicy.Mode.LIST_LOOP.name()));
+                    .getString(modePreference, defaultMode.name()));
       } catch (IllegalArgumentException ignored) {
       }
     PlaybackPolicy.Mode[] modes = PlaybackPolicy.Mode.values();
@@ -1549,7 +1899,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     Runnable[] callbacks = new Runnable[modes.length];
     for (int i = 0; i < modes.length; i++) {
       PlaybackPolicy.Mode mode = modes[i];
-      labels[i] = (i + 1) + ". " + mode.label() + (mode == current ? "  ✓" : "");
+      labels[i] = (i + 1) + ". " + presentation.modeLabel(mode) + (mode == current ? "  ✓" : "");
       callbacks[i] =
           () -> {
             if (epoch != pageEpoch) return;
@@ -1557,7 +1907,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
             else
               getSharedPreferences("ultra-media-library", MODE_PRIVATE)
                   .edit()
-                  .putString("playback-mode", mode.name())
+                  .putString(modePreference, mode.name())
                   .apply();
           };
     }
@@ -1584,7 +1934,15 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
   }
 
   private void mediaList(
-      String name, List<DeviceServices.Row> rows, RowAction action, Runnable redraw) {
+      boolean video,
+      String name,
+      List<DeviceServices.Row> rows,
+      RowAction action,
+      Runnable redraw) {
+    if (video) {
+      list(name, rows, action, redraw);
+      return;
+    }
     base(name, redraw);
     mediaChrome(name);
     ScrollView scroll = new ScrollView(this);
@@ -1627,14 +1985,19 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
             mediaLibrary.entries(video).size() + " 个本地" + (video ? "视频" : "音频"),
             "default"));
     rows.add(new DeviceServices.Row("自定义列表", "自己收藏的播放项目", "custom"));
-    rows.add(new DeviceServices.Row(video ? "视频分类" : "歌曲分类", "按歌手、专辑与格式浏览", "category"));
+    rows.add(
+        new DeviceServices.Row(
+            video ? "视频分类" : "歌曲分类", video ? "按视频格式浏览" : "按歌手、专辑与格式浏览", "category"));
     rows.add(new DeviceServices.Row("最近播放", "最近 50 个本地项目", "recent"));
     rows.add(new DeviceServices.Row("添加文件", "通过系统文件选择器加入媒体", "add"));
     rows.add(new DeviceServices.Row("扫描媒体", "手机媒体、SD 授权目录与模拟盘", "scan"));
     rows.add(new DeviceServices.Row("浏览文件夹", "在内屏文件管理中打开媒体", "browse"));
-    rows.add(new DeviceServices.Row(video ? "音乐库" : "视频库", "切换媒体类型", "switch"));
+    rows.add(
+        new DeviceServices.Row(
+            video ? "打开天天动听" : "打开 RealPlayer", video ? "前往音乐播放器" : "前往视频播放器", "switch"));
     mediaList(
-        video ? "天天动听 · 视频" : "天天动听 · 音乐",
+        video,
+        video ? "RealPlayer · 视频库" : "天天动听 · 音乐",
         rows,
         row -> {
           switch (row.key) {
@@ -1667,6 +2030,24 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
 
   private void mediaLibraryOptions(boolean video) {
     final int epoch = pageEpoch;
+    if (video) {
+      sheet(
+          "RealPlayer 视频库",
+          new String[] {"打开选中项目", "添加视频", "扫描视频", "浏览视频文件夹", "播放模式", "按键说明", "退出"},
+          new Runnable[] {
+            this::accept,
+            () -> chooseMediaFiles(true),
+            () -> requestMediaScan(true),
+            () -> push(() -> fileRoots("video/")),
+            () -> mediaModes(epoch, true),
+            () ->
+                notice(
+                    "视频库按键",
+                    "方向键选择项目，确认键打开；左软键打开选项，右软键返回。\n播放时方向键选择控件，5 暂停/继续，2/8 音量，4/6 前后视频、长按快退/快进。"),
+            this::back
+          });
+      return;
+    }
     sheet(
         "选项",
         new String[] {"1. 歌曲 ▶", "2. 模式 ▶", "3. 工具 ▶", "4. 退出"},
@@ -1717,7 +2098,8 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
             ? value
             : "custom".equals(group) ? "自定义列表" : "recent".equals(group) ? "最近播放" : "默认列表";
     mediaList(
-        heading,
+        video,
+        video ? "RealPlayer · " + heading : heading,
         rows,
         row -> {
           int choice = 0;
@@ -1767,12 +2149,16 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
   }
 
   private void mediaCategories(boolean video) {
+    List<DeviceServices.Row> rows = new ArrayList<>();
+    if (!video) {
+      rows.add(new DeviceServices.Row("歌手", "文件标签中的演唱者", "artist"));
+      rows.add(new DeviceServices.Row("专辑", "文件标签中的专辑", "album"));
+    }
+    rows.add(new DeviceServices.Row("格式", video ? "视频文件类型" : "音频文件类型", "format"));
     mediaList(
-        "媒体分类",
-        Arrays.asList(
-            new DeviceServices.Row("歌手", "文件标签中的演唱者", "artist"),
-            new DeviceServices.Row("专辑", "文件标签中的专辑", "album"),
-            new DeviceServices.Row("格式", "音频或视频类型", "format")),
+        video,
+        video ? "RealPlayer · 视频分类" : "媒体分类",
+        rows,
         row -> push(() -> mediaCategoryGroups(video, row.key)),
         () -> mediaCategories(video));
   }
@@ -1787,7 +2173,8 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     for (Map.Entry<String, Integer> count : counts.entrySet())
       rows.add(new DeviceServices.Row(count.getKey(), count.getValue() + " 个项目", count.getKey()));
     mediaList(
-        "媒体分类",
+        video,
+        video ? "RealPlayer · 视频格式" : "媒体分类",
         rows,
         row -> push(() -> mediaEntriesPage(video, "default", field, row.key)),
         () -> mediaCategoryGroups(video, field));
@@ -1822,10 +2209,11 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
   }
 
   private void scanMedia(boolean video) {
-    base("扫描媒体", () -> mediaHome(video));
-    mediaChrome("扫描媒体");
+    base(video ? "RealPlayer · 扫描视频" : "扫描媒体", () -> mediaHome(video));
+    if (!video) mediaChrome("扫描音乐");
     foot("扫描中", () -> {}, "返回", this::back);
-    TextView progress = label("正在扫描已授权的本地媒体…", 21, fg);
+    TextView progress =
+        label(video ? "正在扫描已授权的本地视频…" : "正在扫描已授权的本地音乐…", 21, video ? fg : TtpodUi.FG);
     progress.setGravity(Gravity.CENTER);
     progress.setPadding(12, 8, 12, 8);
     body.addView(progress, new FrameLayout.LayoutParams(-1, -1));
@@ -1896,26 +2284,28 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
             });
     body.addView(camera, new FrameLayout.LayoutParams(-1, -1));
     updateBackdropPlayback();
-    TextView switcher = label("↻ 镜头", 18, fg);
-    switcher.setBackgroundColor(0x88001940);
-    switcher.setGravity(Gravity.CENTER);
-    FrameLayout.LayoutParams cp = new FrameLayout.LayoutParams(84, 34, Gravity.TOP | Gravity.RIGHT);
-    body.addView(switcher, cp);
-    switcher.setOnClickListener(
-        v -> {
-          tapView(v);
-          if (camera != null) camera.switchLens();
-        });
+    camera.setDisplayRotation(lcdRotation);
+    optionAction =
+        () -> {
+          if (camera != null) camera.showOptions();
+        };
     acceptAction =
         () -> {
           if (camera != null) camera.capture();
         };
-    foot("拍摄", acceptAction, "返回", this::back);
+    foot("选项", optionAction, "返回", this::back);
   }
 
   private void contacts() {
     List<DeviceServices.Row> rows = device.contacts("");
     list("名片夹", rows, row -> push(() -> contact(row)), this::contacts);
+    final int epoch = pageEpoch;
+    for (int i = 0; i < rows.size() && i < choices.size(); i++) {
+      DeviceServices.Row row = rows.get(i);
+      TextView item = (TextView) choices.get(i);
+      setRowAvatar(item, contactPlaceholder(row.title));
+      if (!row.photoUri.isEmpty()) loadContactAvatar(row, epoch, item, null);
+    }
     foot(
         "选项",
         () ->
@@ -1935,7 +2325,17 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
 
   private void contact(DeviceServices.Row row) {
     base(row.title, () -> contact(row));
-    textPage(row.title + "\n\n" + row.detail);
+    LinearLayout details = form();
+    details.setGravity(Gravity.CENTER_HORIZONTAL);
+    ImageView photo = new ImageView(this);
+    photo.setScaleType(ImageView.ScaleType.CENTER_CROP);
+    photo.setImageBitmap(contactPlaceholder(row.title));
+    photo.setContentDescription(row.title + "的头像");
+    details.addView(photo, new LinearLayout.LayoutParams(88, 88));
+    TextView text = label(row.title + "\n\n" + row.detail, 25, fg);
+    text.setGravity(Gravity.CENTER);
+    details.addView(text, new LinearLayout.LayoutParams(-1, 140));
+    if (!row.photoUri.isEmpty()) loadContactAvatar(row, pageEpoch, null, photo);
     foot(
         "选项",
         () ->
@@ -1947,10 +2347,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
                     dial = row.key;
                     push(this::dialer);
                   },
-                  () -> {
-                    messageAddress = row.key;
-                    push(this::compose);
-                  }
+                  () -> startCompose(row.key)
                 }),
         "返回",
         this::back);
@@ -1980,30 +2377,59 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
   private void messages() {
     ArrayList<DeviceServices.Row> rows = new ArrayList<>();
     rows.add(new DeviceServices.Row("写新信息", "编辑短信并保存草稿", "new"));
-    rows.add(new DeviceServices.Row("草稿箱", "本地保存，不依赖短信读取权限", "drafts"));
-    rows.addAll(device.smsThreads());
+    rows.add(new DeviceServices.Row("收件箱", "收到的信息", "folder:1"));
+    rows.add(new DeviceServices.Row("已发送", "已发送的信息", "folder:2"));
+    rows.add(new DeviceServices.Row("发件箱", "待发送、失败或排队中的信息", "folder:4"));
+    rows.add(new DeviceServices.Row("草稿箱", "本地保存的信息草稿", "drafts"));
+    rows.add(new DeviceServices.Row("会话", "按联系人查看短信往来", "threads"));
     list(
         "信息",
         rows,
         row -> {
           if (row.key.equals("new")) {
-            messageAddress = "";
-            push(this::compose);
+            startCompose("");
           } else if (row.key.equals("drafts")) push(this::drafts);
-          else push(() -> conversation(row.key));
+          else if (row.key.equals("threads")) push(this::messageThreads);
+          else if (row.key.startsWith("folder:"))
+            push(() -> smsFolder(Integer.parseInt(row.key.substring("folder:".length()))));
         },
         this::messages);
     foot(
+        "打开",
+        this::accept,
         "选项",
         () ->
             sheet(
                 "信息",
-                new String[] {"打开", "授权收件箱", "刷新"},
+                new String[] {"打开", "授权收件箱", "刷新", "返回"},
                 new Runnable[] {
-                  this::accept, () -> require("信息", Manifest.permission.READ_SMS), this::messages
-                }),
-        "返回",
-        this::back);
+                  this::accept, () -> require("信息", Manifest.permission.READ_SMS), this::messages,
+                  this::back
+                }));
+  }
+
+  private void messageThreads() {
+    ArrayList<DeviceServices.Row> rows = new ArrayList<>(device.smsThreads());
+    list(
+        "会话",
+        rows,
+        row -> push(() -> conversation(row.key)),
+        this::messageThreads);
+  }
+
+  private void smsFolder(int type) {
+    List<DeviceServices.Row> rows;
+    try {
+      rows = device.smsFolder(type);
+    } catch (IllegalArgumentException unsupported) {
+      notice("信息", "不支持这个短信文件夹。");
+      return;
+    }
+    list(
+        "信息 · " + (type == 1 ? "收件箱" : type == 2 ? "已发送" : "发件箱"),
+        rows,
+        row -> notice(row.title, row.detail),
+        () -> smsFolder(type));
   }
 
   private void conversation(String address) {
@@ -2011,10 +2437,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     list(address, rows, row -> notice(row.title, row.detail), () -> conversation(address));
     foot(
         "回复",
-        () -> {
-          messageAddress = address;
-          push(this::compose);
-        },
+        () -> startCompose(address),
         "返回",
         this::back);
   }
@@ -2029,6 +2452,13 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
 
   private void store(String key, JSONArray data) {
     getPreferences(0).edit().putString(key, data.toString()).apply();
+  }
+
+  private void startCompose(String address) {
+    messageAddress = address == null ? "" : address;
+    editingDraftIndex = -1;
+    getPreferences(0).edit().remove("composeText").apply();
+    push(this::compose);
   }
 
   private void compose() {
@@ -2081,7 +2511,12 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
                     try {
                       draft.put("to", number.getText().toString());
                       draft.put("body", content.getText().toString());
-                      drafts.put(draft);
+                      if (editingDraftIndex >= 0 && editingDraftIndex < drafts.length())
+                        drafts.put(editingDraftIndex, draft);
+                      else {
+                        drafts.put(draft);
+                        editingDraftIndex = drafts.length() - 1;
+                      }
                       store("drafts", drafts);
                       notice("草稿", "已保存至草稿箱。");
                     } catch (JSONException ignored) {
@@ -2104,13 +2539,56 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     list(
         "草稿箱",
         rows,
-        row -> {
-          JSONObject d = data.optJSONObject(Integer.parseInt(row.key));
-          messageAddress = d.optString("to");
-          getPreferences(0).edit().putString("composeText", d.optString("body")).apply();
-          push(this::compose);
-        },
+        row -> openDraft(Integer.parseInt(row.key)),
         this::drafts);
+    foot(
+        "打开",
+        () -> {
+          if (index >= 0 && index < rows.size()) openDraft(Integer.parseInt(rows.get(index).key));
+        },
+        "选项",
+        () -> {
+          if (index < 0 || index >= rows.size()) {
+            notice("草稿箱", "请先选择一条草稿。");
+            return;
+          }
+          final int selectedIndex = Integer.parseInt(rows.get(index).key);
+          sheet(
+              "草稿箱",
+              new String[] {"打开", "删除", "返回"},
+              new Runnable[] {
+                () -> openDraft(selectedIndex),
+                () ->
+                    sheetContent(
+                        "删除草稿",
+                        "确认删除所选草稿？",
+                        new String[] {"删除", "取消"},
+                        new Runnable[] {
+                          () -> {
+                            JSONArray current = stored("drafts"), updated = new JSONArray();
+                            for (int i = 0; i < current.length(); i++)
+                              if (i != selectedIndex) updated.put(current.opt(i));
+                            store("drafts", updated);
+                            drafts();
+                          },
+                          () -> {}
+                        }),
+                () -> {}
+              });
+        });
+  }
+
+  private void openDraft(int draftIndex) {
+    JSONObject draft = stored("drafts").optJSONObject(draftIndex);
+    if (draft == null) {
+      notice("草稿箱", "这条草稿已不存在。");
+      drafts();
+      return;
+    }
+    editingDraftIndex = draftIndex;
+    messageAddress = draft.optString("to", "");
+    getPreferences(0).edit().putString("composeText", draft.optString("body", "")).apply();
+    push(this::compose);
   }
 
   private void notes() {
@@ -2180,81 +2658,221 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     Runnable calculate =
         () -> {
           try {
-            result.setText("= " + AndroidBridge.Expression.evaluate(e.getText().toString()));
+            double value = AndroidBridge.Expression.evaluate(e.getText().toString());
+            String formatted = calculatorFormat(value);
+            result.setText("= " + formatted);
+            getPreferences(0).edit().putString("calculator-last-result", formatted).apply();
           } catch (IllegalArgumentException ex) {
             notice("计算器", ex.getMessage());
           }
         };
+    Runnable options =
+        () -> sheet(
+            "计算器选项",
+            new String[] {"上一个结果", "存储", "提取", "清除存储", "清除屏幕", "平方根", "返回"},
+            new Runnable[] {
+              () -> {
+                String previous = getPreferences(0).getString("calculator-last-result", "");
+                if (previous.isEmpty()) notice("计算器", "尚无上一个结果。");
+                else e.append(previous);
+              },
+              () -> {
+                try {
+                  String value = calculatorFormat(AndroidBridge.Expression.evaluate(e.getText().toString()));
+                  getPreferences(0).edit().putString("calculator-memory", value).apply();
+                  result.setText("M = " + value);
+                } catch (IllegalArgumentException ex) {
+                  notice("计算器", ex.getMessage());
+                }
+              },
+              () -> {
+                String value = getPreferences(0).getString("calculator-memory", "");
+                if (value.isEmpty()) notice("计算器", "记忆中没有数值。");
+                else e.append(value);
+              },
+              () -> {
+                getPreferences(0).edit().remove("calculator-memory").apply();
+                notice("计算器", "记忆已清除。");
+              },
+              () -> {
+                e.setText("");
+                result.setText("");
+              },
+              () -> {
+                try {
+                  double value = AndroidBridge.Expression.evaluate(e.getText().toString());
+                  if (value < 0) throw new IllegalArgumentException("无法计算负数的平方根。");
+                  String root = calculatorFormat(Math.sqrt(value));
+                  e.setText(root);
+                  result.setText("√ = " + root);
+                  getPreferences(0).edit().putString("calculator-last-result", root).apply();
+                } catch (IllegalArgumentException ex) {
+                  notice("计算器", ex.getMessage());
+                }
+              },
+              this::back
+            });
     acceptAction = calculate;
-    foot("计算", calculate, "返回", this::back);
+    foot("计算", calculate, "选项", options);
+  }
+
+  private String calculatorFormat(double value) {
+    if (Double.isNaN(value) || Double.isInfinite(value)) return Double.toString(value);
+    return new java.math.BigDecimal(Double.toString(value)).stripTrailingZeros().toPlainString();
   }
 
   private JSONArray events() {
     return stored("events");
   }
 
+  private final class CalendarDayView extends View {
+    private final Paint textPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private String day = "", lunar = "";
+    private boolean today;
+
+    CalendarDayView() {
+      super(MainActivity.this);
+      setSoundEffectsEnabled(false);
+    }
+
+    void setDate(int value, String label) {
+      day = Integer.toString(value);
+      lunar = label;
+      invalidate();
+    }
+
+    @Override
+    protected void drawableStateChanged() {
+      super.drawableStateChanged();
+      invalidate();
+    }
+
+    @Override
+    protected void onDraw(Canvas canvas) {
+      super.onDraw(canvas);
+      textPaint.setColor(isSelected() ? ink : fg);
+      textPaint.setTypeface(
+          Typeface.create(
+              ThemeTypography.load(MainActivity.this, themeFont),
+              today ? Typeface.BOLD : Typeface.NORMAL));
+      drawLine(canvas, day, 19, 0, getHeight() * .60f);
+      drawLine(canvas, lunar, 11, getHeight() * .60f, getHeight());
+    }
+
+    private void drawLine(Canvas canvas, String text, float requested, float top, float bottom) {
+      if (text.isEmpty()) return;
+      textPaint.setTextSize(requested);
+      Paint.FontMetrics metrics = textPaint.getFontMetrics();
+      float size =
+          LcdTextPolicy.fit(
+              requested,
+              textPaint.measureText(text),
+              metrics.bottom - metrics.top,
+              Math.max(1, getWidth() - 4),
+              Math.max(1, bottom - top - 1));
+      textPaint.setTextSize(size);
+      metrics = textPaint.getFontMetrics();
+      canvas.drawText(
+          text,
+          (getWidth() - textPaint.measureText(text)) / 2,
+          (top + bottom - metrics.top - metrics.bottom) / 2,
+          textPaint);
+    }
+  }
+
   private void calendarPage(int offset) {
-    base("日历", () -> calendarPage(offset));
-    Calendar cal = Calendar.getInstance();
-    cal.add(Calendar.MONTH, offset);
+    Calendar selected = Calendar.getInstance();
+    selected.add(Calendar.MONTH, offset);
+    calendarPage(selected);
+  }
+
+  private void calendarPage(Calendar selection) {
+    final Calendar selected = (Calendar) selection.clone();
+    base("日历", () -> calendarPage(selected));
+    Calendar cal = (Calendar) selected.clone();
     LinearLayout content = vertical();
-    body.addView(content);
+    body.addView(content, new FrameLayout.LayoutParams(-1, -1));
     TextView month =
         label(new SimpleDateFormat("yyyy 年 MM 月", Locale.CHINA).format(cal.getTime()), 25, fg);
     month.setGravity(Gravity.CENTER);
-    content.addView(month, new LinearLayout.LayoutParams(-1, 36));
+    content.addView(month, new LinearLayout.LayoutParams(-1, 30));
     String[] names = {"一", "二", "三", "四", "五", "六", "日"};
     LinearLayout days = new LinearLayout(this);
     for (String name : names) {
       TextView d = label(name, 19, fg);
       d.setGravity(Gravity.CENTER);
-      days.addView(d, new LinearLayout.LayoutParams(0, 29, 1));
+      days.addView(d, new LinearLayout.LayoutParams(0, 24, 1));
     }
     content.addView(days);
-    int today = Calendar.getInstance().get(Calendar.DAY_OF_MONTH),
-        monthNumber = cal.get(Calendar.MONTH);
+    Calendar today = Calendar.getInstance();
     cal.set(Calendar.DAY_OF_MONTH, 1);
-    int first = (cal.get(Calendar.DAY_OF_WEEK) + 5) % 7,
-        max = cal.getActualMaximum(Calendar.DAY_OF_MONTH);
+    calendarMonth = (Calendar) cal.clone();
+    int first = (cal.get(Calendar.DAY_OF_WEEK) + 5) % 7;
+    int max = cal.getActualMaximum(Calendar.DAY_OF_MONTH);
+    LinearLayout calendarGrid = vertical();
+    content.addView(calendarGrid, new LinearLayout.LayoutParams(-1, 0, 1));
     for (int r = 0; r < 6; r++) {
       LinearLayout row = new LinearLayout(this);
-      content.addView(row, new LinearLayout.LayoutParams(-1, 31));
+      calendarGrid.addView(row, new LinearLayout.LayoutParams(-1, 0, 1));
       for (int col = 0; col < 7; col++) {
         int day = r * 7 + col - first + 1;
-        TextView v = label(day < 1 || day > max ? "" : "" + day, 21, fg);
-        v.setGravity(Gravity.CENTER);
-        if (offset == 0 && day == today) {
-          v.setBackground(gradient(Color.WHITE, accent));
-          v.setTextColor(ink);
-        }
-        row.addView(v, new LinearLayout.LayoutParams(0, 31, 1));
+        CalendarDayView v = new CalendarDayView();
+        row.addView(v, new LinearLayout.LayoutParams(0, -1, 1));
         if (day >= 1 && day <= max) {
-          Calendar selected = (Calendar) cal.clone();
-          selected.set(Calendar.DAY_OF_MONTH, day);
-          v.setOnClickListener(
-              w ->
-                  eventEditor(
-                      new SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(selected.getTime())));
+          Calendar date = (Calendar) cal.clone();
+          date.set(Calendar.DAY_OF_MONTH, day);
+          v.setDate(day, lunarShort(date));
+          String value = new SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(date.getTime());
+          if (CalendarNavigation.monthOffset(today, date) == 0
+              && day == today.get(Calendar.DAY_OF_MONTH)) {
+            v.today = true;
+            v.setContentDescription(value + "，" + lunarFull(date) + "，今天");
+          } else v.setContentDescription(value + "，" + lunarFull(date));
+          addChoice(
+              v,
+              () -> {
+                selected.setTimeInMillis(date.getTimeInMillis());
+                eventEditor(value);
+              });
         }
       }
     }
-    TextView count = label("本地日程：" + events().length() + " 项", 18, fg);
-    count.setGravity(Gravity.CENTER);
-    content.addView(count, new LinearLayout.LayoutParams(-1, 32));
+    calendarLunarLabel = label(lunarFull(selected), 15, fg);
+    calendarLunarLabel.setGravity(Gravity.CENTER);
+    calendarLunarLabel.setSingleLine(true);
+    calendarLunarLabel.setEllipsize(TextUtils.TruncateAt.END);
+    content.addView(calendarLunarLabel, new LinearLayout.LayoutParams(-1, 24));
+    select(selected.get(Calendar.DAY_OF_MONTH) - 1);
+    pageDirection =
+        direction -> {
+          // Touch/Android focus may have selected a different date since this page was built.
+          Calendar date = (Calendar) selected.clone();
+          date.set(Calendar.DAY_OF_MONTH, index + 1);
+          calendarPage(CalendarNavigation.move(date, direction));
+          playEffect(NokiaSoundEffects.Effect.MOVE);
+        };
+    TextView hint = label("四向选日期 · 确认新建 · 日程 " + events().length() + " 项", 14, fg);
+    hint.setGravity(Gravity.CENTER);
+    content.addView(hint, new LinearLayout.LayoutParams(-1, 20));
     foot(
         "选项",
-        () ->
-            sheet(
-                "日历",
-                new String[] {"上一月", "下一月", "新建日程", "日程列表"},
-                new Runnable[] {
-                  () -> calendarPage(offset - 1),
-                  () -> calendarPage(offset + 1),
-                  () ->
-                      eventEditor(
-                          new SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(new Date())),
-                  () -> push(this::eventList)
-                }),
+        () -> {
+          Calendar date = (Calendar) selected.clone();
+          date.set(Calendar.DAY_OF_MONTH, index + 1);
+          selected.setTimeInMillis(date.getTimeInMillis());
+          sheet(
+              "日历",
+              new String[] {"上一月", "下一月", "新建所选日期日程", "日程列表", "返回今天"},
+              new Runnable[] {
+                () -> calendarPage(CalendarNavigation.changeMonth(date, -1)),
+                () -> calendarPage(CalendarNavigation.changeMonth(date, 1)),
+                () ->
+                    eventEditor(
+                        new SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(date.getTime())),
+                () -> push(this::eventList),
+                () -> calendarPage(0)
+              });
+        },
         "返回",
         this::back);
   }
@@ -2294,6 +2912,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     TextView clock = label("", 43, fg);
     clock.setGravity(Gravity.CENTER);
     body.addView(clock, new FrameLayout.LayoutParams(-1, -1));
+    acceptAction = () -> push(this::alarms);
     int epoch = pageEpoch;
     Runnable tick =
         new Runnable() {
@@ -2447,6 +3066,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       LinearLayout parent, String hint, String initial, boolean numeric, int height) {
     EditText edit = new EditText(this);
     edit.setTextSize(TypedValue.COMPLEX_UNIT_PX, 21);
+    edit.setTypeface(ThemeTypography.load(this, themeFont));
     edit.setTextColor(ink);
     edit.setHintTextColor(0xff466578);
     edit.setBackground(gradient(0xffefffff, accent));
@@ -2468,17 +3088,23 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, height);
     lp.bottomMargin = 4;
     parent.addView(edit, lp);
+    formFields.add(edit);
     edit.setOnFocusChangeListener(
         (v, focus) -> {
           if (focus) {
+            boolean changedField = editing != edit;
             editing = edit;
-            inputMode = numeric ? "123" : "abc";
-            if (keyboard != null) renderKeyboard(false);
+            if (changedField) {
+              inputMode = numeric ? "123" : "abc";
+              if (keyboard != null) renderKeyboard(calculatorKeyboard);
+            }
+            selectFormControl(edit);
           }
         });
     edit.setOnClickListener(
         v -> {
           editing = edit;
+          selectFormControl(edit);
           hideSystemKeyboard();
         });
     return edit;
@@ -2510,18 +3136,37 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     keyboard = vertical();
     parent.addView(keyboard, new LinearLayout.LayoutParams(-1, 0, 1));
     editing = focus;
+    calculatorKeyboard = calc;
+    inputMode =
+        calc
+                || (focus.getInputType() & android.text.InputType.TYPE_MASK_CLASS)
+                    == android.text.InputType.TYPE_CLASS_PHONE
+            ? "123"
+            : "abc";
     focus.requestFocus();
     renderKeyboard(calc);
+    selectFormControl(focus);
   }
 
   private void renderKeyboard(boolean calc) {
     if (keyboard == null) return;
+    calculatorKeyboard = calc;
+    int selectedRow = -1, selectedColumn = 0;
+    ArrayList<ArrayList<View>> previousRows = formControlRows();
+    for (int r = formFields.size(); r < previousRows.size(); r++) {
+      int c = previousRows.get(r).indexOf(formSelection);
+      if (c >= 0) {
+        selectedRow = r;
+        selectedColumn = c;
+        break;
+      }
+    }
     keyboard.removeAllViews();
     LinearLayout toolbar = new LinearLayout(this);
     keyboard.addView(toolbar, new LinearLayout.LayoutParams(-1, 27));
     String[] modes =
         calc
-            ? new String[] {"123", "abc", "⇧", "粘贴", "←"}
+            ? new String[] {"清屏", "←"}
             : new String[] {"123", "abc", "中文", "⇧", "粘贴", "←"};
     for (String mode : modes)
       addKeyboardButton(
@@ -2529,7 +3174,9 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
           mode,
           () -> {
             if (mode.equals("←")) erase();
-            else if (mode.equals("⇧")) {
+            else if (mode.equals("清屏")) {
+              if (editing != null) editing.setText("");
+            } else if (mode.equals("⇧")) {
               uppercase = !uppercase;
               renderKeyboard(calc);
             } else if (mode.equals("粘贴")) {
@@ -2544,7 +3191,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
           });
     String[] rows =
         calc
-            ? new String[] {"789/+", "456*-", "123().", "0=:"}
+            ? new String[] {"789/+", "456*-", "123().", "0=()"}
             : inputMode.equals("123")
                 ? new String[] {"1234567890", "+-*/()=.%:", "@#?!,;_&'\""}
                 : inputMode.equals("中文")
@@ -2556,20 +3203,36 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       for (int i = 0; i < chars.length(); i++) {
         String raw = chars.substring(i, i + 1);
         String ch = uppercase ? raw.toUpperCase(Locale.ROOT) : raw;
-        addKeyboardButton(row, ch, () -> insert(ch));
+        addKeyboardButton(
+            row,
+            ch,
+            () -> {
+              if (calc && "=".equals(ch) && acceptAction != null) acceptAction.run();
+              else insert(ch);
+            });
       }
     }
     LinearLayout last = new LinearLayout(this);
     keyboard.addView(last, new LinearLayout.LayoutParams(-1, 28));
-    addKeyboardButton(last, "空格", () -> insert(" "));
-    addKeyboardButton(last, "换行", () -> insert("\n"));
-    addKeyboardButton(
-        last,
-        "完成",
-        () -> {
-          hideSystemKeyboard();
-          if (editing != null) editing.clearFocus();
-        });
+    if (calc) {
+      addKeyboardButton(last, "退格", this::erase);
+      addKeyboardButton(last, "完成", () -> hideSystemKeyboard());
+    } else {
+      addKeyboardButton(last, "空格", () -> insert(" "));
+      addKeyboardButton(last, "换行", () -> insert("\n"));
+      addKeyboardButton(
+          last,
+          "完成",
+          () -> {
+            hideSystemKeyboard();
+            if (editing != null) editing.clearFocus();
+          });
+    }
+    if (selectedRow >= 0) {
+      ArrayList<ArrayList<View>> rebuiltRows = formControlRows();
+      ArrayList<View> row = rebuiltRows.get(Math.min(selectedRow, rebuiltRows.size() - 1));
+      selectFormControl(row.get(Math.min(selectedColumn, row.size() - 1)));
+    } else if (formSelection != null) selectFormControl(formSelection);
   }
 
   private void addKeyboardButton(LinearLayout row, String text, Runnable run) {
@@ -2583,8 +3246,104 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
         v -> {
           playKeySound();
           pressAnimation(v);
+          final int epoch = pageEpoch;
           run.run();
+          if (epoch == pageEpoch && v.isAttachedToWindow()) selectFormControl(v);
         });
+  }
+
+  private ArrayList<ArrayList<View>> formControlRows() {
+    ArrayList<ArrayList<View>> rows = new ArrayList<>();
+    for (EditText field : formFields) {
+      ArrayList<View> row = new ArrayList<>();
+      row.add(field);
+      rows.add(row);
+    }
+    if (keyboard != null) {
+      for (int r = 0; r < keyboard.getChildCount(); r++) {
+        View group = keyboard.getChildAt(r);
+        if (!(group instanceof ViewGroup)) continue;
+        ArrayList<View> row = new ArrayList<>();
+        ViewGroup line = (ViewGroup) group;
+        for (int c = 0; c < line.getChildCount(); c++) {
+          View v = line.getChildAt(c);
+          if (v.isClickable() && v.isEnabled() && v.getVisibility() == View.VISIBLE) row.add(v);
+        }
+        if (!row.isEmpty()) rows.add(row);
+      }
+    }
+    return rows;
+  }
+
+  private void selectFormControl(View selected) {
+    formSelection = selected;
+    for (ArrayList<View> row : formControlRows()) {
+      for (View v : row) {
+        boolean chosen = v == selected;
+        v.setSelected(chosen);
+        GradientDrawable background = gradient(0xffefffff, accent);
+        if (chosen) background.setStroke(3, ink);
+        v.setBackground(background);
+      }
+    }
+    if (selected != null)
+      selected.requestRectangleOnScreen(
+          new Rect(0, 0, selected.getWidth(), selected.getHeight()), true);
+  }
+
+  private boolean navigateForm(String direction) {
+    ArrayList<ArrayList<View>> rows = formControlRows();
+    if (rows.isEmpty()) return false;
+    View selected = formSelection != null ? formSelection : editing;
+    if (selected instanceof EditText && ("LEFT".equals(direction) || "RIGHT".equals(direction))) {
+      EditText field = (EditText) selected;
+      field.setSelection(
+          Math.max(
+              0,
+              Math.min(
+                  field.length(),
+                  Math.max(0, field.getSelectionStart()) + ("LEFT".equals(direction) ? -1 : 1))));
+      return true;
+    }
+    int rowIndex = 0, columnIndex = 0;
+    int[] widths = new int[rows.size()];
+    for (int r = 0; r < rows.size(); r++) {
+      widths[r] = rows.get(r).size();
+      int c = rows.get(r).indexOf(selected);
+      if (c >= 0) {
+        rowIndex = r;
+        columnIndex = c;
+      }
+    }
+    int[] position = FormNavigation.move(widths, rowIndex, columnIndex, direction);
+    View target = rows.get(position[0]).get(position[1]);
+    if (target instanceof EditText) {
+      target.requestFocus();
+      editing = (EditText) target;
+    }
+    selectFormControl(target);
+    playEffect(NokiaSoundEffects.Effect.MOVE);
+    return true;
+  }
+
+  private boolean scrollReadingPage(View view, String direction) {
+    if (view instanceof ScrollView) {
+      int distance =
+          ("LEFT".equals(direction) || "RIGHT".equals(direction))
+              ? Math.max(80, view.getHeight() - 35)
+              : 70;
+      ((ScrollView) view)
+          .smoothScrollBy(
+              0, ("UP".equals(direction) || "LEFT".equals(direction)) ? -distance : distance);
+      return true;
+    }
+    if (view instanceof ViewGroup) {
+      ViewGroup group = (ViewGroup) view;
+      for (int i = 0; i < group.getChildCount(); i++) {
+        if (scrollReadingPage(group.getChildAt(i), direction)) return true;
+      }
+    }
+    return false;
   }
 
   private void insert(String text) {
@@ -2635,16 +3394,16 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
         LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(0, -1, 1);
         bp.setMargins(3, 3, 3, 3);
         line.addView(button, bp);
-        button.setOnClickListener(
-            v -> {
-              playKeySound();
-              pressAnimation(v);
+        addChoice(
+            button,
+            () -> {
               dial += label.substring(0, 1);
               number.setText(dial);
             });
       }
     }
-    acceptAction = this::confirmCall;
+    columns = 3;
+    select(0);
     foot("拨打", this::confirmCall, "返回", this::back);
   }
 
@@ -2741,44 +3500,147 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     }
   }
 
+  private void refreshCallPageIfVisible() {
+    if (!powered
+        || !"电话".equals(pageName)
+        || overlay != null
+        || taskSwitcherOpen) return;
+    int previousSelection = index;
+    callPage();
+    if ("电话".equals(pageName) && !choices.isEmpty())
+      select(Math.min(previousSelection, choices.size() - 1));
+  }
+
+  private int nonSpeakerAudioRoute(CallAudioState audio) {
+    if (audio == null) return -1;
+    int mask = audio.getSupportedRouteMask();
+    if ((mask & CallAudioState.ROUTE_WIRED_HEADSET) != 0) return CallAudioState.ROUTE_WIRED_HEADSET;
+    if ((mask & CallAudioState.ROUTE_EARPIECE) != 0) return CallAudioState.ROUTE_EARPIECE;
+    if ((mask & CallAudioState.ROUTE_BLUETOOTH) != 0) return CallAudioState.ROUTE_BLUETOOTH;
+    return -1;
+  }
+
+  private String audioRouteName(int route) {
+    if (route == CallAudioState.ROUTE_EARPIECE) return "手机听筒";
+    if (route == CallAudioState.ROUTE_WIRED_HEADSET) return "有线耳机";
+    if (route == CallAudioState.ROUTE_BLUETOOTH) return "蓝牙设备";
+    return "其他音频设备";
+  }
+
+  private boolean supportsSpeakerRoute(CallAudioState audio) {
+    return audio != null && (audio.getSupportedRouteMask() & CallAudioState.ROUTE_SPEAKER) != 0;
+  }
+
   private void callPage() {
     if (!powered) return;
+    if (UltraCallService.active == null) {
+      if ("电话".equals(pageName)) home();
+      return;
+    }
     booting = false;
     releaseBoot();
     base("电话", this::callPage);
+    boolean customBackground = applyCallBackground();
     LinearLayout panel = form();
-    TextView state = label(UltraCallService.state() + "\n\n" + UltraCallService.number(), 31, fg);
+    android.telecom.Call call = UltraCallService.active;
+    boolean ringing = call.getState() == android.telecom.Call.STATE_RINGING;
+    CallAudioState audio =
+        UltraCallService.service == null ? null : UltraCallService.service.getCallAudioState();
+    boolean speaker = audio != null && audio.getRoute() == CallAudioState.ROUTE_SPEAKER;
+    boolean speakerAvailable = supportsSpeakerRoute(audio);
+    int alternateAudioRoute = nonSpeakerAudioRoute(audio);
+    boolean canSwitchAudioRoute = speaker ? alternateAudioRoute >= 0 : speakerAvailable;
+    boolean callMuted = audio != null && audio.isMuted();
+    TextView state =
+        label(
+            UltraCallService.state() + "\n\n" + UltraCallService.number(),
+            31,
+            customBackground ? Color.WHITE : fg);
     state.setGravity(Gravity.CENTER);
     panel.addView(state, new LinearLayout.LayoutParams(-1, 150));
-    String[] labels = {"接听", "挂断", "扬声器", "静音"};
-    for (String label : labels) {
-      TextView b = label(label, 24, ink);
-      b.setGravity(Gravity.CENTER);
-      b.setBackground(gradient(Color.WHITE, accent));
-      panel.addView(b, new LinearLayout.LayoutParams(-1, 39));
-      b.setOnClickListener(
-          v -> {
-            android.telecom.Call call = UltraCallService.active;
-            if (call == null) {
+    String routeAction = speaker ? "切换到" + audioRouteName(alternateAudioRoute) : "切换到扬声器";
+    String visibleRouteAction = canSwitchAudioRoute ? routeAction : "无可用替代音频路线";
+    String[] labels =
+        ringing
+            ? new String[] {
+              "接听", "拒绝", visibleRouteAction, callMuted ? "取消静音" : "静音"
+            }
+            : new String[] {
+              "挂断", visibleRouteAction, callMuted ? "取消静音" : "静音", "发送信息"
+            };
+    for (String action : labels) {
+      TextView button = label(action, 24, ink);
+      button.setGravity(Gravity.CENTER);
+      button.setBackground(gradient(Color.WHITE, accent));
+      button.setEnabled(!action.equals("无可用替代音频路线"));
+      panel.addView(button, new LinearLayout.LayoutParams(-1, 39));
+      if (action.equals("无可用替代音频路线")) continue;
+      addChoice(
+          button,
+          () -> {
+            android.telecom.Call activeCall = UltraCallService.active;
+            if (activeCall == null) {
               home();
               return;
             }
-            if (label.equals("接听")) call.answer(VideoProfile.STATE_AUDIO_ONLY);
-            if (label.equals("挂断")) call.disconnect();
-            if (UltraCallService.service != null) {
-              if (label.equals("扬声器"))
-                UltraCallService.service.setAudioRoute(CallAudioState.ROUTE_SPEAKER);
-              if (label.equals("静音")) UltraCallService.service.setMuted(true);
+            if (action.equals("接听")) activeCall.answer(VideoProfile.STATE_AUDIO_ONLY);
+            else if (action.equals("拒绝") || action.equals("挂断")) activeCall.disconnect();
+            else if (action.equals(routeAction)) {
+              int route = speaker ? alternateAudioRoute : CallAudioState.ROUTE_SPEAKER;
+              if (UltraCallService.service != null && route >= 0)
+                UltraCallService.service.setAudioRoute(route);
+            } else if (action.equals("静音") || action.equals("取消静音")) {
+              if (UltraCallService.service != null)
+                UltraCallService.service.setMuted(action.equals("静音"));
+            } else if (action.equals("发送信息")) {
+              startCompose(UltraCallService.number());
             }
           });
     }
-    foot(
-        "接听",
+    select(0);
+    Runnable showOptions =
         () -> {
-          if (UltraCallService.active != null)
+          String muteAction = callMuted ? "取消静音" : "静音";
+          Runnable sendMessage = () -> startCompose(UltraCallService.number());
+          Runnable changeMute =
+              () -> {
+                if (UltraCallService.service != null)
+                  UltraCallService.service.setMuted(!callMuted);
+              };
+          Runnable hangUp =
+              () -> {
+                if (UltraCallService.active != null) UltraCallService.active.disconnect();
+              };
+          if (canSwitchAudioRoute) {
+            String routeOption = speaker ? "使用" + audioRouteName(alternateAudioRoute) : "使用扬声器";
+            sheet(
+                "通话选项",
+                new String[] {"发送信息", routeOption, muteAction, "挂断"},
+                new Runnable[] {
+                  sendMessage,
+                  () -> {
+                    int route = speaker ? alternateAudioRoute : CallAudioState.ROUTE_SPEAKER;
+                    if (UltraCallService.service != null && route >= 0)
+                      UltraCallService.service.setAudioRoute(route);
+                  },
+                  changeMute,
+                  hangUp
+                });
+          } else {
+            sheet(
+                "通话选项",
+                new String[] {"发送信息", muteAction, "挂断"},
+                new Runnable[] {sendMessage, changeMute, hangUp});
+          }
+        };
+    foot(
+        ringing ? "接听" : "选项",
+        () -> {
+          if (ringing && UltraCallService.active != null)
             UltraCallService.active.answer(VideoProfile.STATE_AUDIO_ONLY);
+          else if (!ringing) showOptions.run();
         },
-        "挂断",
+        ringing ? "拒绝" : "挂断",
         () -> {
           if (UltraCallService.active != null) UltraCallService.active.disconnect();
           else home();
@@ -2807,7 +3669,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
               dim,
               worker,
               message -> wallpaperError = message == null ? "背景无法读取" : message);
-      lcd.addView(themeBackdrop, 0, new FrameLayout.LayoutParams(352, 416));
+      lcd.addView(themeBackdrop, 0, new FrameLayout.LayoutParams(-1, -1));
     }
     themeBackdrop.setBackground(gradient(top, bottom));
   }
@@ -2817,8 +3679,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     if (resumed
         && powered
         && !booting
-        && !nativeRunning
-        && !javaRunning
+        && !isRuntimeForeground()
         && browser == null
         && mediaPanel == null
         && camera == null
@@ -3042,16 +3903,682 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
         });
   }
 
+  private String homeShortcutKey(int slot) {
+    return getPreferences(0).getString("home-slot-key-" + slot, shortcuts[slot]);
+  }
+
+  private String homeShortcutTitle(int slot) {
+    return getPreferences(0).getString("home-slot-title-" + slot, shortcuts[slot]);
+  }
+
+  private Bitmap homeShortcutIcon(String key, String caption) {
+    Bitmap icon = cachedGameIcons.get(key);
+    if (icon != null) return icon;
+    if (key.startsWith("android:")) {
+      try {
+        Drawable drawable = getPackageManager().getApplicationIcon(key.substring(8));
+        Bitmap bitmap = Bitmap.createBitmap(44, 44, Bitmap.Config.ARGB_8888);
+        drawable.setBounds(0, 0, 44, 44);
+        drawable.draw(new Canvas(bitmap));
+        return bitmap;
+      } catch (PackageManager.NameNotFoundException ignored) {
+        return iconBitmap("程序管理");
+      }
+    }
+    return iconBitmap(key.startsWith("sis:") || key.startsWith("java:") ? "SIS / Java" : caption);
+  }
+
+  private void openHomeShortcut(int slot) {
+    String key = homeShortcutKey(slot), name = homeShortcutTitle(slot);
+    if (key.startsWith("android:")) {
+      Intent intent = getPackageManager().getLaunchIntentForPackage(key.substring(8));
+      if (intent == null) notice("快捷方式失效", "应用已卸载或不可启动，请在设置中重新选择。");
+      else
+        try {
+          startActivity(intent);
+        } catch (ActivityNotFoundException | SecurityException e) {
+          notice("无法打开", errorText(e));
+        }
+    } else if (key.startsWith("java:")) {
+      if (!new File(key.substring(5)).isDirectory()) notice("快捷方式失效", "该 Java 程序已被移除，请重新设置。");
+      else push(() -> startJava(key.substring(5), name));
+    } else if (key.startsWith("sis:")) {
+      try {
+        int uid = Integer.parseInt(key.substring(4));
+        push(() -> startSymbian(uid, name));
+      } catch (NumberFormatException e) {
+        notice("快捷方式失效", "请重新设置此快捷方式。");
+      }
+    } else push(() -> launch(key));
+  }
+
+  private int lcdContentWidth() {
+    return LcdDisplayPolicy.width(lcdRotation);
+  }
+
+  private int lcdContentHeight() {
+    return LcdDisplayPolicy.height(lcdRotation);
+  }
+
+  /** Existing dialogs must also fit when the sensor rotates an already open overlay. */
+  private void fitOverlayToLcd() {
+    if (overlay == null) return;
+    for (int index = 0; index < overlay.getChildCount(); index++) {
+      View child = overlay.getChildAt(index);
+      if (!(child.getLayoutParams() instanceof FrameLayout.LayoutParams)) continue;
+      FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) child.getLayoutParams();
+      int[] preferred = overlayPreferredSizes.get(child);
+      if (preferred == null) {
+        preferred = new int[] {params.width, params.height};
+        overlayPreferredSizes.put(child, preferred);
+      }
+      int width =
+          preferred[0] > 0
+              ? Math.min(
+                  preferred[0],
+                  Math.max(1, lcdContentWidth() - params.leftMargin - params.rightMargin - 12))
+              : preferred[0];
+      int height =
+          preferred[1] > 0
+              ? Math.min(
+                  preferred[1],
+                  Math.max(1, lcdContentHeight() - params.topMargin - params.bottomMargin - 12))
+              : preferred[1];
+      if (params.width != width || params.height != height) {
+        params.width = width;
+        params.height = height;
+        child.setLayoutParams(params);
+      }
+    }
+  }
+
+  /** Always assign absolute transforms. Resume/focus must never multiply the old scale. */
+  private void applyLcdGeometry() {
+    if (lcd == null || shell == null || !(shell.scale > 0)) return;
+    fitOverlayToLcd();
+    lcd.layout(0, 0, lcdContentWidth(), lcdContentHeight());
+    float[] geometry =
+        LcdDisplayPolicy.transform(
+            lcdRotation,
+            shell.ox + handset.lcdLeft * shell.scale,
+            shell.oy + handset.lcdTop * shell.scale,
+            handset.lcdWidth * shell.scale,
+            handset.lcdHeight * shell.scale);
+    lcd.setPivotX(0);
+    lcd.setPivotY(0);
+    lcd.setRotation(lcdRotation);
+    lcd.setScaleX(geometry[0]);
+    lcd.setScaleY(geometry[1]);
+    lcd.setTranslationX(geometry[2]);
+    lcd.setTranslationY(geometry[3]);
+    lcd.invalidateOutline();
+  }
+
+  private void restoreLcdGeometry() {
+    if (shell == null || lcd == null) return;
+    shell.requestLayout();
+    lcd.requestLayout();
+    shell.post(
+        () -> {
+          if (!isDestroyed()) {
+            applyLcdGeometry();
+            shell.invalidate();
+          }
+        });
+  }
+
+  private void resetLcdAutoRotation() {
+    handler.removeCallbacks(lcdRotationCommit);
+    lcdAutoRotation.reset(lcdSensorRotation);
+  }
+
+  private void scheduleLcdAutoRotation() {
+    handler.removeCallbacks(lcdRotationCommit);
+    if (!resumed || !"auto".equals(lcdRotationMode)) return;
+    long delay = lcdAutoRotation.nextDelayMillis(SystemClock.elapsedRealtime());
+    if (delay >= 0) handler.postDelayed(lcdRotationCommit, Math.max(1, delay));
+  }
+
+  private void commitLcdAutoRotation() {
+    if (!resumed || !"auto".equals(lcdRotationMode)) return;
+    lcdSensorRotation = lcdAutoRotation.settle(SystemClock.elapsedRealtime());
+    setLcdRotation(LcdDisplayPolicy.rotation(lcdRotationMode, lcdSensorRotation));
+    scheduleLcdAutoRotation();
+  }
+
+  private void setLcdRotation(int rotation) {
+    int normalized = LcdDisplayPolicy.normalizeRotation(rotation);
+    if (lcdRotation == normalized) return;
+    if (shell != null) shell.cancelHold();
+    releaseRuntimeInput();
+    if (browser != null) browser.releaseInputForOverlay();
+    lcdRotation = normalized;
+    if (camera != null) camera.setDisplayRotation(lcdRotation);
+    restoreLcdGeometry();
+  }
+
+  private void rotationSettings() {
+    List<DeviceServices.Row> rows =
+        Arrays.asList(
+            new DeviceServices.Row("自动旋转", "方向稳定约 0.8 秒后旋转内屏，轻晃和斜放不切换", "auto"),
+            new DeviceServices.Row("竖屏", "固定正常竖向显示", "portrait"),
+            new DeviceServices.Row("横屏（顺时针）", "仅内容向右旋转 90°", "landscape"),
+            new DeviceServices.Row("横屏（逆时针）", "仅内容向左旋转 90°", "landscape-reverse"));
+    list(
+        "屏幕旋转",
+        rows,
+        row -> {
+          lcdRotationMode = row.key;
+          getPreferences(0).edit().putString("lcd-rotation", row.key).apply();
+          // Keep the current view while auto mode waits for a fresh, stable sensor direction.
+          if ("auto".equals(row.key)) lcdSensorRotation = (360 - lcdRotation) % 360;
+          resetLcdAutoRotation();
+          if (lcdOrientationListener != null) {
+            lcdOrientationListener.disable();
+            if (resumed && "auto".equals(row.key) && lcdOrientationListener.canDetectOrientation())
+              lcdOrientationListener.enable();
+          }
+          setLcdRotation(LcdDisplayPolicy.rotation(lcdRotationMode, lcdSensorRotation));
+          rotationSettings();
+        },
+        this::rotationSettings);
+    for (int n = 0; n < rows.size(); n++) if (rows.get(n).key.equals(lcdRotationMode)) select(n);
+    foot("应用", this::accept, "返回", this::back);
+  }
+
+  private static String gameFrameRateLabel(String mode) {
+    if ("30".equals(mode)) return "30 FPS";
+    if ("60".equals(mode)) return "60 FPS";
+    if ("unlimited".equals(mode)) return "无限制";
+    return "游戏原生帧数";
+  }
+
+  private void gameSettings() {
+    GameFrameRateSettings settings = new GameFrameRateSettings(this);
+    list(
+        "游戏设置",
+        Arrays.asList(
+            new DeviceServices.Row("Java 游戏帧数限制", gameFrameRateLabel(settings.getJavaMode()), "java"),
+            new DeviceServices.Row("SIS 游戏帧数限制", gameFrameRateLabel(settings.getSisMode()), "sis")),
+        row -> push(() -> gameFrameRateOptions("java".equals(row.key))),
+        this::gameSettings);
+    foot("选择", this::accept, "返回", this::back);
+  }
+
+  private void gameFrameRateOptions(boolean javaGame) {
+    GameFrameRateSettings settings = new GameFrameRateSettings(this);
+    String selected = javaGame ? settings.getJavaMode() : settings.getSisMode();
+    List<DeviceServices.Row> rows = Arrays.asList(
+        new DeviceServices.Row("游戏原生帧数", "沿用游戏或其运行配置的帧率", "native"),
+        new DeviceServices.Row("30 FPS", "最高 30 帧／秒", "30"),
+        new DeviceServices.Row("60 FPS", "最高 60 帧／秒", "60"),
+        new DeviceServices.Row("无限制", javaGame ? "不额外限制游戏绘制帧数" : "使用 SIS 内核最高帧率：255 FPS", "unlimited"));
+    list(
+        (javaGame ? "Java" : "SIS") + " 帧数限制",
+        rows,
+        row -> {
+          if (javaGame) settings.setJavaMode(row.key);
+          else settings.setSisMode(row.key);
+          gameFrameRateOptions(javaGame);
+          notice("帧数设置已保存", gameFrameRateLabel(row.key) + "，下次启动" + (javaGame ? " Java" : " SIS") + " 游戏时生效。");
+        },
+        () -> gameFrameRateOptions(javaGame));
+    for (int n = 0; n < rows.size(); n++) if (rows.get(n).key.equals(selected)) select(n);
+    foot("应用", this::accept, "返回", this::back);
+  }
+
+  private void homeSettings() {
+    list(
+        "主页设置",
+        Arrays.asList(
+            new DeviceServices.Row("六个快捷方式", "内置应用、已安装 SIS / Java 或 Android 应用", "shortcuts"),
+            new DeviceServices.Row("时钟样式", homeClockName(), "clock"),
+            new DeviceServices.Row(
+                "主页农历", getPreferences(0).getBoolean("home-lunar", true) ? "已显示" : "已隐藏", "lunar")),
+        row -> {
+          if (row.key.equals("shortcuts")) push(this::homeShortcutSettings);
+          else if (row.key.equals("clock")) push(this::homeClockSettings);
+          else {
+            getPreferences(0)
+                .edit()
+                .putBoolean("home-lunar", !getPreferences(0).getBoolean("home-lunar", true))
+                .apply();
+            homeSettings();
+          }
+        },
+        this::homeSettings);
+  }
+
+  private String homeClockName() {
+    String style = getPreferences(0).getString("home-clock-style", "digital");
+    return "analog".equals(style) ? "模拟时钟" : "hybrid".equals(style) ? "模拟 + 数字" : "数字时钟";
+  }
+
+  private void homeClockSettings() {
+    List<DeviceServices.Row> rows =
+        Arrays.asList(
+            new DeviceServices.Row("数字时钟", "大号时分显示", "digital"),
+            new DeviceServices.Row("模拟时钟", "经典指针表盘", "analog"),
+            new DeviceServices.Row("模拟 + 数字", "指针与数字同时显示", "hybrid"));
+    list(
+        "主页时钟",
+        rows,
+        row -> {
+          getPreferences(0).edit().putString("home-clock-style", row.key).apply();
+          homeClockSettings();
+        },
+        this::homeClockSettings);
+    String selected = getPreferences(0).getString("home-clock-style", "digital");
+    for (int n = 0; n < rows.size(); n++) if (rows.get(n).key.equals(selected)) select(n);
+    foot("应用", this::accept, "返回", this::back);
+  }
+
+  private void homeShortcutSettings() {
+    ArrayList<DeviceServices.Row> rows = new ArrayList<>();
+    for (int n = 0; n < shortcuts.length; n++)
+      rows.add(new DeviceServices.Row("快捷方式 " + (n + 1), homeShortcutTitle(n), "" + n));
+    list(
+        "六个快捷方式",
+        rows,
+        row -> push(() -> shortcutCategories(Integer.parseInt(row.key))),
+        this::homeShortcutSettings);
+    optionAction =
+        () ->
+            sheet(
+                "快捷方式",
+                new String[] {"更改所选位置", "恢复六项默认设置"},
+                new Runnable[] {
+                  this::accept,
+                  () -> {
+                    SharedPreferences.Editor editor = getPreferences(0).edit();
+                    for (int n = 0; n < shortcuts.length; n++)
+                      editor.remove("home-slot-key-" + n).remove("home-slot-title-" + n);
+                    editor.apply();
+                    homeShortcutSettings();
+                  }
+                });
+    foot("选项", optionAction, "返回", this::back);
+  }
+
+  private void saveHomeShortcut(int slot, DeviceServices.Row row) {
+    getPreferences(0)
+        .edit()
+        .putString("home-slot-key-" + slot, row.key)
+        .putString("home-slot-title-" + slot, row.title)
+        .apply();
+    homeShortcutSettings();
+  }
+
+  private void shortcutCategories(int slot) {
+    list(
+        "快捷方式 " + (slot + 1),
+        Arrays.asList(
+            new DeviceServices.Row("内置应用", "选择菜单中的功能", "builtin"),
+            new DeviceServices.Row("SIS / Java 应用", "选择已安装程序或游戏", "runtime"),
+            new DeviceServices.Row("Android 应用", "打开手机上的其他应用", "android")),
+        row -> {
+          if (row.key.equals("builtin")) {
+            LinkedHashSet<String> names = new LinkedHashSet<>();
+            names.addAll(Arrays.asList(mainItems));
+            names.addAll(Arrays.asList(tools));
+            names.addAll(Arrays.asList(connections));
+            names.addAll(Arrays.asList(multimedia));
+            names.addAll(Arrays.asList("时钟", "相册", "视频", "照相", "贪吃蛇", "主页设置", "主题字体", "通话背景"));
+            ArrayList<DeviceServices.Row> builtins = new ArrayList<>();
+            for (String name : names) builtins.add(new DeviceServices.Row(name, "内置应用", name));
+            push(
+                () ->
+                    list(
+                        "选择内置应用",
+                        builtins,
+                        app -> saveHomeShortcut(slot, app),
+                        () -> shortcutCategories(slot)));
+          } else if (row.key.equals("android")) chooseAndroidShortcut(slot);
+          else chooseRuntimeShortcut(slot);
+        },
+        () -> shortcutCategories(slot));
+  }
+
+  private void chooseAndroidShortcut(int slot) {
+    Intent launcher = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+    ArrayList<DeviceServices.Row> apps = new ArrayList<>();
+    HashSet<String> packages = new HashSet<>();
+    for (ResolveInfo info : getPackageManager().queryIntentActivities(launcher, 0)) {
+      String pkg = info.activityInfo.packageName;
+      if (pkg.equals(getPackageName()) || !packages.add(pkg)) continue;
+      apps.add(
+          new DeviceServices.Row(
+              info.loadLabel(getPackageManager()).toString(), "Android 应用", "android:" + pkg));
+    }
+    Collections.sort(apps, (a, b) -> a.title.compareToIgnoreCase(b.title));
+    push(
+        () ->
+            list(
+                "选择 Android 应用",
+                apps,
+                row -> saveHomeShortcut(slot, row),
+                () -> chooseAndroidShortcut(slot)));
+  }
+
+  private void chooseRuntimeShortcut(int slot) {
+    requestInstalledAppsRefresh();
+    showRuntimeShortcut(slot);
+  }
+
+  private void showRuntimeShortcut(int slot) {
+    ArrayList<DeviceServices.Row> apps = new ArrayList<>();
+    if (cachedGames != null)
+      for (DeviceServices.Row app : cachedGames)
+        if (app.key.startsWith("sis:") || app.key.startsWith("java:")) apps.add(app);
+    list(
+        "选择已安装程序",
+        apps,
+        row -> saveHomeShortcut(slot, row),
+        () -> chooseRuntimeShortcut(slot),
+        cachedGameIcons);
+    watchInstalledCatalogPage(() -> showRuntimeShortcut(slot));
+    if (!installedCatalog.isCurrent()) title.setText("已安装程序 · 正在读取");
+    if (installedCatalogError != null) title.setText("已安装程序 · 读取失败，可重新进入重试");
+  }
+
+  private void fontSettings() {
+    ArrayList<DeviceServices.Row> rows = new ArrayList<>();
+    String[] names = ThemeTypography.names();
+    for (int n = 0; n < ThemeTypography.count(); n++) {
+      String key = ThemeTypography.key(n);
+      rows.add(new DeviceServices.Row(names[n], key.equals(themeFont) ? "当前字体" : "应用至主题界面", key));
+    }
+    rows.add(new DeviceServices.Row("导入字体文件…", "选择 TTF / OTF / TTC 中文字体", "import"));
+    list(
+        "主题字体",
+        rows,
+        row -> {
+          if (row.key.equals("import")
+              || (row.key.equals("custom")
+                  && !new File(getFilesDir(), "theme-font.bin").isFile())) {
+            chooseAppearanceFile(true);
+            return;
+          }
+          themeFont = row.key;
+          getPreferences(0).edit().putString("theme_font", themeFont).apply();
+          ThemeTypography.apply(lcd, themeFont);
+          fontSettings();
+          shell.invalidate();
+        },
+        this::fontSettings);
+    for (int n = 0; n < ThemeTypography.count() && n < choices.size(); n++)
+      if (choices.get(n) instanceof TextView)
+        ((TextView) choices.get(n)).setTypeface(ThemeTypography.load(this, ThemeTypography.key(n)));
+    select(ThemeTypography.indexOf(themeFont));
+    foot("应用", this::accept, "返回", this::back);
+  }
+
+  private void callBackgroundSettings() {
+    boolean custom = new File(getFilesDir(), "call-background.jpg").isFile();
+    list(
+        "通话背景",
+        Arrays.asList(
+            new DeviceServices.Row("选择图片", custom ? "当前使用自定义图片" : "当前跟随主题", "choose"),
+            new DeviceServices.Row("预览通话界面", "预览背景与通话按钮", "preview"),
+            new DeviceServices.Row("恢复主题背景", "仅清除本应用保存的通话背景", "reset")),
+        row -> {
+          if (row.key.equals("choose")) chooseAppearanceFile(false);
+          else if (row.key.equals("preview")) push(this::callPage);
+          else {
+            File image = new File(getFilesDir(), "call-background.jpg");
+            if (image.exists() && !image.delete()) {
+              notice("恢复失败", "无法清除通话背景。");
+              return;
+            }
+            callBackgroundBitmap = null;
+            callBackgroundSettings();
+          }
+        },
+        this::callBackgroundSettings);
+  }
+
+  private void chooseAppearanceFile(boolean font) {
+    Intent intent =
+        new Intent(Intent.ACTION_OPEN_DOCUMENT)
+            .addCategory(Intent.CATEGORY_OPENABLE)
+            .setType(font ? "*/*" : "image/*");
+    try {
+      startActivityForResult(intent, font ? THEME_FONT_FILE : CALL_BACKGROUND_IMAGE);
+    } catch (ActivityNotFoundException e) {
+      notice("文件选择", "此设备没有系统文件选择器。");
+    }
+  }
+
+  private void importAppearanceFile(Uri uri, boolean font) {
+    final int epoch = pageEpoch;
+    imageWorker.execute(
+        () -> {
+          File temporary =
+              new File(
+                  getFilesDir(), font ? "theme-font-import.bin" : "call-background-import.jpg");
+          try {
+            if (font) {
+              try (InputStream in = getContentResolver().openInputStream(uri);
+                  OutputStream out = new FileOutputStream(temporary)) {
+                if (in == null) throw new IOException("无法读取字体");
+                byte[] buffer = new byte[8192];
+                int count;
+                long total = 0;
+                while ((count = in.read(buffer)) != -1) {
+                  total += count;
+                  if (total > 32L * 1024 * 1024) throw new IOException("字体超过 32 MiB");
+                  out.write(buffer, 0, count);
+                }
+              }
+              byte[] magic = new byte[4];
+              try (InputStream in = new FileInputStream(temporary)) {
+                if (in.read(magic) != 4) throw new IOException("字体文件不完整");
+              }
+              String signature = new String(magic, java.nio.charset.StandardCharsets.ISO_8859_1);
+              if (!(magic[0] == 0 && magic[1] == 1 && magic[2] == 0 && magic[3] == 0)
+                  && !signature.equals("OTTO")
+                  && !signature.equals("ttcf")) throw new IOException("请选择有效的 TTF / OTF / TTC 字体");
+              Typeface.createFromFile(temporary);
+            } else {
+              Bitmap image = decodeContactOrImage(uri.toString(), 1280);
+              if (image == null) throw new IOException("无法解码所选图片");
+              try (OutputStream out = new FileOutputStream(temporary)) {
+                if (!image.compress(Bitmap.CompressFormat.JPEG, 92, out))
+                  throw new IOException("图片保存失败");
+              } finally {
+                image.recycle();
+              }
+            }
+            File target = new File(getFilesDir(), font ? "theme-font.bin" : "call-background.jpg");
+            if (!temporary.renameTo(target)) throw new IOException("无法替换应用内文件，原有设置已保留");
+            handler.post(
+                () -> {
+                  if (isDestroyed()) return;
+                  if (font) {
+                    ThemeTypography.clearCache();
+                    themeFont = "custom";
+                    getPreferences(0).edit().putString("theme_font", themeFont).apply();
+                    ThemeTypography.apply(lcd, themeFont);
+                  } else callBackgroundBitmap = null;
+                  if (epoch == pageEpoch) {
+                    if (font) fontSettings();
+                    else callBackgroundSettings();
+                  }
+                });
+          } catch (Exception | OutOfMemoryError e) {
+            if (temporary.isFile()) temporary.delete();
+            handler.post(
+                () -> {
+                  if (!isDestroyed()) notice("导入失败", errorText(e));
+                });
+          }
+        });
+  }
+
+  private boolean applyCallBackground() {
+    File file = new File(getFilesDir(), "call-background.jpg");
+    if (!file.isFile()) return false;
+    if (callBackgroundBitmap == null)
+      callBackgroundBitmap = BitmapFactory.decodeFile(file.getAbsolutePath());
+    if (callBackgroundBitmap == null) return false;
+    ImageView image = new ImageView(this);
+    image.setImageBitmap(callBackgroundBitmap);
+    image.setScaleType(ImageView.ScaleType.CENTER_CROP);
+    image.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+    body.addView(image, new FrameLayout.LayoutParams(-1, -1));
+    View shade = new View(this);
+    shade.setBackgroundColor(0x88000000);
+    body.addView(shade, new FrameLayout.LayoutParams(-1, -1));
+    return true;
+  }
+
+  private Map<String, Bitmap> fileRowIcons(List<DeviceServices.Row> rows, boolean roots) {
+    HashMap<String, Bitmap> icons = new HashMap<>();
+    for (DeviceServices.Row row : rows) {
+      String name = row.title.toLowerCase(Locale.ROOT);
+      String type =
+          roots
+              ? "存储卡"
+              : row.detail.equals("文件夹")
+                  ? "文件管理"
+                  : name.matches(".*\\.(sis|sisx|jar|jad)$")
+                      ? "SIS / Java"
+                      : name.matches(".*\\.(jpg|jpeg|png|webp|gif|bmp|heic)$")
+                          ? "相册"
+                          : name.matches(".*\\.(mp3|aac|m4a|ogg|wav|flac|amr|mid|midi)$")
+                              ? "播放器"
+                              : name.matches(".*\\.(mp4|3gp|mkv|avi|webm|mov)$")
+                                  ? "视频"
+                                  : name.endsWith(".swf") ? "Flash播..." : "备忘录";
+      Bitmap icon = iconBitmap(type);
+      if (icon != null) icons.put(row.key, icon);
+    }
+    return icons;
+  }
+
+  private void storageGrants() {
+    List<DeviceServices.Row> roots = device.documentRoots();
+    list(
+        "管理存储授权",
+        roots,
+        row ->
+            sheetContent(
+                "取消目录授权",
+                row.title + "\n" + row.detail + "\n文件会保留；此应用将停止访问该目录。",
+                new String[] {"取消此目录授权", "保留"},
+                new Runnable[] {
+                  () -> {
+                    if (device.revokeDirectoryGrant(row.key)) {
+                      history.clear();
+                      storageGrants();
+                    }
+                  },
+                  () -> {}
+                }),
+        this::storageGrants,
+        fileRowIcons(roots, true));
+    foot("取消授权", this::accept, "返回", this::back);
+  }
+
+  private Bitmap contactPlaceholder(String name) {
+    Bitmap result = Bitmap.createBitmap(88, 88, Bitmap.Config.ARGB_8888);
+    Canvas canvas = new Canvas(result);
+    Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    paint.setColor(
+        Color.HSVToColor(new float[] {(name.hashCode() & 0x7fffffff) % 360, .48f, .72f}));
+    canvas.drawCircle(44, 44, 43, paint);
+    paint.setColor(Color.WHITE);
+    paint.setTextSize(38);
+    paint.setTextAlign(Paint.Align.CENTER);
+    paint.setTypeface(ThemeTypography.load(this, themeFont));
+    String initial =
+        name.trim().isEmpty()
+            ? "?"
+            : name.trim().substring(0, name.trim().offsetByCodePoints(0, 1));
+    canvas.drawText(initial, 44, 44 - (paint.ascent() + paint.descent()) / 2, paint);
+    return result;
+  }
+
+  private void setRowAvatar(TextView view, Bitmap image) {
+    BitmapDrawable drawable = new BitmapDrawable(getResources(), image);
+    drawable.setBounds(0, 0, 44, 44);
+    view.setCompoundDrawables(drawable, null, null, null);
+    view.setCompoundDrawablePadding(9);
+  }
+
+  private void loadContactAvatar(
+      DeviceServices.Row row, int epoch, TextView item, ImageView detail) {
+    imageWorker.execute(
+        () -> {
+          if (epoch != pageEpoch) return;
+          Bitmap image = null;
+          try {
+            image = decodeContactOrImage(row.photoUri, 128);
+          } catch (Exception | OutOfMemoryError ignored) {
+          }
+          if (image == null) return;
+          final Bitmap result = image;
+          handler.post(
+              () -> {
+                if (epoch != pageEpoch || isDestroyed()) {
+                  result.recycle();
+                  return;
+                }
+                if (item != null) setRowAvatar(item, result);
+                if (detail != null) detail.setImageBitmap(result);
+              });
+        });
+  }
+
+  private Bitmap decodeContactOrImage(String source, int size) throws IOException {
+    BitmapFactory.Options options = new BitmapFactory.Options();
+    options.inJustDecodeBounds = true;
+    try (InputStream in = device.open(source)) {
+      BitmapFactory.decodeStream(in, null, options);
+    }
+    if (options.outWidth <= 0 || options.outHeight <= 0) throw new IOException("无法识别图片");
+    options.inSampleSize = 1;
+    while (Math.max(options.outWidth, options.outHeight) / options.inSampleSize > size)
+      options.inSampleSize *= 2;
+    options.inJustDecodeBounds = false;
+    try (InputStream in = device.open(source)) {
+      return BitmapFactory.decodeStream(in, null, options);
+    }
+  }
+
+  private String lunarFull(Calendar date) {
+    try {
+      return ChineseLunarCalendar.fromGregorian(
+              date.get(Calendar.YEAR),
+              date.get(Calendar.MONTH) + 1,
+              date.get(Calendar.DAY_OF_MONTH))
+          .fullText();
+    } catch (IllegalArgumentException e) {
+      return "此日期超出农历支持范围";
+    }
+  }
+
+  private String lunarShort(Calendar date) {
+    try {
+      return ChineseLunarCalendar.fromGregorian(
+              date.get(Calendar.YEAR),
+              date.get(Calendar.MONTH) + 1,
+              date.get(Calendar.DAY_OF_MONTH))
+          .shortLabel();
+    } catch (IllegalArgumentException e) {
+      return "";
+    }
+  }
+
   private void themes() {
     base("主题模式", this::themes);
     ScrollView scroll = new ScrollView(this);
     LinearLayout rows = vertical();
     scroll.addView(rows);
     body.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
-    String[] names = {"经典蓝绿", "深海蓝", "紫罗兰"};
-    for (int n = 0; n < names.length; n++) {
+    for (int n = 0; n < ShellThemes.count(); n++) {
       final int choice = n;
-      TextView item = label((n == theme ? "✓  " : "    ") + names[n], 25, fg);
+      TextView item = label((n == theme ? "✓  " : "    ") + ShellThemes.name(n), 22, fg);
       item.setPadding(10, 0, 8, 0);
       Bitmap preview = ThemeIcons.load(this, ThemeIcons.defaultStyleForTheme(n), "信息");
       if (preview != null) {
@@ -3079,6 +4606,10 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     background.setPadding(12, 0, 0, 0);
     rows.addView(background, new LinearLayout.LayoutParams(-1, 60));
     addChoice(background, () -> push(this::backgroundSettings));
+    TextView font = label("字体设置  ›  " + ThemeTypography.name(themeFont), 23, fg);
+    font.setPadding(12, 0, 0, 0);
+    rows.addView(font, new LinearLayout.LayoutParams(-1, 60));
+    addChoice(font, () -> push(this::fontSettings));
     select(theme);
     foot("应用", this::accept, "返回", this::back);
   }
@@ -3114,8 +4645,74 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     foot("应用", this::accept, "返回", this::back);
   }
 
+  private void handsetSettings() {
+    ArrayList<DeviceServices.Row> rows = new ArrayList<>();
+    for (HandsetModel model : HandsetModel.all())
+      rows.add(
+          new DeviceServices.Row(
+              model.label, model == handset ? "当前机身" : model.powerHint(), model.id));
+    list(
+        "机身外观",
+        rows,
+        row -> {
+          HandsetModel next = HandsetModel.fromId(row.key);
+          if (handset != next) {
+            shell.resetFeedback();
+            handset = next;
+            getPreferences(0).edit().putString("handset-model", handset.id).apply();
+            shell.setContentDescription(handset.label + " 机身，" + handset.powerHint());
+            shell.requestLayout();
+            shell.invalidate();
+          }
+          handsetSettings();
+        },
+        this::handsetSettings);
+    for (int i = 0; i < rows.size(); i++) if (rows.get(i).key.equals(handset.id)) select(i);
+    foot("应用", this::accept, "返回", this::back);
+  }
+
+  private void vibrationSettings() {
+    ArrayList<DeviceServices.Row> rows = new ArrayList<>();
+    rows.add(new DeviceServices.Row("开启按键震动", keyVibration ? "当前设置 · 跟随系统触感反馈设置" : "选择开启", "on"));
+    rows.add(new DeviceServices.Row("关闭按键震动", keyVibration ? "选择关闭" : "当前设置", "off"));
+    list(
+        "按键震动",
+        rows,
+        row -> {
+          keyVibration = "on".equals(row.key);
+          getPreferences(0).edit().putBoolean("key-vibration", keyVibration).apply();
+          shell.setHapticFeedbackEnabled(keyVibration);
+          if (keyVibration) keyHaptic(false);
+          vibrationSettings();
+        },
+        this::vibrationSettings);
+    select(keyVibration ? 0 : 1);
+    foot("应用", this::accept, "返回", this::back);
+  }
+
+  private void showHandsetGuide() {
+    if (handsetGuide != null) return;
+    shell.cancelHold();
+    handsetGuide =
+        new HandsetGuideView(
+            this,
+            handset,
+            () -> {
+              if (handsetGuide == null) return;
+              shell.removeView(handsetGuide);
+              handsetGuide = null;
+              getPreferences(0).edit().putBoolean("handset-guide-seen", true).apply();
+              if (powered && !booting && overlay == null && !choices.isEmpty()) select(index);
+              shell.requestLayout();
+            });
+    shell.addView(handsetGuide);
+    shell.requestLayout();
+  }
+
   private void soundSettings() {
     ArrayList<DeviceServices.Row> rows = new ArrayList<>();
+    rows.add(
+        new DeviceServices.Row("按键震动", keyVibration ? "已开启 · 选择设置" : "已关闭 · 选择设置", "vibration"));
     rows.add(
         new DeviceServices.Row(
             "经典音效总开关", soundEffects.isEnabled() ? "已开启 · 选择关闭" : "已关闭 · 选择开启", "toggle"));
@@ -3147,6 +4744,9 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
         rows,
         row -> {
           switch (row.key) {
+            case "vibration":
+              push(this::vibrationSettings);
+              return;
             case "key-scheme":
               push(() -> soundSchemes(true));
               return;
@@ -3398,42 +4998,68 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
   }
 
   private void webPage(String url, boolean flashHome) {
+    final String browserTaskId = "browser";
+    if (taskSessions.containsKey(browserTaskId)) {
+      if (!browserTaskId.equals(activeTaskId)) switchToTask(browserTaskId);
+      if (browser != null) {
+        if (flashHome) browser.openFlashHome();
+        else if (url != null && !url.isEmpty()) browser.open(url);
+        return;
+      }
+    }
     base(flashHome ? "Flash 播放器" : "浏览器", () -> webPage(url, flashHome));
     setBrowserImeEnabled(false);
-    int epoch = pageEpoch;
-    browser =
+    final BrowserPanel[] owner = new BrowserPanel[1];
+    BrowserPanel panel =
         new BrowserPanel(
             this,
             new BrowserPanel.Host() {
+              private boolean isCurrentPanel() {
+                return owner[0] != null && browser == owner[0];
+              }
+
               @Override
               public void onUserOperation() {
-                if (epoch == pageEpoch) playEffect(NokiaSoundEffects.Effect.CONFIRM);
+                if (isCurrentPanel()) playEffect(NokiaSoundEffects.Effect.CONFIRM);
               }
 
               @Override
               public void showMessage(String heading, String message) {
-                if (epoch == pageEpoch) notice(heading, message);
+                if (isCurrentPanel()) notice(heading, message);
               }
 
               @Override
               public void onTitleChanged(String value) {
-                if (epoch == pageEpoch)
-                  title.setText(value == null || value.isEmpty() ? "浏览器" : value);
+                if (!isCurrentPanel() || title == null) return;
+                String display = value == null || value.trim().isEmpty() ? "浏览器" : value.trim();
+                title.setText(display);
+                TaskSession session = taskSessions.get(browserTaskId);
+                if (session != null) session.updateTitle(display);
               }
 
               @Override
               public void onManualImeChanged(boolean enabled) {
-                if (epoch == pageEpoch) setBrowserImeEnabled(enabled);
+                if (isCurrentPanel()) setBrowserImeEnabled(enabled);
               }
 
               @Override
               public void onFullscreenChanged(boolean fullscreen) {
-                if (epoch != pageEpoch) return;
-                title.setVisibility(fullscreen ? View.GONE : View.VISIBLE);
-                ((View) left.getParent()).setVisibility(fullscreen ? View.GONE : View.VISIBLE);
+                if (!isCurrentPanel()) return;
+                retainedBrowserFullscreen.put(browserTaskId, fullscreen);
+                if (title != null) title.setVisibility(fullscreen ? View.GONE : View.VISIBLE);
+                if (left != null && left.getParent() instanceof View)
+                  ((View) left.getParent()).setVisibility(fullscreen ? View.GONE : View.VISIBLE);
               }
             });
+    owner[0] = panel;
+    browser = panel;
     body.addView(browser, new FrameLayout.LayoutParams(-1, -1));
+    registerTask(
+        browserTaskId,
+        TaskSession.Kind.BROWSER,
+        flashHome ? "Flash 播放器" : "浏览器",
+        iconBitmap("浏览器"));
+    retainedBrowserFullscreen.put(browserTaskId, false);
     updateBackdropPlayback();
     if (flashHome) browser.openFlashHome();
     else if (url != null && !url.isEmpty()) browser.open(url);
@@ -3458,11 +5084,321 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
             | WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
   }
 
+  private ArrayList<TaskSession> liveTaskSessions() {
+    ArrayList<TaskSession> live = new ArrayList<>();
+    Iterator<Map.Entry<String, TaskSession>> entries = taskSessions.entrySet().iterator();
+    while (entries.hasNext()) {
+      Map.Entry<String, TaskSession> entry = entries.next();
+      TaskSession session = entry.getValue();
+      boolean available = session.isLive();
+      if (session.kind == TaskSession.Kind.BROWSER) {
+        Object view =
+            entry.getKey().equals(activeTaskId) ? browser : retainedTaskViews.get(entry.getKey());
+        if (view instanceof BrowserPanel) {
+          session.updateTitle(((BrowserPanel) view).getCurrentTitle());
+          available &= ((BrowserPanel) view).isRunning();
+        } else available = false;
+      } else if (session.kind == TaskSession.Kind.SYMBIAN) {
+        available &= nativeRunning;
+      } else if (session.kind == TaskSession.Kind.JAVA) {
+        available &= javaRunning;
+      }
+      if (!available) {
+        session.finish();
+        entries.remove();
+        retainedTaskViews.remove(entry.getKey());
+        retainedTaskIcons.remove(entry.getKey());
+        retainedBrowserFullscreen.remove(entry.getKey());
+        if (entry.getKey().equals(activeTaskId)) activeTaskId = "";
+      } else live.add(session);
+    }
+    return live;
+  }
+
+  private void releaseTaskInputForOverlay() {
+    TaskSession session = taskSessions.get(activeTaskId);
+    if (session != null) session.releaseInput();
+    if (browser != null) browser.releaseInputForOverlay();
+    browserHeld = "";
+    releaseRuntimeInput();
+    if (!mediaHeld.isEmpty()) {
+      if (mediaPanel != null) mediaPanel.handleKey(mediaHeld, false);
+      mediaHeld = "";
+    }
+  }
+
+  private void showTaskSwitcher() {
+    if (!powered || booting || overlay != null) return;
+    ArrayList<TaskSession> tasks = liveTaskSessions();
+    if (tasks.isEmpty()) {
+      notice("后台任务", "当前没有可切换的浏览器或 SIS / Java 会话。");
+      return;
+    }
+    releaseTaskInputForOverlay();
+    dismissOverlay();
+    taskSwitcherSnapshot.clear();
+    taskSwitcherSnapshot.addAll(tasks);
+    taskSwitcherOpen = true;
+    overlay = new FrameLayout(this);
+    overlay.setClickable(true);
+    overlay.setFocusable(true);
+    overlay.setBackgroundColor(0x77000000);
+    overlay.setOnClickListener(v -> dismissTaskSwitcher());
+    lcd.addView(overlay, new FrameLayout.LayoutParams(-1, -1));
+
+    LinearLayout panel = vertical();
+    panel.setPadding(7, 4, 7, 3);
+    panel.setBackground(gradient(top, bottom));
+    panel.setOnClickListener(v -> {});
+    int footerHeight =
+        left != null
+                && left.getParent() instanceof View
+                && ((View) left.getParent()).getVisibility() == View.VISIBLE
+            ? 40
+            : 0;
+    FrameLayout.LayoutParams panelParams = new FrameLayout.LayoutParams(-1, 112, Gravity.BOTTOM);
+    panelParams.bottomMargin = footerHeight;
+    overlay.addView(panel, panelParams);
+
+    TextView heading = label("后台任务", 17, fg);
+    heading.setTypeface(ThemeTypography.load(MainActivity.this, themeFont), Typeface.BOLD);
+    panel.addView(heading, new LinearLayout.LayoutParams(-1, 21));
+    HorizontalScrollView strip = new HorizontalScrollView(this);
+    strip.setHorizontalScrollBarEnabled(false);
+    strip.setFillViewport(false);
+    panel.addView(strip, new LinearLayout.LayoutParams(-1, 66));
+    LinearLayout row = new LinearLayout(this);
+    row.setGravity(Gravity.CENTER_VERTICAL);
+    strip.addView(row, new HorizontalScrollView.LayoutParams(-2, -1));
+
+    taskSwitcherIndex = 0;
+    for (int i = 0; i < tasks.size(); i++) {
+      TaskSession session = tasks.get(i);
+      if (session.id.equals(activeTaskId)) taskSwitcherIndex = i;
+      LinearLayout tile = vertical();
+      tile.setGravity(Gravity.CENTER);
+      tile.setPadding(2, 1, 2, 1);
+      tile.setFocusable(true);
+      tile.setFocusableInTouchMode(true);
+      tile.setTag("task-switcher-item");
+      tile.setContentDescription(
+          session.title() + (session.state() == TaskSession.State.FOREGROUND ? "，前台" : "，后台"));
+      LinearLayout.LayoutParams tileParams = new LinearLayout.LayoutParams(66, -1);
+      tileParams.rightMargin = 3;
+      row.addView(tile, tileParams);
+      Bitmap icon = retainedTaskIcons.get(session.id);
+      if (icon == null)
+        icon =
+            taskIcon(session.id, session.kind == TaskSession.Kind.BROWSER ? "浏览器" : "SIS / Java");
+      Icon glyph = new Icon(session.title(), false, icon);
+      tile.addView(glyph, new LinearLayout.LayoutParams(48, 42));
+      TextView caption = label(shorten(session.title(), 8), 13, fg);
+      caption.setGravity(Gravity.CENTER);
+      caption.setSingleLine(true);
+      caption.setEllipsize(TextUtils.TruncateAt.END);
+      tile.addView(caption, new LinearLayout.LayoutParams(-1, 19));
+      final int position = i;
+      tile.setOnFocusChangeListener(
+          (v, focused) -> {
+            if (focused) {
+              taskSwitcherIndex = position;
+              for (int child = 0; child < row.getChildCount(); child++) {
+                View item = row.getChildAt(child);
+                item.setBackground(item == v ? gradient(0xffd9f3eb, accent) : null);
+              }
+            }
+          });
+      tile.setOnClickListener(
+          v -> {
+            taskSwitcherIndex = position;
+            activateSelectedTask();
+          });
+    }
+    TextView hint = label("◀ / ▶ 选择 · 确认切换 · C 清除结束", 12, fg);
+    hint.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
+    panel.addView(hint, new LinearLayout.LayoutParams(-1, 18));
+    if (row.getChildCount() > 0) {
+      row.getChildAt(taskSwitcherIndex).requestFocusFromTouch();
+      strip.post(
+          () ->
+              strip.smoothScrollTo(Math.max(0, taskSwitcherIndex * 69 - strip.getWidth() / 2), 0));
+    }
+  }
+
+  private void dismissTaskSwitcher() {
+    if (!taskSwitcherOpen) return;
+    dismissOverlay();
+  }
+
+  private void moveTaskSwitcher(int delta) {
+    if (!taskSwitcherOpen || overlay == null) return;
+    ArrayList<View> items = new ArrayList<>();
+    for (View view : overlay.getFocusables(View.FOCUS_FORWARD))
+      if ("task-switcher-item".equals(view.getTag())) items.add(view);
+    if (items.isEmpty()) return;
+    taskSwitcherIndex = TaskPolicy.moveSelection(taskSwitcherIndex, items.size(), delta);
+    View selected = items.get(taskSwitcherIndex);
+    selected.requestFocusFromTouch();
+    selected.requestRectangleOnScreen(
+        new Rect(0, 0, selected.getWidth(), selected.getHeight()), true);
+  }
+
+  private void switchToTask(String id) {
+    TaskSession session = taskSessions.get(id);
+    if (session == null || !session.isLive()) {
+      dismissTaskSwitcher();
+      notice("任务已结束", "该程序已退出，任务条已刷新。");
+      return;
+    }
+    if (id.equals(activeTaskId)) {
+      dismissTaskSwitcher();
+      return;
+    }
+    dismissTaskSwitcher();
+    parkActiveTask();
+    View retained = retainedTaskViews.get(id);
+    if (session.kind == TaskSession.Kind.BROWSER) {
+      if (!(retained instanceof BrowserPanel) || !((BrowserPanel) retained).isRunning()) {
+        finishTask(id);
+        notice("浏览器会话已结束", "无法恢复已释放的网页视图。");
+        return;
+      }
+      base("浏览器", () -> switchToTask(id));
+      retainedTaskViews.remove(id);
+      browser = (BrowserPanel) retained;
+      activeTaskId = id;
+      session.foreground();
+      body.addView(browser, new FrameLayout.LayoutParams(-1, -1));
+      title.setText(session.title());
+      optionAction =
+          () -> {
+            if (browser != null) browser.showMenu();
+          };
+      foot("选项", optionAction, "返回", this::back);
+      boolean fullscreen = Boolean.TRUE.equals(retainedBrowserFullscreen.get(id));
+      title.setVisibility(fullscreen ? View.GONE : View.VISIBLE);
+      ((View) left.getParent()).setVisibility(fullscreen ? View.GONE : View.VISIBLE);
+      browser.resumeFromTaskSwitch();
+      updateBackdropPlayback();
+      return;
+    }
+    if (session.kind == TaskSession.Kind.SYMBIAN) {
+      if (!(retained instanceof TextureView) || !nativeRunning) {
+        finishTask(id);
+        notice("游戏会话不可恢复", "原生运行时视图已结束；不会通过重启伪装成后台会话。");
+        return;
+      }
+      runtimeBase(session.title(), () -> switchToTask(id));
+      retainedTaskViews.remove(id);
+      nativeTexture = (TextureView) retained;
+      activeTaskId = id;
+      session.foreground();
+      body.addView(nativeTexture, new FrameLayout.LayoutParams(-1, -1));
+      if (nativeTexture.isAvailable() && nativeSurface == null) {
+        SurfaceTexture surfaceTexture = nativeTexture.getSurfaceTexture();
+        if (surfaceTexture != null) nativeSurface = new Surface(surfaceTexture);
+        attachNativeSurface();
+      }
+      updateBackdropPlayback();
+      return;
+    }
+    if (session.kind == TaskSession.Kind.JAVA) {
+      if (!(retained instanceof FrameLayout) || !javaRunning) {
+        finishTask(id);
+        notice("Java 会话不可恢复", "MIDlet 宿主视图已结束；不会通过重启伪装成后台会话。");
+        return;
+      }
+      runtimeBase(session.title(), () -> switchToTask(id));
+      retainedTaskViews.remove(id);
+      javaViewport = (FrameLayout) retained;
+      activeTaskId = id;
+      session.foreground();
+      body.addView(javaViewport, new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));
+      setInlineGuestChromeVisible(false);
+      updateBackdropPlayback();
+    }
+  }
+
+  private void handleTaskSwitcherKey(String key) {
+    if (key.equals("LEFT") || key.equals("UP")) moveTaskSwitcher(-1);
+    else if (key.equals("RIGHT") || key.equals("DOWN")) moveTaskSwitcher(1);
+    else if (key.equals("OK") || key.equals("POWER") || key.equals("SOFT_LEFT")) {
+      activateSelectedTask();
+    } else if (key.equals("CLEAR")) {
+      closeSelectedTask();
+    } else if (key.equals("SOFT_RIGHT") || key.equals("END") || key.equals("MENU")) {
+      dismissTaskSwitcher();
+    }
+  }
+
+  private void activateSelectedTask() {
+    TaskSession selected =
+        TaskPolicy.selectedTask(taskSwitcherSnapshot, taskSwitcherIndex, taskSessions);
+    if (selected == null) {
+      refreshTaskSwitcher();
+      return;
+    }
+    switchToTask(selected.id);
+  }
+
+  private void refreshTaskSwitcher() {
+    dismissTaskSwitcher();
+    if (!liveTaskSessions().isEmpty()) showTaskSwitcher();
+  }
+
+  private void closeSelectedTask() {
+    TaskSession selected =
+        TaskPolicy.selectedTask(taskSwitcherSnapshot, taskSwitcherIndex, taskSessions);
+    if (selected == null) {
+      refreshTaskSwitcher();
+      return;
+    }
+    final String id = selected.id;
+    final boolean foreground = id.equals(activeTaskId);
+    dismissTaskSwitcher();
+    selected.releaseInput();
+    View retained = retainedTaskViews.get(id);
+    if (selected.kind == TaskSession.Kind.BROWSER) {
+      BrowserPanel target =
+          foreground ? browser : retained instanceof BrowserPanel ? (BrowserPanel) retained : null;
+      if (target != null) {
+        target.releaseInputForOverlay();
+        if (target.getParent() instanceof ViewGroup)
+          ((ViewGroup) target.getParent()).removeView(target);
+        target.destroy();
+      }
+      if (foreground) {
+        browser = null;
+        browserHeld = "";
+        browserLastFocus = null;
+        setBrowserImeEnabled(false);
+      }
+    } else if (selected.kind == TaskSession.Kind.SYMBIAN && id.equals(nativeTaskId)) {
+      releaseRuntimeInput();
+      detachNativeSurface();
+      closeNativeSession();
+      nativeTexture = null;
+    } else if (selected.kind == TaskSession.Kind.JAVA && id.equals(javaTaskId)) {
+      releaseRuntimeInput();
+      // Remove identity before close: its synchronous completion must not redirect a different
+      // task.
+      finishTask(id);
+      javaRunning = false;
+      javaClosePending = true;
+      closeInlineMidlet();
+      javaViewport = null;
+    }
+    if (retained != null && retained.getParent() instanceof ViewGroup)
+      ((ViewGroup) retained.getParent()).removeView(retained);
+    finishTask(id);
+    if (foreground) home();
+    else updateBackdropPlayback();
+    if (!liveTaskSessions().isEmpty()) handler.post(this::showTaskSwitcher);
+  }
+
   private boolean isBrowserInput(KeyEvent event) {
     int code = event.getKeyCode();
-    return (browser != null
-            && browser.shouldMapSoftKeys()
-            && (code == KeyEvent.KEYCODE_SOFT_LEFT || code == KeyEvent.KEYCODE_SOFT_RIGHT))
+    return (browser != null && browser.isMappedHardwareKey(event))
         || (code >= KeyEvent.KEYCODE_DPAD_UP && code <= KeyEvent.KEYCODE_DPAD_CENTER)
         || code == KeyEvent.KEYCODE_ENTER
         || code == KeyEvent.KEYCODE_DEL
@@ -3592,7 +5528,11 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     LinearLayout card = vertical();
     card.setPadding(10, 8, 10, 8);
     card.setBackground(gradient(top, bottom));
-    overlay.addView(card, new FrameLayout.LayoutParams(336, 390, Gravity.CENTER));
+    ScrollView entryScroll = new ScrollView(this);
+    entryScroll.setFillViewport(true);
+    entryScroll.addView(card, new ScrollView.LayoutParams(-1, -2));
+    overlay.addView(
+        entryScroll, new FrameLayout.LayoutParams(336, lcdContentHeight() - 16, Gravity.CENTER));
     TextView header = label(heading, 24, fg);
     card.addView(header, new LinearLayout.LayoutParams(-1, 32));
     EditText value = field(card, heading, initial, false, 75);
@@ -3690,12 +5630,25 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
   }
 
   private void bindNativeHost() {
+    bindNativeHost("", nativeSessionGeneration);
+  }
+
+  private boolean isCurrentNativeSession(String taskId, long generation) {
+    return nativeRunning
+        && TaskPolicy.acceptsSessionCallback(
+            taskId, generation, nativeTaskId, nativeSessionGeneration);
+  }
+
+  private void bindNativeHost(String hostTaskId, long hostGeneration) {
+    final String sessionId = hostTaskId == null ? "" : hostTaskId;
+    final long sessionGeneration = hostGeneration;
     com.github.eka2l1.emu.Emulator.host =
         new com.github.eka2l1.emu.Emulator.Host() {
           public void input(String value, int max) {
             handler.post(
                 () -> {
-                  if (!nativeRunning) {
+                  if (!isCurrentNativeSession(sessionId, sessionGeneration)) return;
+                  if (!sessionId.equals(activeTaskId)) {
                     com.github.eka2l1.emu.Emulator.submitInput("");
                     return;
                   }
@@ -3716,7 +5669,8 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
           public void question(long id, String text, String yes, String no) {
             handler.post(
                 () -> {
-                  if (!nativeRunning) {
+                  if (!isCurrentNativeSession(sessionId, sessionGeneration)) return;
+                  if (!sessionId.equals(activeTaskId)) {
                     com.github.eka2l1.emu.Emulator.submitQuestionDialogResponse(id, -1);
                     return;
                   }
@@ -3735,6 +5689,8 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
           }
 
           public void prepareAudioRecord() {
+            if (!isCurrentNativeSession(sessionId, sessionGeneration)
+                || !sessionId.equals(activeTaskId)) return;
             try {
               MainActivity.this.requestPermissionsAndWait(
                   new String[] {Manifest.permission.RECORD_AUDIO});
@@ -3746,26 +5702,31 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
           public void dismissInput() {
             handler.post(
                 () -> {
-                  if (nativeRunning) dismissOverlay();
+                  if (isCurrentNativeSession(sessionId, sessionGeneration)
+                      && sessionId.equals(activeTaskId)) dismissOverlay();
                 });
           }
 
           public void dismissQuestion(long id) {
             handler.post(
                 () -> {
-                  if (nativeRunning && questionId == id) dismissOverlay();
+                  if (isCurrentNativeSession(sessionId, sessionGeneration)
+                      && sessionId.equals(activeTaskId)
+                      && questionId == id) dismissOverlay();
                 });
           }
 
           public void exited() {
-            handler.post(
-                () -> {
-                  if (nativeRunning) runtimeManager();
-                });
+            handler.post(() -> onNativeTaskFinished(sessionId, sessionGeneration));
           }
 
           public boolean openWeb(String url) {
-            handler.post(() -> push(() -> webPage(url)));
+            if (!isCurrentNativeSession(sessionId, sessionGeneration)) return false;
+            handler.post(
+                () -> {
+                  if (isCurrentNativeSession(sessionId, sessionGeneration)
+                      && sessionId.equals(activeTaskId)) push(() -> webPage(url));
+                });
             return true;
           }
         };
@@ -3798,29 +5759,53 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
   }
 
   private void invalidateInstalledApps() {
-    installedAppsGeneration++;
-    cachedGames = null;
-    cachedGameIcons = Collections.emptyMap();
+    installedCatalog.invalidate();
+    installedCatalogError = null;
+    requestInstalledAppsRefresh();
   }
 
-  private void runtimeManager() {
-    ArrayList<DeviceServices.Row> initialRows = new ArrayList<>();
-    initialRows.add(new DeviceServices.Row("贪吃蛇", "内置游戏", "snake"));
-    initialRows.add(new DeviceServices.Row("安装 SIS / Java", "从文件管理安装游戏与程序", "files"));
-    folder("游戏", cachedGames == null ? initialRows : cachedGames, cachedGameIcons, this::openGame);
-    currentPage = this::runtimeManager;
-    title.setText("游戏 · 正在读取");
-    int epoch = pageEpoch;
-    long generation = installedAppsGeneration;
+  private void watchInstalledCatalogPage(Runnable redraw) {
+    installedCatalogPageEpoch = pageEpoch;
+    installedCatalogPageRefresh = redraw;
+  }
+
+  private void redrawInstalledCatalogPage() {
+    if (installedCatalogDestroyed || isDestroyed() || isFinishing() || overlay != null) return;
+    if (installedCatalogPageRefresh != null && installedCatalogPageEpoch == pageEpoch)
+      installedCatalogPageRefresh.run();
+  }
+
+  private void deferInstalledAppsLoad(long token) {
+    handler.post(
+        () -> {
+          if (installedCatalogDestroyed || isDestroyed() || isFinishing()) return;
+          installedCatalog.finish(token, false);
+          // A close-completion callback may have run while this load still owned the slot.
+          requestInstalledAppsRefresh();
+        });
+  }
+
+  /** One shared worker load for cold-start, boot, game list and shortcut picker requests. */
+  private void requestInstalledAppsRefresh() {
+    if (installedCatalogDestroyed || isDestroyed() || isFinishing() || worker.isShutdown()) return;
+    if (nativeRunning || javaRunning || nativeClosePending || javaClosePending) return;
+    final long revision = installedCatalog.request();
+    if (revision == InstalledCatalogLoadPolicy.NO_LOAD) return;
+    installedCatalogError = null;
     worker.execute(
         () -> {
+          if (installedCatalogDestroyed) return;
+          if (nativeRunning || javaRunning || nativeClosePending || javaClosePending) {
+            deferInstalledAppsLoad(revision);
+            return;
+          }
           try {
-            eka.prepare(
-                (stage, done, total) ->
-                    handler.post(
-                        () -> {
-                          if (epoch == pageEpoch && title != null) title.setText("5320 · " + stage);
-                        }));
+            eka.prepare((stage, done, total) -> {});
+            if (installedCatalogDestroyed) return;
+            if (nativeRunning || javaRunning || nativeClosePending || javaClosePending) {
+              deferInstalledAppsLoad(revision);
+              return;
+            }
             ArrayList<DeviceServices.Row> rows = new ArrayList<>();
             rows.add(new DeviceServices.Row("贪吃蛇", "内置游戏", "snake"));
             HashMap<String, Bitmap> appIcons = new HashMap<>();
@@ -3842,23 +5827,49 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
                     "安装 SIS / Java", "SIS / SISX / JAR / JAD · SD 卡与模拟盘", "files"));
             handler.post(
                 () -> {
-                  if (generation != installedAppsGeneration) {
-                    if (epoch == pageEpoch && "游戏".equals(pageName)) runtimeManager();
+                  if (installedCatalogDestroyed || isDestroyed() || isFinishing()) return;
+                  InstalledCatalogLoadPolicy.Completion completion = installedCatalog.finish(revision, true);
+                  if (completion == InstalledCatalogLoadPolicy.Completion.STALE) {
+                    requestInstalledAppsRefresh();
                     return;
                   }
+                  if (completion != InstalledCatalogLoadPolicy.Completion.PUBLISHED) return;
                   cachedGames = rows;
                   cachedGameIcons = appIcons;
-                  if (epoch != pageEpoch) return;
-                  folder("游戏", rows, appIcons, this::openGame);
-                  currentPage = this::runtimeManager;
+                  redrawInstalledCatalogPage();
                 });
-          } catch (Exception | LinkageError e) {
+          } catch (Exception | LinkageError error) {
             handler.post(
                 () -> {
-                  if (epoch == pageEpoch) notice("5320 初始化失败", errorText(e));
+                  if (installedCatalogDestroyed || isDestroyed() || isFinishing()) return;
+                  InstalledCatalogLoadPolicy.Completion completion = installedCatalog.finish(revision, false);
+                  if (completion == InstalledCatalogLoadPolicy.Completion.STALE) {
+                    requestInstalledAppsRefresh();
+                    return;
+                  }
+                  if (completion != InstalledCatalogLoadPolicy.Completion.FAILED) return;
+                  installedCatalogError = errorText(error);
+                  android.util.Log.w("InstalledCatalog", "Unable to refresh installed apps", error);
+                  redrawInstalledCatalogPage();
                 });
           }
         });
+  }
+
+  private void runtimeManager() {
+    requestInstalledAppsRefresh();
+    showRuntimeManager();
+  }
+
+  private void showRuntimeManager() {
+    ArrayList<DeviceServices.Row> initialRows = new ArrayList<>();
+    initialRows.add(new DeviceServices.Row("贪吃蛇", "内置游戏", "snake"));
+    initialRows.add(new DeviceServices.Row("安装 SIS / Java", "从文件管理安装游戏与程序", "files"));
+    folder("游戏", cachedGames == null ? initialRows : cachedGames, cachedGameIcons, this::openGame);
+    currentPage = this::runtimeManager;
+    watchInstalledCatalogPage(this::showRuntimeManager);
+    if (!installedCatalog.isCurrent()) title.setText("游戏 · 正在读取");
+    if (installedCatalogError != null) title.setText("游戏 · 读取失败，可选刷新重试");
   }
 
   private void openGame(DeviceServices.Row row) {
@@ -3867,6 +5878,130 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     else if (row.key.startsWith("sis:"))
       startSymbian(Integer.parseInt(row.key.substring(4)), row.title);
     else if (row.key.startsWith("java:")) startJava(row.key.substring(5), row.title);
+  }
+
+  private DeviceServices.Row selectedInstalledGame() {
+    if (folderRows == null || index < 0 || index >= folderRows.size()) return null;
+    DeviceServices.Row row = folderRows.get(index);
+    return InstalledGameFiles.isInstalledGame(row.key) ? row : null;
+  }
+
+  private boolean canModifyGamePackages(String action) {
+    if (runtimePackageBusy) {
+      notice("软件包正在处理", "请等待当前安装或卸载完成。");
+      return false;
+    }
+    if (nativeRunning || javaRunning || nativeClosePending || javaClosePending || hasLiveRuntimeTask()) {
+      notice("请先退出游戏", "SIS / Java 程序仍在前台、后台或正在关闭。请先从任务列表退出运行中的游戏，再" + action + "软件包。");
+      return false;
+    }
+    return true;
+  }
+
+  private void confirmUninstallGame(DeviceServices.Row row) {
+    if (row == null || !InstalledGameFiles.isInstalledGame(row.key) || !canModifyGamePackages("卸载")) return;
+    sheetContent(
+        "确认卸载",
+        "卸载“" + row.title + "”？\n将删除该图标所属的整个已安装软件包及同包组件。"
+            + (row.key.startsWith("java:") ? "Java 存档和配置也会删除。" : "")
+            + "原始 SIS / JAR 安装文件不受影响。",
+        new String[] {"确认卸载", "取消"},
+        new Runnable[] {() -> performUninstallGame(row), () -> {}});
+  }
+
+  private void performUninstallGame(DeviceServices.Row row) {
+    if (!canModifyGamePackages("卸载")) return;
+    runtimePackageBusy = true;
+    base("正在卸载", this::runtimeManager);
+    textPage(row.title + "\n\n正在删除已安装软件包，请稍候…");
+    int epoch = pageEpoch;
+    foot("等待", () -> {}, "返回", this::back);
+    worker.execute(
+        () -> {
+          LinkedHashSet<String> removed = new LinkedHashSet<>();
+          removed.add(row.key);
+          Throwable failure = null;
+          boolean packageRemoved = false;
+          try {
+            if (nativeRunning || javaRunning || nativeClosePending || javaClosePending)
+              throw new IOException("游戏仍在运行，尚未删除软件包");
+            if (row.key.startsWith("java:")) {
+              InstalledGameFiles.deleteJavaPackage(new File(getFilesDir(), "j2me"), row.key.substring(5));
+              packageRemoved = true;
+              forgetJavaEntry(row.key.substring(5));
+            } else {
+              eka.prepare((stage, done, total) -> {});
+              eka.refreshInstalledAppsWhenIdle(true);
+              SisPackageRegistry.Plan plan = SisPackageRegistry.inspect(
+                  eka.getRoot(), Integer.parseInt(row.key.substring(4)),
+                  com.github.eka2l1.emu.Emulator.getPackages());
+              eka.markInstalledAppsChanged();
+              try {
+                for (SisPackageRegistry.Package installed : plan.packages) {
+                  com.github.eka2l1.emu.Emulator.uninstallPackage(installed.uid, installed.index);
+                  String[] remaining = com.github.eka2l1.emu.Emulator.getPackages();
+                  if (SisPackageRegistry.containsPackage(remaining, installed.uid, installed.index))
+                    throw new IOException("SIS 内核未能删除软件包：" + installed.name);
+                  File registry = new File(eka.getRoot(), String.format(Locale.ROOT,
+                      "data/drives/c/sys/install/sisregistry/%08x/%08x.reg", installed.uid, installed.index));
+                  if (registry.exists()) throw new IOException("SIS 软件包注册文件尚未删除");
+                }
+                packageRemoved = true;
+                for (Long uid : plan.ownedAppUids) removed.add("sis:" + (int) (long) uid);
+                plan.verifyRemoved();
+              } finally {
+                // A void JNI call can partly mutate files even when verification fails.
+                // Failed resets remain pending, preventing publication of a stale app list.
+                eka.refreshInstalledAppsWhenIdle(true);
+              }
+            }
+          } catch (Exception | LinkageError error) {
+            failure = error;
+          }
+          final Throwable uninstallFailure = failure;
+          final boolean removedPackage = packageRemoved;
+          handler.post(
+              () -> {
+                runtimePackageBusy = false;
+                if (installedCatalogDestroyed || isDestroyed() || isFinishing()) return;
+                if (removedPackage) forgetUninstalledGameIcons(removed);
+                invalidateInstalledApps();
+                if (epoch == pageEpoch || "游戏".equals(pageName)) {
+                  runtimeManager();
+                  if (uninstallFailure == null) notice("卸载完成", row.title + " 的已安装软件包已删除。");
+                  else notice("卸载失败", errorText(uninstallFailure) + "\n请刷新游戏列表后检查；已删除的文件不会自动恢复。");
+                }
+              });
+        });
+  }
+
+  private void forgetJavaEntry(String installedPath) throws JSONException, IOException {
+    JSONArray saved = new JSONArray(getPreferences(0).getString("java-apps", "[]"));
+    JSONArray retained = new JSONArray();
+    for (int n = 0; n < saved.length(); n++) {
+      JSONObject app = saved.getJSONObject(n);
+      if (!installedPath.equals(app.getString("path"))) retained.put(app);
+    }
+    if (!getPreferences(0).edit().putString("java-apps", retained.toString()).commit())
+      throw new IOException("Java 软件包已删除，但应用列表保存失败");
+  }
+
+  private void forgetUninstalledGameIcons(Set<String> removed) {
+    if (cachedGames != null) {
+      ArrayList<DeviceServices.Row> remaining = new ArrayList<>();
+      for (DeviceServices.Row row : cachedGames) if (!removed.contains(row.key)) remaining.add(row);
+      cachedGames = remaining;
+    }
+    HashMap<String, Bitmap> icons = new HashMap<>(cachedGameIcons);
+    for (String key : removed) { icons.remove(key); retainedTaskIcons.remove(key); }
+    cachedGameIcons = icons;
+    for (String folder : new ArrayList<>(folderSelections.keySet()))
+      if (removed.contains(folderSelections.get(folder))) folderSelections.remove(folder);
+    SharedPreferences.Editor editor = getPreferences(0).edit();
+    for (int slot = 0; slot < shortcuts.length; slot++)
+      if (removed.contains(getPreferences(0).getString("home-slot-key-" + slot, "")))
+        editor.remove("home-slot-key-" + slot).remove("home-slot-title-" + slot);
+    editor.apply();
   }
 
   /** Decode on worker, retaining alpha and a square transparent canvas for list alignment. */
@@ -4005,6 +6140,8 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
   }
 
   private void performInstall(DeviceServices.Row row) {
+    if (!canModifyGamePackages("安装")) return;
+    runtimePackageBusy = true;
     dismissOverlay();
     base("正在安装", () -> installPackage(row));
     textPage(row.title + "\n\n正在准备文件并安装，请稍候…");
@@ -4014,6 +6151,8 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
         () -> {
           File staged = null;
           try {
+            if (nativeRunning || javaRunning || nativeClosePending || javaClosePending)
+              throw new IOException("游戏仍在运行，尚未安装软件包");
             staged = stagePackage(row);
             String result;
             if (row.title.toLowerCase(Locale.ROOT).matches(".*\\.(sis|sisx)$")) {
@@ -4025,6 +6164,8 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
             String message = result;
             handler.post(
                 () -> {
+                  runtimePackageBusy = false;
+                  if (installedCatalogDestroyed || isDestroyed() || isFinishing()) return;
                   invalidateInstalledApps();
                   if (epoch != pageEpoch && "游戏".equals(pageName) && !nativeRunning && !javaRunning)
                     runtimeManager();
@@ -4038,6 +6179,8 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
           } catch (Exception | LinkageError e) {
             handler.post(
                 () -> {
+                  runtimePackageBusy = false;
+                  if (installedCatalogDestroyed || isDestroyed() || isFinishing()) return;
                   invalidateInstalledApps();
                   if (epoch != pageEpoch && "游戏".equals(pageName) && !nativeRunning && !javaRunning)
                     runtimeManager();
@@ -4078,52 +6221,131 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     enterImmersiveMode();
   }
 
+  private Bitmap taskIcon(String id, String fallback) {
+    Bitmap icon = retainedTaskIcons.get(id);
+    if (icon == null) icon = cachedGameIcons.get(id);
+    if (icon == null) icon = iconBitmap(fallback);
+    return icon;
+  }
+
+  private boolean blockSecondRuntime(String requestedId) {
+    if (runtimePackageBusy) {
+      notice("软件包正在处理", "请等待当前安装或卸载完成后再启动游戏。");
+      return true;
+    }
+    if (nativeClosePending || javaClosePending) {
+      notice("程序仍在关闭", "上一运行会话正在释放资源，请稍后再启动程序。");
+      return true;
+    }
+    if (TaskPolicy.canStartRuntime(requestedId, taskSessions.values())) return false;
+    for (TaskSession session : taskSessions.values()) {
+      if (session.isLive() && session.isRuntime()) {
+        notice("已有程序运行", session.title() + " 的运行会话仍保留。请先从任务条切回并退出它，再启动另一个 Symbian / Java 程序。");
+        return true;
+      }
+    }
+    return false;
+  }
+
   private void startSymbian(int uid, String name) {
+    String taskId = "sis:" + uid;
+    if (taskSessions.containsKey(taskId)) {
+      switchToTask(taskId);
+      return;
+    }
+    if (blockSecondRuntime(taskId)) return;
     runtimeBase(name, () -> startSymbian(uid, name));
+    final long sessionGeneration = ++nativeSessionGeneration;
+    nativeTaskId = taskId;
+    nativeClosePending = false;
+    nativeLaunchReady = false;
     nativeRunning = true;
+    bindNativeHost(taskId, sessionGeneration);
+    registerTask(taskId, TaskSession.Kind.SYMBIAN, name, taskIcon(taskId, "SIS / Java"));
     updateBackdropPlayback();
-    nativeTexture = new TextureView(this);
-    nativeTexture.setSurfaceTextureListener(
+    final TextureView sessionTexture = new TextureView(this);
+    nativeTexture = sessionTexture;
+    sessionTexture.setSurfaceTextureListener(
         new TextureView.SurfaceTextureListener() {
           public void onSurfaceTextureAvailable(SurfaceTexture texture, int w, int h) {
+            if (!isCurrentNativeSession(taskId, sessionGeneration)) return;
             nativeSurface = new Surface(texture);
             attachNativeSurface();
+            TaskSession launching = taskSessions.get(taskId);
+            if (launching == null || !launching.requestLaunch()) return;
             worker.execute(
                 () -> {
+                  if (installedCatalogDestroyed || !isCurrentNativeSession(taskId, sessionGeneration)) return;
                   try {
-                    com.github.eka2l1.emu.Emulator.launchApp(uid);
-                  } catch (RuntimeException e) {
-                    handler.post(() -> notice("运行失败", errorText(e)));
+                    // A cold-start home shortcut may be selected before catalogue prewarming ends.
+                    // Prepare/reset on the same serialized worker, before any surface JNI or launch.
+                    eka.prepare((stage, done, total) -> {});
+                    if (installedCatalogDestroyed || !isCurrentNativeSession(taskId, sessionGeneration)) return;
+                    eka.refreshInstalledAppsWhenIdle(!javaRunning);
+                    handler.post(
+                        () -> {
+                          if (installedCatalogDestroyed || isDestroyed() || isFinishing()
+                              || !isCurrentNativeSession(taskId, sessionGeneration)) return;
+                          nativeLaunchReady = true;
+                          attachNativeSurface();
+                          worker.execute(
+                              () -> {
+                                if (installedCatalogDestroyed
+                                    || !isCurrentNativeSession(taskId, sessionGeneration)) return;
+                                try {
+                                  new GameFrameRateSettings(MainActivity.this).applySis(eka, uid);
+                                  com.github.eka2l1.emu.Emulator.launchApp(uid);
+                                } catch (Exception | LinkageError error) {
+                                  symbianLaunchFailed(taskId, sessionGeneration, error);
+                                }
+                              });
+                        });
+                  } catch (Exception | LinkageError error) {
+                    symbianLaunchFailed(taskId, sessionGeneration, error);
                   }
                 });
           }
 
           public void onSurfaceTextureSizeChanged(SurfaceTexture texture, int w, int h) {
-            attachNativeSurface();
+            if (isCurrentNativeSession(taskId, sessionGeneration)) attachNativeSurface();
           }
 
           public boolean onSurfaceTextureDestroyed(SurfaceTexture texture) {
-            detachNativeSurface();
-            if (nativeSurface != null) {
-              nativeSurface.release();
-              nativeSurface = null;
+            if (isCurrentNativeSession(taskId, sessionGeneration)) {
+              detachNativeSurface();
+              if (nativeSurface != null) {
+                nativeSurface.release();
+                nativeSurface = null;
+              }
             }
             return true;
           }
 
           public void onSurfaceTextureUpdated(SurfaceTexture texture) {}
         });
-    body.addView(nativeTexture, new FrameLayout.LayoutParams(-1, -1));
+    body.addView(sessionTexture, new FrameLayout.LayoutParams(-1, -1));
     foot("左软键", () -> tapRuntime("SOFT_LEFT"), "右软键", () -> tapRuntime("SOFT_RIGHT"));
     title.setOnClickListener(v -> runtimeExitMenu());
   }
 
+  private void symbianLaunchFailed(String taskId, long generation, Throwable error) {
+    handler.post(
+        () -> {
+          if (installedCatalogDestroyed || isDestroyed() || isFinishing()
+              || !isCurrentNativeSession(taskId, generation)) return;
+          onNativeTaskFinished(taskId, generation);
+          notice("运行失败", errorText(error));
+        });
+  }
+
   private void attachNativeSurface() {
-    if (!nativeRunning || !resumed || nativeSurface == null || nativeTexture == null) return;
+    if (!nativeRunning || !nativeLaunchReady || !resumed || nativeSurface == null || nativeTexture == null) return;
     detachNativeSurface();
     com.github.eka2l1.emu.Emulator.setScreenParams(Color.BLACK, 100, 1, 2, "", 0, true);
-    int width = Math.max(1, Math.round(nativeTexture.getWidth() * (612f / 352f)));
-    int height = Math.max(1, Math.round(nativeTexture.getHeight() * (808f / 416f)));
+    float[] axes =
+        LcdDisplayPolicy.transform(lcdRotation, 0, 0, handset.lcdWidth, handset.lcdHeight);
+    int width = Math.max(1, Math.round(nativeTexture.getWidth() * axes[0]));
+    int height = Math.max(1, Math.round(nativeTexture.getHeight() * axes[1]));
     nativeTexture.getSurfaceTexture().setDefaultBufferSize(width, height);
     com.github.eka2l1.emu.Emulator.surfaceChanged(nativeSurface, width, height);
     nativeAttached = true;
@@ -4136,26 +6358,71 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     }
   }
 
-  private void stopRuntime() {
-    if (!runtimeHeld.isEmpty()) {
-      runtimeKey(runtimeHeld, false);
-      runtimeHeld = "";
+  private void closeNativeSession() {
+    nativeLaunchReady = false;
+    nativeRunning = false;
+    nativeTaskId = "";
+    final long closingGeneration = ++nativeSessionGeneration;
+    nativeClosePending = true;
+    if (nativeSurface != null) {
+      nativeSurface.release();
+      nativeSurface = null;
     }
+    worker.execute(
+        () -> {
+          String failure = null;
+          try {
+            com.github.eka2l1.emu.Emulator.closeSessionNative();
+          } catch (RuntimeException error) {
+            failure = errorText(error);
+          }
+          final String closeFailure = failure;
+          handler.post(
+              () -> {
+                if (nativeSessionGeneration != closingGeneration) return;
+                if (closeFailure == null) {
+                  nativeClosePending = false;
+                  requestInstalledAppsRefresh();
+                } else notice("运行时释放失败", "尚未确认原生会话已释放：" + closeFailure);
+              });
+        });
+  }
+
+  private void releaseRuntimeInput() {
+    TaskSession owner = taskSessions.get(activeTaskId);
+    if (owner != null && owner.isRuntime()) owner.releaseInput();
+    for (String key : new ArrayList<>(runtimePressedKeys)) runtimeKey(key, false);
+    runtimePressedKeys.clear();
+    runtimeHeld = "";
+  }
+
+  private void stopRuntime() {
+    releaseRuntimeInput();
     if (nativeRunning) {
       detachNativeSurface();
-      nativeRunning = false;
-      worker.execute(() -> com.github.eka2l1.emu.Emulator.closeSessionNative());
+      closeNativeSession();
     }
     nativeTexture = null;
     if (javaRunning) {
       javaRunning = false;
+      javaClosePending = true;
       closeInlineMidlet();
     }
   }
 
   private void startJava(String path, String name) {
+    String taskId = "java:" + path;
+    if (taskSessions.containsKey(taskId)) {
+      switchToTask(taskId);
+      return;
+    }
+    if (blockSecondRuntime(taskId)) return;
     runtimeBase(name, () -> startJava(path, name));
+    javaSessionGeneration++;
+    javaTaskId = taskId;
     javaRunning = true;
+    javaClosePending = false;
+    registerTask(taskId, TaskSession.Kind.JAVA, name, taskIcon(taskId, "SIS / Java"));
     updateBackdropPlayback();
     FrameLayout viewport =
         new FrameLayout(this) {
@@ -4163,7 +6430,9 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
           protected void onMeasure(int widthSpec, int heightSpec) {
             int availableWidth = MeasureSpec.getSize(widthSpec),
                 availableHeight = MeasureSpec.getSize(heightSpec);
-            float ratio = (240f / 320f) * (808f / 416f) / (612f / 352f);
+            float[] axes =
+                LcdDisplayPolicy.transform(lcdRotation, 0, 0, handset.lcdWidth, handset.lcdHeight);
+            float ratio = (240f / 320f) * axes[1] / axes[0];
             int width = Math.min(availableWidth, Math.round(availableHeight * ratio));
             int height = Math.min(availableHeight, Math.round(availableWidth / ratio));
             super.onMeasure(
@@ -4171,30 +6440,82 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
                 MeasureSpec.makeMeasureSpec(Math.max(1, height), MeasureSpec.EXACTLY));
           }
         };
+    javaViewport = viewport;
     body.addView(viewport, new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));
     setInlineGuestChromeVisible(false);
-    launchInlineMidlet(path, name, viewport);
+    try {
+      new GameFrameRateSettings(this).applyJava();
+      launchInlineMidlet(path, name, viewport);
+    } catch (RuntimeException error) {
+      onInlineRuntimeError(errorText(error), error);
+    }
     foot("左软键", () -> tapRuntime("SOFT_LEFT"), "右软键", () -> tapRuntime("SOFT_RIGHT"));
     title.setOnClickListener(v -> runtimeExitMenu());
   }
 
+  private void onNativeTaskFinished(String taskId, long sessionGeneration) {
+    if (!isCurrentNativeSession(taskId, sessionGeneration)) return;
+    TaskSession session = taskSessions.get(taskId);
+    if (session == null || session.kind != TaskSession.Kind.SYMBIAN) return;
+    boolean wasForeground = taskId.equals(activeTaskId);
+    View retained = retainedTaskViews.remove(taskId);
+    if (retained != null && retained.getParent() instanceof ViewGroup)
+      ((ViewGroup) retained.getParent()).removeView(retained);
+    if (nativeTexture != null && nativeTexture.getParent() instanceof ViewGroup)
+      ((ViewGroup) nativeTexture.getParent()).removeView(nativeTexture);
+    releaseRuntimeInput();
+    finishTask(taskId);
+    nativeTexture = null;
+    detachNativeSurface();
+    closeNativeSession();
+    if (wasForeground) runtimeManager();
+  }
+
   private void runtimeExitMenu() {
-    sheet("运行程序", new String[] {"继续", "退出程序"}, new Runnable[] {() -> {}, this::runtimeManager});
+    boolean javaGame = javaRunning;
+    GameFrameRateSettings settings = new GameFrameRateSettings(this);
+    String mode = javaGame ? settings.getJavaMode() : settings.getSisMode();
+    sheet("运行程序", new String[] {"继续", "帧数限制：" + gameFrameRateLabel(mode), "退出程序"},
+        new Runnable[] {() -> {}, () -> push(() -> gameFrameRateOptions(javaGame)), this::exitActiveRuntime});
+  }
+
+  private void exitActiveRuntime() {
+    String taskId = activeTaskId;
+    if (nativeRunning || javaRunning) stopRuntime();
+    if (!taskId.isEmpty()) finishTask(taskId);
+    runtimeManager();
   }
 
   private void tapRuntime(String key) {
-    if (runtimeKey(key, true)) handler.postDelayed(() -> runtimeKey(key, false), 90);
+    if (runtimeKey(key, true)) scheduleRuntimeKeyUp(key);
+  }
+
+  private void scheduleRuntimeKeyUp(String key) {
+    final TaskSession owner = taskSessions.get(activeTaskId);
+    final long generation = owner == null ? -1 : owner.inputGeneration();
+    handler.postDelayed(
+        () -> {
+          if (TaskPolicy.canDeliverInput(owner, taskSessions.get(activeTaskId), generation))
+            runtimeKey(key, false);
+        },
+        90);
   }
 
   private boolean runtimeKey(String key, boolean down) {
-    if ((!nativeRunning && !javaRunning) || (down && overlay != null) || key.equals("POWER"))
-      return false;
+    TaskSession currentRuntime = taskSessions.get(activeTaskId);
+    if ((!nativeRunning && !javaRunning)
+        || activeTaskId.isEmpty()
+        || currentRuntime == null
+        || !currentRuntime.isRuntime()
+        || (down && overlay != null)
+        || key.equals("POWER")) return false;
     if (key.equals("MENU")) {
       if (down) runtimeExitMenu();
       return true;
     }
     int code = nativeKey(key);
     if (code < 0) return true;
+    if (nativeRunning && !nativeLaunchReady) return true;
     if (nativeRunning) com.github.eka2l1.emu.Emulator.pressKey(code, down ? 0 : 1);
     else {
       int androidCode = androidRuntimeKey(key);
@@ -4203,6 +6524,8 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
         else inlineKeyUp(androidCode);
       }
     }
+    if (down) runtimePressedKeys.add(key);
+    else runtimePressedKeys.remove(key);
     return true;
   }
 
@@ -4268,20 +6591,55 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
 
   @Override
   protected void onInlineRuntimeError(String message, Throwable error) {
-    handler.post(() -> notice("Java 运行失败", message));
+    final String taskId = javaTaskId;
+    final long generation = javaSessionGeneration;
+    handler.post(
+        () -> {
+          if (!TaskPolicy.acceptsSessionCallback(
+              taskId, generation, javaTaskId, javaSessionGeneration)) return;
+          finishJavaTask(taskId, generation);
+          notice("Java 运行失败", message);
+        });
   }
 
   @Override
   protected void onInlineMidletFinished() {
-    if (javaRunning) {
-      javaRunning = false;
-      runtimeManager();
-    }
+    final String taskId = javaTaskId;
+    final long generation = javaSessionGeneration;
+    if (Looper.myLooper() == Looper.getMainLooper()) finishJavaTask(taskId, generation);
+    else handler.post(() -> finishJavaTask(taskId, generation));
+  }
+
+  private void finishJavaTask(String taskId, long generation) {
+    if (!TaskPolicy.acceptsSessionCallback(taskId, generation, javaTaskId, javaSessionGeneration))
+      return;
+    boolean wasForeground = taskId.equals(activeTaskId);
+    if (wasForeground) releaseRuntimeInput();
+    finishTask(taskId);
+    javaRunning = false;
+    javaClosePending = false;
+    javaTaskId = "";
+    javaSessionGeneration++;
+    javaViewport = null;
+    requestInstalledAppsRefresh();
+    if (wasForeground) runtimeManager();
   }
 
   @Override
   protected void onInlineExitRequested() {
-    runtimeManager();
+    final String taskId = javaTaskId;
+    final long generation = javaSessionGeneration;
+    handler.post(
+        () -> {
+          if (!javaRunning
+              || !TaskPolicy.acceptsSessionCallback(
+                  taskId, generation, javaTaskId, javaSessionGeneration)) return;
+          if (taskId.equals(activeTaskId)) exitActiveRuntime();
+          else {
+            stopRuntime();
+            finishTask(taskId);
+          }
+        });
   }
 
   @Override
@@ -4424,18 +6782,28 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
   private void help() {
     base("使用说明", this::help);
     textPage(
-        "长按方向键右侧方形大键约 1 秒开机；短按不会开机。\n\n"
-            + "所有机身按键带按压反馈。方向键选择，中心确认；菜单键打开菜单，右软键返回，橙色侧键回桌面。\n\n"
-            + "文件、短信、联系人、拍照、媒体、录音、备忘录、主题和浏览器均显示在机身内。\n\n"
+        handset.powerHint()
+            + "\n\n"
+            + "方向键选择，中心确认；菜单键打开菜单，右软键返回。N79、5730、5320 红色挂机键短按回待机或挂机，长按打开电源菜单；Ultra 橙色侧键回待机。\n\n"
+            + "待机横排快捷方式可左右选择；按下进入日程和使用说明列表，中心确认打开。\n\n"
+            + "主菜单 → 工具 → 设置 → 机身外观，可在 Ultra、N79、5730、5320 之间切换。5730"
+            + " 左侧三个媒体键分别为上一曲、播放/暂停、下一曲。按键震动可独立开启或关闭，跟随 Android 触感设置。内置软件保留声音设置；仅在 SIS / Java"
+            + " 外部软件运行期间关闭机身按键提示音，软件自身音乐不受影响。\n\n"
+            + "日历四向选择日期，跨边界自动翻月，确认新建所选日期日程。编辑页上下选择输入框或键盘行，左右移动光标或选键，确认输入；左软键保存或计算。\n\n"
+            + "文件、短信、联系人、拍照、媒体、录音、备忘录、主题和浏览器均显示在机身内。天天动听用于音乐，RealPlayer"
+            + " 用于视频。主题模式提供七套配色，自定义背景优先显示。\n\n"
             + "文本可用内屏键盘、数字键多击输入英文或明确粘贴中文。中文键盘提供常用字。\n\n"
             + "拨号时可选择手机电话或 Ultra；只有机身内通话需申请默认电话角色。浏览器可双指缩放并调用手机输入法。短信需要 SIM 卡和系统权限；文件目录首次授权需"
             + " Android 授权页。\n\n"
             + "SIS/SISX/JAR/JAD 可从文件管理直接安装。默认设备为 S60v3 Nokia"
             + " 5320，程序管理隐藏固件系统软件。已安装程序显示在“游戏”文件夹；选项可切换方格或列表。运行时按菜单键退出。");
+    foot("按键向导", this::showHandsetGuide, "返回", this::back);
   }
 
   private void startBoot() {
     if (powered) return;
+    installedCatalog.boot();
+    requestInstalledAppsRefresh();
     powered = true;
     booting = true;
     soundEffects.playStartup(true);
@@ -4446,7 +6814,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     lcd.removeAllViews();
     lcd.setBackgroundColor(Color.WHITE);
     TextureView texture = new TextureView(this);
-    lcd.addView(texture, new FrameLayout.LayoutParams(352, 416));
+    lcd.addView(texture, new FrameLayout.LayoutParams(-1, -1));
     final int epoch = pageEpoch;
     texture.setSurfaceTextureListener(
         new TextureView.SurfaceTextureListener() {
@@ -4520,6 +6888,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
   }
 
   private void powerOff() {
+    discardTaskSessions();
     releaseContent();
     releaseBackdrop();
     releaseBoot();
@@ -4536,6 +6905,15 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
 
   private void key(String key) {
     if (key.isEmpty() || !powered || booting) return;
+    if (handset.usesEndAsPower() && key.equals("POWER")
+        && !(browser != null && overlay == null && !taskSwitcherOpen && browser.hasHandsetMapping("POWER"))) {
+      key("END");
+      return;
+    }
+    if (taskSwitcherOpen) {
+      handleTaskSwitcherKey(key);
+      return;
+    }
     if (overlay != null) {
       if (overlaySubmit != null && editing != null) {
         if (key.equals("CLEAR")) {
@@ -4591,12 +6969,28 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       }
       return;
     }
+    if (key.equals("END") && camera != null && camera.handleKey("BACK")) return;
+    if (camera != null && camera.handleKey(key)) return;
     if (browserKey(key, true)) {
-      handler.postDelayed(() -> browserKey(key, false), 90);
+      final BrowserPanel target = browser;
+      final TaskSession owner = taskSessions.get(activeTaskId);
+      final long generation = owner == null ? -1 : owner.inputGeneration();
+      handler.postDelayed(
+          () -> {
+            if (browser == target
+                && TaskPolicy.canDeliverInput(owner, taskSessions.get(activeTaskId), generation))
+              browserKey(key, false);
+          },
+          90);
+      return;
+    }
+    if (key.equals("END")) {
+      if (UltraCallService.active != null) UltraCallService.active.disconnect();
+      else home();
       return;
     }
     if (runtimeKey(key, true)) {
-      handler.postDelayed(() -> runtimeKey(key, false), 90);
+      scheduleRuntimeKeyUp(key);
       return;
     }
     if (mediaPanel != null && mediaPanel.handleKey(key, true)) {
@@ -4606,6 +7000,12 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
             if (mediaPanel == target) target.handleKey(key, false);
           },
           90);
+      return;
+    }
+    if (key.equals("CALL")) {
+      if ("拨号".equals(pageName)) confirmCall();
+      else if (UltraCallService.active != null) callPage();
+      else push(this::dialer);
       return;
     }
     if (pageName.equals("电话")
@@ -4620,6 +7020,11 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     if (key.equals("CLEAR")) {
       if (editing != null) {
         erase();
+        return;
+      }
+      DeviceServices.Row selectedGame = selectedInstalledGame();
+      if (selectedGame != null) {
+        confirmUninstallGame(selectedGame);
         return;
       }
       if (pageName.equals("拨号")) {
@@ -4664,7 +7069,8 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       push(this::profiles);
       return;
     }
-    if (key.equals("MEDIA")) {
+    if (key.equals("MEDIA") || key.equals("MEDIA_PREVIOUS") || key.equals("MEDIA_NEXT")) {
+      // Active players consume all three controls above, including their matching key-up.
       if (mediaPanel != null) toggleMedia();
       else push(() -> mediaHome(false));
       return;
@@ -4678,20 +7084,18 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       return;
     }
     if (key.equals("LEFT") || key.equals("RIGHT") || key.equals("UP") || key.equals("DOWN")) {
-      if (editing != null && editing.hasFocus()) {
-        int position = Math.max(0, editing.getSelectionStart());
-        editing.setSelection(
-            Math.max(
-                0,
-                Math.min(
-                    editing.length(),
-                    position + (key.equals("LEFT") || key.equals("UP") ? -1 : 1))));
-      } else
+      if (pageDirection != null) pageDirection.accept(key);
+      else if (navigateForm(key)) {
+        // Fields and the on-screen keyboard share a visible directional cursor.
+      } else if ("待机".equals(pageName) && choices.size() == shortcuts.length + 2) {
+        select(HomeNavigation.move(index, homeShortcutIndex, key));
+      } else if (!choices.isEmpty()) {
         select(
             index
                 + (key.equals("LEFT")
                     ? -1
                     : key.equals("RIGHT") ? 1 : key.equals("UP") ? -columns : columns));
+      } else scrollReadingPage(body, key);
       return;
     }
     if (key.length() == 1) {
@@ -4752,6 +7156,10 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
 
   @Override
   public void onBackPressed() {
+    if (handsetGuide != null) {
+      handsetGuide.closeGuide();
+      return;
+    }
     if (!powered) {
       super.onBackPressed();
       return;
@@ -4761,15 +7169,31 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
 
   @Override
   public boolean dispatchKeyEvent(KeyEvent event) {
+    if (handsetGuide != null && handsetGuide.handleKey(event)) return true;
+    if (event.getKeyCode() == KeyEvent.KEYCODE_MENU) {
+      if (event.getAction() == KeyEvent.ACTION_DOWN) {
+        if (event.getRepeatCount() == 0) shell.beginHold("MENU", 425, 1190);
+        return true;
+      }
+      if (event.getAction() == KeyEvent.ACTION_UP) {
+        if (shell.pressed.equals("MENU")) shell.endHold(true);
+        return true;
+      }
+      return true;
+    }
     if (powered
         && !booting
         && overlay == null
+        && !taskSwitcherOpen
         && browser != null
         && isBrowserInput(event)
         && dispatchBrowserInput(event)) {
       if (event.getAction() == KeyEvent.ACTION_DOWN
           && event.getRepeatCount() == 0
-          && (event.getFlags() & KeyEvent.FLAG_SOFT_KEYBOARD) == 0) playKeySound();
+          && (event.getFlags() & KeyEvent.FLAG_SOFT_KEYBOARD) == 0) {
+        playKeySound();
+        keyHaptic(false);
+      }
       return true;
     }
     String value = "";
@@ -4800,6 +7224,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
         value = "MENU";
         break;
       case KeyEvent.KEYCODE_DEL:
+      case KeyEvent.KEYCODE_CLEAR:
         value = "CLEAR";
         break;
       default:
@@ -4810,6 +7235,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     if (powered
         && !booting
         && overlay == null
+        && !taskSwitcherOpen
         && mediaPanel != null
         && event.getAction() == KeyEvent.ACTION_DOWN
         && event.getRepeatCount() > 0
@@ -4824,10 +7250,12 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     if (powered
         && !booting
         && overlay == null
+        && !taskSwitcherOpen
         && mediaPanel != null
         && mediaPanel.handleKey(value, event.getAction() == KeyEvent.ACTION_DOWN)) {
       if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
         playKeySound();
+        keyHaptic(false);
         shell.pulse(value);
       }
       return true;
@@ -4835,7 +7263,10 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
       if (value.equals("POWER")) shell.beginHold(value, 425, 1190);
       else {
-        if ((event.getFlags() & KeyEvent.FLAG_SOFT_KEYBOARD) == 0) playKeySound();
+        if ((event.getFlags() & KeyEvent.FLAG_SOFT_KEYBOARD) == 0) {
+          playKeySound();
+          keyHaptic(false);
+        }
         shell.pulse(value);
         key(value);
       }
@@ -5110,7 +7541,18 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     final Bitmap suppliedIcon;
     float focus;
     private final SelectionState selectionState = new SelectionState();
-    private android.animation.ValueAnimator focusAnimator;
+    private android.animation.ValueAnimator focusAnimator, backgroundAnimator;
+    private float backgroundPhase;
+    private final TextPaint captionPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+    private android.animation.ValueAnimator captionAnimator;
+    private float captionScrollX, captionCycle;
+
+    @Override
+    protected void onMeasure(int widthSpec, int heightSpec) {
+      int width = MeasureSpec.getSize(widthSpec);
+      int height = caption ? 84 : 48;
+      setMeasuredDimension(resolveSize(width, widthSpec), resolveSize(height, heightSpec));
+    }
 
     Icon(String text, boolean label) {
       this(text, label, null);
@@ -5135,11 +7577,15 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       // Clear the previous selection synchronously. Only the current icon may animate in.
       if (!chosen) {
         focus = 0;
+        stopBackgroundAnimation();
+        stopCaptionAnimation();
         invalidate();
         return;
       }
+      updateBackgroundAnimation();
+      updateCaptionAnimation();
       focusAnimator = android.animation.ValueAnimator.ofFloat(focus, 1);
-      focusAnimator.setDuration(120);
+      focusAnimator.setDuration(IconSelectionStyle.ENTER_MILLIS);
       focusAnimator.addUpdateListener(
           animation -> {
             if (selectionState.acceptsAnimation(generation) && isSelected()) {
@@ -5150,9 +7596,118 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       focusAnimator.start();
     }
 
+    private void configureCaptionPaint() {
+      captionPaint.setTypeface(ThemeTypography.load(MainActivity.this, themeFont));
+      captionPaint.setTextSize(20);
+      captionPaint.setTextAlign(Paint.Align.LEFT);
+    }
+
+    private void stopCaptionAnimation() {
+      if (captionAnimator != null) {
+        captionAnimator.cancel();
+        captionAnimator = null;
+      }
+      captionScrollX = 0f;
+      captionCycle = 0f;
+    }
+
+    private void updateCaptionAnimation() {
+      if (!caption || !isSelected() || !isAttachedToWindow() || !isShown()
+          || getWindowVisibility() != View.VISIBLE || getWidth() <= 0) {
+        stopCaptionAnimation();
+        return;
+      }
+      configureCaptionPaint();
+      float textWidth = captionPaint.measureText(name);
+      float available = Math.max(1, getWidth() - 10);
+      if (!IconCaptionPolicy.shouldScroll(caption, true, textWidth, available)) {
+        stopCaptionAnimation();
+        return;
+      }
+      float cycle = textWidth + 28f;
+      if (captionAnimator != null && Math.abs(captionCycle - cycle) < 1f) return;
+      stopCaptionAnimation();
+      captionCycle = cycle;
+      captionAnimator = android.animation.ValueAnimator.ofFloat(0f, cycle);
+      captionAnimator.setDuration(Math.max(2600L, Math.min(15000L, (long) (cycle * 48f))));
+      captionAnimator.setStartDelay(550L);
+      captionAnimator.setInterpolator(new android.view.animation.LinearInterpolator());
+      captionAnimator.setRepeatCount(android.animation.ValueAnimator.INFINITE);
+      captionAnimator.addUpdateListener(
+          animation -> {
+            if (isSelected() && selectionState.isSelected()) {
+              captionScrollX = (float) animation.getAnimatedValue();
+              invalidate();
+            }
+          });
+      captionAnimator.start();
+    }
+
+    private void stopBackgroundAnimation() {
+      if (backgroundAnimator != null) {
+        backgroundAnimator.cancel();
+        backgroundAnimator = null;
+      }
+      backgroundPhase = 0f;
+    }
+
+    private void updateBackgroundAnimation() {
+      if (selectionState == null) return;
+      if (!selectionState.isSelected()
+          || !isAttachedToWindow()
+          || !isShown()
+          || getWindowVisibility() != View.VISIBLE) {
+        stopBackgroundAnimation();
+        return;
+      }
+      if (backgroundAnimator != null) return;
+      final long generation = selectionState.select(true);
+      backgroundAnimator = android.animation.ValueAnimator.ofFloat(0f, 1f);
+      backgroundAnimator.setDuration(IconSelectionStyle.SHIMMER_MILLIS);
+      backgroundAnimator.setInterpolator(new android.view.animation.LinearInterpolator());
+      backgroundAnimator.setRepeatCount(android.animation.ValueAnimator.INFINITE);
+      backgroundAnimator.addUpdateListener(
+          animation -> {
+            if (selectionState.acceptsAnimation(generation) && isSelected()) {
+              backgroundPhase = (float) animation.getAnimatedValue();
+              invalidate();
+            }
+          });
+      backgroundAnimator.start();
+    }
+
+    @Override
+    protected void onAttachedToWindow() {
+      super.onAttachedToWindow();
+      updateBackgroundAnimation();
+      updateCaptionAnimation();
+    }
+
+    @Override
+    protected void onSizeChanged(int w, int h, int oldw, int oldh) {
+      super.onSizeChanged(w, h, oldw, oldh);
+      updateCaptionAnimation();
+    }
+
+    @Override
+    protected void onVisibilityChanged(View changedView, int visibility) {
+      super.onVisibilityChanged(changedView, visibility);
+      updateBackgroundAnimation();
+      updateCaptionAnimation();
+    }
+
+    @Override
+    protected void onWindowVisibilityChanged(int visibility) {
+      super.onWindowVisibilityChanged(visibility);
+      updateBackgroundAnimation();
+      updateCaptionAnimation();
+    }
+
     @Override
     protected void onDetachedFromWindow() {
       selectionState.detach();
+      stopBackgroundAnimation();
+      stopCaptionAnimation();
       if (focusAnimator != null) {
         focusAnimator.cancel();
         focusAnimator = null;
@@ -5161,12 +7716,51 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       super.onDetachedFromWindow();
     }
 
+    private void drawSelectionBackground(Canvas canvas, float w, float h, float progress) {
+      float[] bounds = IconSelectionStyle.bounds(w, h, progress);
+      RectF tile = new RectF(bounds[0], bounds[1], bounds[2], bounds[3]);
+      float radius = Math.min(9f, Math.min(tile.width(), tile.height()) * .17f);
+      paint.setStyle(Paint.Style.FILL);
+      paint.setAlpha(255);
+      paint.setShader(
+          new LinearGradient(
+              tile.left,
+              tile.top,
+              tile.left,
+              tile.bottom,
+              IconSelectionStyle.top(theme),
+              IconSelectionStyle.bottom(theme),
+              Shader.TileMode.CLAMP));
+      canvas.drawRoundRect(tile, radius, radius, paint);
+      // A soft light moves over the whole theme-colored tile, behind both image and caption.
+      float shine = tile.left - tile.width() + backgroundPhase * tile.width() * 3f;
+      paint.setShader(
+          new LinearGradient(
+              shine - tile.width() * .45f,
+              tile.top,
+              shine + tile.width() * .45f,
+              tile.top,
+              new int[] {0x00ffffff, 0x30ffffff, 0x00ffffff},
+              new float[] {0f, .5f, 1f},
+              Shader.TileMode.CLAMP));
+      canvas.drawRoundRect(tile, radius, radius, paint);
+      paint.setShader(null);
+      paint.setColor(IconSelectionStyle.border(theme));
+      paint.setStyle(Paint.Style.STROKE);
+      paint.setStrokeWidth(1f);
+      canvas.drawRoundRect(tile, radius, radius, paint);
+      paint.setStyle(Paint.Style.FILL);
+    }
+
     @Override
     protected void onDraw(Canvas canvas) {
       super.onDraw(canvas);
       float w = getWidth(), h = getHeight();
       float size = caption ? 47 : 36, cy = caption ? 30 : h / 2;
       float highlight = selectionState.highlightProgress(focus);
+      boolean selected = isSelected() && highlight > 0f;
+      if (selected) drawSelectionBackground(canvas, w, h, highlight);
+      int foreground = selected ? IconSelectionStyle.foreground(theme) : fg;
       float zoom = 1 + focus * .11f;
       canvas.save();
       canvas.scale(zoom, zoom, w / 2, cy);
@@ -5179,26 +7773,40 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
             new RectF(w / 2 - size / 2, cy - size / 2, w / 2 + size / 2, cy + size / 2),
             paint);
       } else {
-        paint.setColor(fg);
+        paint.setColor(foreground);
         paint.setTextSize(size * .65f);
-        paint.setTypeface(Typeface.DEFAULT_BOLD);
+        paint.setTypeface(
+            Typeface.create(ThemeTypography.load(MainActivity.this, themeFont), Typeface.BOLD));
         paint.setTextAlign(Paint.Align.CENTER);
         canvas.drawText(glyph(name), w / 2, cy + size * .24f, paint);
       }
       canvas.restore();
       if (caption) {
-        paint.setShader(null);
-        paint.setTextAlign(Paint.Align.CENTER);
-        paint.setTypeface(Typeface.DEFAULT);
-        paint.setColor(fg);
-        paint.setTextSize(20);
-        canvas.drawText(shorten(name, 5), w / 2, 74, paint);
-      }
-      if (isSelected() && highlight > 0f) {
-        paint.setColor(Color.argb((int) (220 * highlight), 235, 255, 255));
-        paint.setStrokeWidth(2);
-        float underline = (caption ? 32 : 14) * highlight;
-        canvas.drawLine(w / 2 - underline, h - 5, w / 2 + underline, h - 5, paint);
+        configureCaptionPaint();
+        captionPaint.setColor(foreground);
+        float available = Math.max(1f, w - 10f);
+        Paint.FontMetrics metrics = captionPaint.getFontMetrics();
+        float baseline = 57f + ((h - 57f) - (metrics.bottom - metrics.top)) / 2f - metrics.top;
+        canvas.save();
+        canvas.clipRect(5f, 57f, w - 5f, h);
+        float textWidth = captionPaint.measureText(name);
+        if (textWidth <= available) {
+          captionPaint.setTextAlign(Paint.Align.CENTER);
+          canvas.drawText(name, w / 2f, baseline, captionPaint);
+        } else if (IconCaptionPolicy.shouldScroll(caption, isSelected(), textWidth, available)
+            && captionAnimator != null) {
+          captionPaint.setTextAlign(Paint.Align.LEFT);
+          float x = 5f - captionScrollX;
+          canvas.drawText(name, x, baseline, captionPaint);
+          canvas.drawText(name, x + textWidth + 28f, baseline, captionPaint);
+        } else {
+          captionPaint.setTextAlign(Paint.Align.CENTER);
+          CharSequence shortened =
+              android.text.TextUtils.ellipsize(
+                  name, captionPaint, available, android.text.TextUtils.TruncateAt.END);
+          canvas.drawText(shortened.toString(), w / 2f, baseline, captionPaint);
+        }
+        canvas.restore();
       }
     }
   }
@@ -5263,15 +7871,31 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     final PowerButton power = new PowerButton();
     float scale, ox, oy, downX, downY;
     String pressed = "", released = "";
+    final Map<Integer, String> browserTouchKeys = new LinkedHashMap<>();
+    final Map<String, Long> browserTouchPressTimes = new LinkedHashMap<>();
+    boolean browserTouchGesture;
+    int browserEscapePointer = -1;
     boolean holding, fired;
-    long releaseAt;
+    long pressAt, releaseAt;
+    float releaseStrength = 1;
     final Runnable hold =
         () -> {
           if (holding && pressed.equals("POWER") && power.fire(SystemClock.uptimeMillis())) {
             fired = true;
-            performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+            keyHaptic(true);
             if (!powered) startBoot();
             else if (!booting) powerMenu();
+            invalidate();
+          }
+        };
+    final Runnable menuHold =
+        () -> {
+          if (holding
+              && pressed.equals("MENU")
+              && TaskPolicy.isLongMenuPress(SystemClock.uptimeMillis() - pressAt)) {
+            fired = true;
+            keyHaptic(true);
+            showTaskSwitcher();
             invalidate();
           }
         };
@@ -5282,7 +7906,8 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       setClipChildren(false);
       setFocusable(true);
       setSoundEffectsEnabled(false);
-      setContentDescription("Nokia N-Gage Ultra 机身，长按方向键右侧方形大键开机");
+      setHapticFeedbackEnabled(keyVibration);
+      setContentDescription(handset.label + " 机身，" + handset.powerHint());
     }
 
     @Override
@@ -5290,23 +7915,23 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       setMeasuredDimension(MeasureSpec.getSize(w), MeasureSpec.getSize(h));
       if (lcd != null)
         lcd.measure(
-            MeasureSpec.makeMeasureSpec(352, MeasureSpec.EXACTLY),
-            MeasureSpec.makeMeasureSpec(416, MeasureSpec.EXACTLY));
+            MeasureSpec.makeMeasureSpec(lcdContentWidth(), MeasureSpec.EXACTLY),
+            MeasureSpec.makeMeasureSpec(lcdContentHeight(), MeasureSpec.EXACTLY));
+      if (handsetGuide != null)
+        handsetGuide.measure(
+            MeasureSpec.makeMeasureSpec(getMeasuredWidth(), MeasureSpec.EXACTLY),
+            MeasureSpec.makeMeasureSpec(getMeasuredHeight(), MeasureSpec.EXACTLY));
     }
 
     @Override
     protected void onLayout(boolean changed, int l, int t, int r, int b) {
-      scale = Math.min(getWidth() / 851f, getHeight() / 1847f);
-      ox = (getWidth() - 851 * scale) / 2;
-      oy = (getHeight() - 1847 * scale) / 2;
-      if (lcd != null) {
-        lcd.layout(0, 0, 352, 416);
-        lcd.setPivotX(0);
-        lcd.setPivotY(0);
-        lcd.setScaleX(612 * scale / 352);
-        lcd.setScaleY(808 * scale / 416);
-        lcd.setTranslationX(ox + 119 * scale);
-        lcd.setTranslationY(oy + 220 * scale);
+      scale = Math.min(getWidth() / (float) handset.width, getHeight() / (float) handset.height);
+      ox = (getWidth() - handset.width * scale) / 2;
+      oy = (getHeight() - handset.height * scale) / 2;
+      applyLcdGeometry();
+      if (handsetGuide != null) {
+        handsetGuide.updateGeometry(handset, scale, ox, oy);
+        handsetGuide.layout(0, 0, getWidth(), getHeight());
       }
     }
 
@@ -5317,30 +7942,97 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       canvas.save();
       canvas.translate(ox, oy);
       canvas.scale(scale, scale);
-      Bitmap image = assets.get("nokia-ultra-body.webp");
+      Bitmap image = assets.get(handset.assetName);
       paint.setColor(Color.WHITE);
-      canvas.drawBitmap(image, null, new Rect(0, 0, 851, 1847), paint);
-      float amount = holding ? 1 : Math.max(0, 1 - (SystemClock.uptimeMillis() - releaseAt) / 180f);
+      canvas.drawBitmap(image, null, new Rect(0, 0, handset.width, handset.height), paint);
+      long now = SystemClock.uptimeMillis();
+      float amount =
+          holding
+              ? HandsetPressMotion.pressAmount(now - pressAt)
+              : releaseStrength * HandsetPressMotion.releaseAmount(now - releaseAt);
       String key = holding ? pressed : released;
-      if (!key.isEmpty() && amount > 0) {
-        RectF rect = keyBounds(key, downX, downY);
-        canvas.save();
-        Path clip = new Path();
-        clip.addRoundRect(rect, Math.min(18, rect.width() / 3), 18, Path.Direction.CW);
-        canvas.clipPath(clip);
-        paint.setColor(Color.WHITE);
-        paint.setAlpha(255);
-        Rect src = new Rect((int) rect.left, (int) rect.top, (int) rect.right, (int) rect.bottom);
-        RectF dst = new RectF(rect);
-        dst.inset(3 * amount, 3 * amount);
-        dst.offset(0, 3 * amount);
-        canvas.drawBitmap(image, src, dst, paint);
-        paint.setColor(Color.argb((int) (90 * amount), 0, 5, 18));
-        canvas.drawRoundRect(rect, 18, 18, paint);
-        canvas.restore();
-        postInvalidateOnAnimation();
+      if (!key.isEmpty() && amount > 0 && !browserTouchPressTimes.containsKey(key)) {
+        if (handset.wholePadFeedback(key)) drawRocker(canvas, image, key, amount);
+        else drawPressedKey(canvas, image, key, amount);
       }
+      for (Map.Entry<String, Long> touch : browserTouchPressTimes.entrySet()) {
+        float touchAmount = HandsetPressMotion.pressAmount(now - touch.getValue());
+        if (handset.wholePadFeedback(touch.getKey())) drawRocker(canvas, image, touch.getKey(), touchAmount);
+        else drawPressedKey(canvas, image, touch.getKey(), touchAmount);
+        if (now - touch.getValue() < HandsetPressMotion.PRESS_MILLIS) postInvalidateOnAnimation();
+      }
+      if ((holding && now - pressAt < HandsetPressMotion.PRESS_MILLIS)
+          || (!holding && amount > 0 && !key.isEmpty())) postInvalidateOnAnimation();
       canvas.restore();
+    }
+
+    private void drawRocker(Canvas canvas, Bitmap image, String key, float amount) {
+      float[] bounds = handset.feedbackBounds(key, downX, downY);
+      RectF rect = new RectF(bounds[0], bounds[1], bounds[2], bounds[3]);
+      Path outline = new Path();
+      float radius = handset.directionPadRadius();
+      outline.addRoundRect(rect, radius, radius, Path.Direction.CW);
+      int saved = canvas.save();
+      canvas.clipPath(outline);
+      // Cover the resting artwork so it cannot remain visible as a second, stationary rim.
+      paint.setShader(null);
+      paint.setColor(0xff050609);
+      canvas.drawPath(outline, paint);
+      Matrix tilt = new Matrix();
+      if (tilt.setPolyToPoly(
+          HandsetPressMotion.corners(bounds),
+          0,
+          HandsetPressMotion.rockerCorners(bounds, key, amount),
+          0,
+          4)) {
+        canvas.concat(tilt);
+        canvas.clipPath(outline);
+        paint.setColor(Color.WHITE);
+        canvas.drawBitmap(image, null, new Rect(0, 0, handset.width, handset.height), paint);
+        int dx = "LEFT".equals(key) ? -1 : "RIGHT".equals(key) ? 1 : 0;
+        int dy = "UP".equals(key) ? -1 : "DOWN".equals(key) ? 1 : 0;
+        paint.setShader(
+            new LinearGradient(
+                rect.centerX() - dx * rect.width() / 2,
+                rect.centerY() - dy * rect.height() / 2,
+                rect.centerX() + dx * rect.width() / 2,
+                rect.centerY() + dy * rect.height() / 2,
+                Color.argb((int) (10 * amount), 0, 0, 0),
+                Color.argb((int) (76 * amount), 0, 0, 0),
+                Shader.TileMode.CLAMP));
+        canvas.drawPath(outline, paint);
+        paint.setShader(null);
+      }
+      canvas.restoreToCount(saved);
+      paint.setColor(Color.WHITE);
+    }
+
+    private void drawPressedKey(Canvas canvas, Bitmap image, String key, float amount) {
+      RectF rect = keyBounds(key, downX, downY);
+      if (rect.isEmpty()) return;
+      int saved = canvas.save();
+      Path clip = new Path();
+      clip.addRoundRect(rect, Math.min(18, rect.width() / 3), 18, Path.Direction.CW);
+      canvas.clipPath(clip);
+      paint.setColor(0xff070a10);
+      canvas.drawPath(clip, paint);
+      paint.setColor(Color.WHITE);
+      Rect src = new Rect((int) rect.left, (int) rect.top, (int) rect.right, (int) rect.bottom);
+      RectF dst = new RectF(rect);
+      dst.inset(3 * amount, 3 * amount);
+      dst.offset(0, 3 * amount);
+      canvas.drawBitmap(image, src, dst, paint);
+      paint.setColor(Color.argb((int) (78 * amount), 0, 5, 18));
+      canvas.drawPath(clip, paint);
+      canvas.restoreToCount(saved);
+      paint.setColor(Color.WHITE);
+    }
+
+    void resetFeedback() {
+      cancelHold();
+      released = "";
+      releaseStrength = 0;
+      invalidate();
     }
 
     void beginHold(String key, float x, float y) {
@@ -5348,42 +8040,35 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       pressed = key;
       downX = x;
       downY = y;
+      pressAt = SystemClock.uptimeMillis();
       holding = true;
       fired = false;
       playKeySound();
       if (key.equals("POWER")) {
         power.press(SystemClock.uptimeMillis());
         handler.postDelayed(hold, PowerButton.HOLD_MILLIS);
-      }
-      if (powered
-          && !booting
-          && overlay == null
-          && (nativeRunning || javaRunning)
-          && !key.equals("POWER")) {
+      } else if (key.equals("MENU")) {
+        handler.postDelayed(menuHold, TaskPolicy.MENU_HOLD_MILLIS);
+      } else if (powered && !booting && overlay == null && runtimeKey(key, true)) {
         runtimeHeld = key;
-        runtimeKey(key, true);
         fired = true;
-      } else if (powered
-          && !booting
-          && overlay == null
-          && !key.equals("POWER")
-          && browserKey(key, true)) {
+      } else if (powered && !booting && overlay == null && browserKey(key, true)) {
         browserHeld = key;
         fired = true;
       } else if (powered
           && !booting
           && overlay == null
           && mediaPanel != null
-          && !key.equals("POWER")
           && mediaPanel.handleKey(key, true)) {
         mediaHeld = key;
         fired = true;
       }
-      performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+      keyHaptic(false);
       invalidate();
     }
 
     void cancelHold() {
+      releaseBrowserTouches();
       if (!mediaHeld.isEmpty()) {
         if (mediaPanel != null) mediaPanel.handleKey(mediaHeld, false);
         mediaHeld = "";
@@ -5397,10 +8082,12 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
         runtimeHeld = "";
       }
       handler.removeCallbacks(hold);
+      handler.removeCallbacks(menuHold);
       power.cancel();
       if (holding) {
         released = pressed;
         releaseAt = SystemClock.uptimeMillis();
+        releaseStrength = Math.max(.35f, HandsetPressMotion.pressAmount(releaseAt - pressAt));
       }
       holding = false;
       pressed = "";
@@ -5409,16 +8096,33 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
 
     void endHold(boolean activate) {
       String key = pressed;
+      long elapsed = holding ? SystemClock.uptimeMillis() - pressAt : 0;
       boolean consumed = fired;
+      boolean longMenu = key.equals("MENU") && TaskPolicy.isLongMenuPress(elapsed);
+      boolean runShortMenu =
+          key.equals("MENU") && TaskPolicy.shouldRunShortMenuAction(elapsed, consumed);
       cancelHold();
-      if (activate && !consumed) MainActivity.this.key(key);
+      if (!activate) return;
+      if (longMenu) {
+        if (!consumed) {
+          keyHaptic(true);
+          showTaskSwitcher();
+        }
+      } else if (key.equals("MENU")) {
+        if (runShortMenu) MainActivity.this.key(key);
+      } else if (!consumed) {
+        MainActivity.this.key(key);
+      }
     }
 
     void pulse(String key) {
-      downX = key.equals("MENU") ? 55 : 425;
-      downY = 1190;
+      float[] bounds =
+          handset.keyBounds(key, key.equals("MENU") ? 55 : handset.width / 2f, handset.height / 2f);
+      downX = (bounds[0] + bounds[2]) / 2;
+      downY = (bounds[1] + bounds[3]) / 2;
       released = key;
       releaseAt = SystemClock.uptimeMillis();
+      releaseStrength = 1;
       invalidate();
     }
 
@@ -5429,20 +8133,103 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       flash.animate().alpha(0).setDuration(240).withEndAction(() -> lcd.removeView(flash)).start();
     }
 
+    private boolean canBeginBrowserTouch(String key) {
+      return powered && !booting && overlay == null && !taskSwitcherOpen && browser != null
+          && !"MENU".equals(key) && !"POWER".equals(key) && browser.hasHandsetMapping(key);
+    }
+
+    private void beginBrowserTouch(MotionEvent event, int index) {
+      float x = (event.getX(index) - ox) / scale, y = (event.getY(index) - oy) / scale;
+      String key = handset.keyAt(x, y);
+      if (!canBeginBrowserTouch(key) || browserTouchKeys.containsValue(key)) return;
+      if (!browser.dispatchHandsetKey(key, true)) return;
+      browserTouchKeys.put(event.getPointerId(index), key);
+      browserTouchPressTimes.put(key, SystemClock.uptimeMillis());
+      playKeySound(); keyHaptic(false); invalidate();
+    }
+
+    private void releaseBrowserTouch(int pointerId) {
+      String key = browserTouchKeys.remove(pointerId);
+      if (key == null) return;
+      Long started = browserTouchPressTimes.remove(key);
+      if (browser != null) browser.dispatchHandsetKey(key, false);
+      pulse(key);
+      if (started != null) releaseStrength = Math.max(.35f, HandsetPressMotion.pressAmount(releaseAt - started));
+    }
+
+    private void releaseBrowserTouches() {
+      for (Integer pointer : new ArrayList<>(browserTouchKeys.keySet())) releaseBrowserTouch(pointer);
+      browserTouchGesture = false;
+      browserEscapePointer = -1;
+    }
+
+    private boolean handleBrowserTouch(MotionEvent event) {
+      if (browserEscapePointer >= 0) {
+        int pointer = browserEscapePointer;
+        int index = event.findPointerIndex(pointer);
+        if (event.getActionMasked() == MotionEvent.ACTION_CANCEL || index < 0) cancelHold();
+        else if (event.getActionMasked() == MotionEvent.ACTION_MOVE
+            && !pressed.equals(handset.keyAt((event.getX(index) - ox) / scale, (event.getY(index) - oy) / scale)))
+          cancelHold();
+        else if ((event.getActionMasked() == MotionEvent.ACTION_POINTER_UP || event.getActionMasked() == MotionEvent.ACTION_UP)
+            && event.getPointerId(event.getActionIndex()) == pointer) {
+          boolean valid = pressed.equals(handset.keyAt((event.getX(index) - ox) / scale, (event.getY(index) - oy) / scale));
+          endHold(valid);
+        }
+        return true;
+      }
+      if (event.getActionMasked() == MotionEvent.ACTION_POINTER_DOWN) {
+        int index = event.getActionIndex();
+        float x = (event.getX(index) - ox) / scale, y = (event.getY(index) - oy) / scale;
+        String key = handset.keyAt(x, y);
+        if ("MENU".equals(key) || "POWER".equals(key)) {
+          int pointer = event.getPointerId(index);
+          // Menu/power can always interrupt a chord and retain their long-press escape action.
+          cancelHold(); beginHold(key, x, y);
+          browserTouchGesture = true; browserEscapePointer = pointer;
+          return true;
+        }
+      }
+      switch (event.getActionMasked()) {
+        case MotionEvent.ACTION_POINTER_DOWN:
+          beginBrowserTouch(event, event.getActionIndex()); break;
+        case MotionEvent.ACTION_MOVE:
+          for (Integer pointer : new ArrayList<>(browserTouchKeys.keySet())) {
+            int index = event.findPointerIndex(pointer);
+            if (index < 0 || !browserTouchKeys.get(pointer).equals(handset.keyAt(
+                (event.getX(index) - ox) / scale, (event.getY(index) - oy) / scale)))
+              releaseBrowserTouch(pointer);
+          }
+          break;
+        case MotionEvent.ACTION_POINTER_UP:
+          releaseBrowserTouch(event.getPointerId(event.getActionIndex())); break;
+        case MotionEvent.ACTION_UP:
+          releaseBrowserTouches(); performClick(); break;
+        case MotionEvent.ACTION_CANCEL:
+          releaseBrowserTouches(); break;
+        default: break;
+      }
+      return true;
+    }
+
     @Override
     public boolean onTouchEvent(android.view.MotionEvent e) {
       float x = (e.getX() - ox) / scale, y = (e.getY() - oy) / scale;
+      if (browserTouchGesture) return handleBrowserTouch(e);
+      if (e.getActionMasked() == MotionEvent.ACTION_DOWN && canBeginBrowserTouch(handset.keyAt(x, y))) {
+        cancelHold(); browserTouchGesture = true; beginBrowserTouch(e, 0); return true;
+      }
       switch (e.getActionMasked()) {
         case MotionEvent.ACTION_DOWN:
-          String key = KeyMap.at(x, y);
+          String key = handset.keyAt(x, y);
           if (key.isEmpty()) return false;
           beginHold(key, x, y);
           return true;
         case MotionEvent.ACTION_MOVE:
-          if (holding && !pressed.equals(KeyMap.at(x, y))) cancelHold();
+          if (holding && !pressed.equals(handset.keyAt(x, y))) cancelHold();
           return true;
         case MotionEvent.ACTION_UP:
-          boolean valid = holding && pressed.equals(KeyMap.at(x, y));
+          boolean valid = holding && pressed.equals(handset.keyAt(x, y));
           endHold(valid);
           performClick();
           return true;
@@ -5462,46 +8249,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
   }
 
   private RectF keyBounds(String key, float x, float y) {
-    switch (key) {
-      case "POWER":
-        return new RectF(355, 1132, 498, 1246);
-      case "OK":
-        return new RectF(130, 1144, 218, 1232);
-      case "UP":
-        return new RectF(112, 1066, 236, 1141);
-      case "DOWN":
-        return new RectF(112, 1235, 236, 1314);
-      case "LEFT":
-        return new RectF(40, 1140, 128, 1237);
-      case "RIGHT":
-        return new RectF(220, 1140, 298, 1237);
-      case "SOFT_LEFT":
-        return new RectF(28, 418, 94, 660);
-      case "SOFT_RIGHT":
-        return new RectF(760, 419, 821, 538);
-      case "END":
-        return new RectF(760, 541, 824, 742);
-      case "CLEAR":
-        return new RectF(760, 747, 826, 880);
-      case "MENU":
-        return x < 300 ? new RectF(24, 667, 94, 878) : new RectF(565, 1142, 640, 1230);
-      case "CAMERA":
-        return new RectF(628, 1070, 722, 1154);
-      case "PROFILE":
-        return new RectF(711, 1142, 794, 1230);
-      case "MEDIA":
-        return new RectF(632, 1225, 723, 1302);
-      default:
-        if (key.length() == 1) {
-          String keys = "123456789*0#";
-          int i = keys.indexOf(key);
-          if (i >= 0) {
-            int row = i / 3, col = i % 3;
-            float[] xs = {95, 309, 538, 752}, ys = {1342, 1444, 1545, 1644, 1746};
-            return new RectF(xs[col] + 2, ys[row] + 2, xs[col + 1] - 2, ys[row + 1] - 2);
-          }
-        }
-        return new RectF();
-    }
+    float[] bounds = handset.keyBounds(key, x, y);
+    return new RectF(bounds[0], bounds[1], bounds[2], bounds[3]);
   }
 }

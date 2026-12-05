@@ -200,6 +200,12 @@ public final class EkaRuntime {
     return false;
   }
 
+  /** Marks an external SIS mutation so a failed session reset remains pending for retry. */
+  public synchronized void markInstalledAppsChanged() {
+    requireInitialized();
+    installedAppsRefresh.installationAttempted();
+  }
+
   /** Returns currently registered apps, omitting ROM-only registrations. */
   public synchronized List<App> apps() throws IOException {
     requireInitialized();
@@ -265,6 +271,20 @@ public final class EkaRuntime {
       Log.w(TAG, "Unable to load SIS icon for UID " + app.uidHex(), error);
       return null;
     }
+  }
+
+  /**
+   * Applies the persisted launch policy via EKA's existing per-app compat fps API.
+   * Call on the serialized runtime worker, while no guest app is running, before launchApp.
+   * Native restores the original compat scalar (or the core's 60 Hz default).
+   * Unlimited selects 255 Hz: this pinned core stores refresh_rate in uint8_t and
+   * maps fps=0 to 1, so it cannot express an actual unbounded guest frame rate.
+   * The native setting is consumed on application focus; this is not a live control.
+   */
+  public synchronized void applyFrameRate(int appUid, String mode) throws IOException {
+    requireInitialized();
+    SisFrameRateConfig.apply(root, appUid, mode);
+    Emulator.updateAppSetting(appUid);
   }
 
   /** Launches an app by its native Symbian UID bit pattern. */

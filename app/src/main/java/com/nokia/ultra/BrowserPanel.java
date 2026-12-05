@@ -9,12 +9,15 @@ import android.content.res.Configuration;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
+import android.os.SystemClock;
 import android.provider.DocumentsContract;
 import android.text.InputType;
 import android.text.TextUtils;
 import android.util.DisplayMetrics;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.InputDevice;
+import android.view.KeyCharacterMap;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
@@ -49,9 +52,10 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
-import java.util.Set;
+import java.util.Map;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -63,6 +67,7 @@ import org.json.JSONObject;
 @SuppressLint({"SetJavaScriptEnabled", "JavascriptInterface"})
 public final class BrowserPanel extends LinearLayout {
   public static final int REQUEST_OPEN_TREE = 0x4e42;
+  public static final int REQUEST_EXPORT_DIAGNOSTICS = 0x4e43;
   private static final String APP_HOST = "nokia-browser.local";
   private static final String APP_ORIGIN = "https://" + APP_HOST;
   private static final String RUFFLE_DIR = "/assets/browser/";
@@ -70,24 +75,13 @@ public final class BrowserPanel extends LinearLayout {
   private static final int BLUE = 0xff0754a5;
   private static final int PALE = 0xffd9f3eb;
   private static final String PREFS = "nokia-browser-panel";
-  private static final String PREF_KEY_MAPPING = "handsetKeyMapping";
+  private static final String PREF_KEY_MAPPING = "handsetKeyMapping"; // Legacy profile migration only.
+  private static final String PREF_KEY_BINDING = "handsetKeyBinding.v2.";
+  private static final String PREF_KEY_ENABLED = "handsetKeyBindingEnabled.v2";
   private static final String DEFAULT_HOME = "https://www.wikipedia.org";
   private static final String DESKTOP_UA =
       "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko)"
           + " Chrome/120.0.0.0 Safari/537.36";
-
-  private static final String WEB_ZOOM_SCRIPT =
-      "function"
-          + " unlockViewport(){Array.prototype.forEach.call(document.querySelectorAll('meta'),function(m){"
-          + "if((m.getAttribute('name')||'').toLowerCase()!=='viewport')return;var"
-          + " content=(m.getAttribute('content')||'').split(/[,;]/).map(function(p){return"
-          + " p.trim();}).filter(function(p){return"
-          + " p&&!/^(user-scalable|minimum-scale|maximum-scale)\\s*=/i.test(p);})"
-          + ".concat(['user-scalable=yes','maximum-scale=10']).join(',');"
-          + "if(m.getAttribute('content')!==content)m.setAttribute('content',content);});}"
-          + "unlockViewport();if(!s.zoomObserver&&window.MutationObserver){s.zoomObserver=new"
-          + " MutationObserver(unlockViewport);s.zoomObserver.observe(document.documentElement,"
-          + "{subtree:true,childList:true,attributes:true,attributeFilter:['name','content']});}";
 
   // No JavaScript interface is exposed. These helpers only edit fields in the current document,
   // remember the field before a native menu detaches WebView, and reject stale field selections.
@@ -170,6 +164,8 @@ public final class BrowserPanel extends LinearLayout {
   private final Context uiContext;
   private final Host host;
   private final SharedPreferences prefs;
+  private final BrowserDiagnostics diagnostics;
+  private final BrowserFlashResources flashResources;
   private final LinearLayout toolbar;
   private final EditText address;
   private final FrameLayout content;
@@ -177,6 +173,9 @@ public final class BrowserPanel extends LinearLayout {
   private Button uaButton;
   private final ArrayList<DocumentFile> directoryStack = new ArrayList<>();
   private WebView webView;
+  private BrowserZoomLayout rendererViewport;
+  private String flashBootstrapScript;
+  private String pageZoomScript;
   private DocumentFile treeRoot;
   private FrameLayout fullScreenLayer;
   private View customVideoView;
@@ -188,24 +187,33 @@ public final class BrowserPanel extends LinearLayout {
   private String currentTitle = "浏览器";
   private String mobileUa = "";
   private String pendingMovie = "";
-  private String rufflePolyfillScript;
   private String handsetKeyScript;
   private boolean documentStartScriptsInstalled;
+  private int fallbackBootstrapGeneration = -1;
   private boolean desktopMode;
+  private boolean flashPerformance;
   private boolean destroyed;
   private boolean historyRecorded;
   private boolean flashKeyboardMode;
   private boolean fullscreenMode;
   private boolean fullscreenNotified;
   private boolean manualImeOpen;
-  private int keyMappingProfile;
-  private final Set<Integer> heldBrowserKeys = new HashSet<>();
+  private BrowserKeyMapping keyMappings;
+  private boolean keyMappingEnabled;
+  private final BrowserKeyInput heldBrowserKeys = new BrowserKeyInput();
+  private final Map<String, Boolean> bridgeKeyRoutes = new LinkedHashMap<>();
+  private Runnable keyMappingBack;
   private boolean showingLocalPage;
   private boolean showingSavedPage;
   private float rendererDensity;
   private float pageScale = 1f;
   private float defaultPageScale;
   private int pageGeneration;
+  private String currentMainDocumentUrl = "";
+  private String httpsFallbackUrl = "";
+  private boolean httpsFallbackAttempted;
+  private volatile String currentMainRequestUrl = "";
+  private volatile String currentMainRequestMethod = "";
   private View pendingImeTarget;
   private View lastImeTarget;
   private final Runnable showIme = this::showPendingIme;
@@ -222,8 +230,13 @@ public final class BrowserPanel extends LinearLayout {
         ViewportSizing.density(activity.getResources().getDisplayMetrics().density);
     this.host = host;
     this.prefs = activity.getSharedPreferences(PREFS, Activity.MODE_PRIVATE);
-    this.desktopMode = prefs.getBoolean("desktopMode", false);
-    this.keyMappingProfile = readKeyMappingProfile();
+    this.diagnostics = new BrowserDiagnostics(activity);
+    this.flashResources = new BrowserFlashResources(diagnostics);
+    // Match the reference browser: legacy game pages otherwise redirect Android to unrelated HTML5 pages.
+    // Keep an existing explicit user preference when upgrading.
+    this.desktopMode = prefs.getBoolean("desktopMode", true);
+    this.flashPerformance = prefs.getBoolean("flashPerformance", true);
+    readKeyMappings();
     setOrientation(VERTICAL);
     if (host != null) host.onManualImeChanged(false);
     setFocusable(true);
@@ -239,10 +252,14 @@ public final class BrowserPanel extends LinearLayout {
     nav.setGravity(Gravity.CENTER_VERTICAL);
     nav.setPadding(dp(2), dp(2), dp(2), dp(1));
     toolbar.addView(nav, new LayoutParams(LayoutParams.MATCH_PARENT, dp(34)));
-    addButton(nav, "‹", 0.62f, this::goBack);
-    addButton(nav, "›", 0.62f, this::goForward);
-    addButton(nav, "↻", 0.68f, this::reload);
-    addButton(nav, "⌂", 0.68f, this::openFlashHome);
+    // At 352 logical pixels: 4 padding + 96 navigation + 168 address + 28 go + 56 actions.
+    LinearLayout navigation = new LinearLayout(uiContext);
+    navigation.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+    nav.addView(navigation, new LayoutParams(dp(96), LayoutParams.MATCH_PARENT));
+    addToolbarIcon(navigation, BrowserToolbarButton.Icon.BACK, "后退", 24, this::goBack);
+    addToolbarIcon(navigation, BrowserToolbarButton.Icon.FORWARD, "前进", 24, this::goForward);
+    addToolbarIcon(navigation, BrowserToolbarButton.Icon.RELOAD, "刷新", 24, this::reload);
+    addToolbarIcon(navigation, BrowserToolbarButton.Icon.HOME, "主页", 24, this::openFlashHome);
     address = new EditText(uiContext);
     address.setSingleLine(true);
     address.setSoundEffectsEnabled(false);
@@ -264,9 +281,15 @@ public final class BrowserPanel extends LinearLayout {
     address.setPadding(dp(5), 0, dp(5), 0);
     address.setBackgroundColor(0x44204173);
     nav.addView(address, new LayoutParams(0, LayoutParams.MATCH_PARENT, 1f));
-    Button go = makeButton("前往");
-    nav.addView(go, new LayoutParams(dp(39), LayoutParams.MATCH_PARENT));
-    go.setOnClickListener(v -> performUserOperation(this::navigateFromAddress));
+    address.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+    addToolbarIcon(nav, BrowserToolbarButton.Icon.FORWARD, "前往", 28, this::navigateFromAddress);
+    LinearLayout actions = new LinearLayout(uiContext);
+    actions.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+    nav.addView(actions, new LayoutParams(dp(56), LayoutParams.MATCH_PARENT));
+    addToolbarIcon(actions, BrowserToolbarButton.Icon.BOOKMARKS, "收藏夹", 28,
+        () -> showSavedPages(true));
+    addToolbarIcon(actions, BrowserToolbarButton.Icon.FULLSCREEN, "LCD 全屏", 28,
+        this::toggleFullscreenMode);
     address.setOnEditorActionListener(
         (v, actionId, event) -> {
           if (actionId == EditorInfo.IME_ACTION_GO
@@ -294,7 +317,7 @@ public final class BrowserPanel extends LinearLayout {
         new HorizontalScrollView.LayoutParams(
             LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
     addButton(menuRow, "菜单", 1f, this::showMenu);
-    addButton(menuRow, "收藏", 1f, this::bookmarkCurrent);
+    addButton(menuRow, "前往", 1f, this::navigateFromAddress);
     addButton(menuRow, "本地SWF", 1.2f, this::openLocalFlash);
     uaButton = makeButton(desktopMode ? "手机版" : "桌面版");
     menuRow.addView(uaButton, new LayoutParams(0, LayoutParams.MATCH_PARENT, 1.2f));
@@ -306,8 +329,9 @@ public final class BrowserPanel extends LinearLayout {
     content.setBackgroundColor(Color.BLACK);
     addView(content, new LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f));
     webView = createWebView();
+    rendererViewport = new BrowserZoomLayout(uiContext, webView, rendererDensity);
     content.addView(
-        webView,
+        rendererViewport,
         new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
     progress = new ProgressBar(uiContext, null, android.R.attr.progressBarStyleHorizontal);
     progress.setMax(100);
@@ -396,12 +420,16 @@ public final class BrowserPanel extends LinearLayout {
           "本地 HTML / SWF",
           "选择 SAF 文件夹",
           "桌面 / 手机版",
-          "网页按键映射（" + BrowserKeyMapping.label(keyMappingProfile) + "）",
+          "按键映射（逐键设置 · " + (keyMappingEnabled ? "开" : "关") + "）",
+          "Ruffle 性能优先（" + (flashPerformance ? "开" : "关") + "）",
           fullscreenMode ? "退出 LCD 全屏" : "LCD 全屏",
           "打开手机输入法",
           "关闭手机输入法",
           "网页输入（LCD编辑器）",
-          "重置网页缩放"
+          "放大网页",
+          "缩小网页",
+          "重置网页缩放",
+          "导出浏览器 / Flash 诊断日志"
         },
         new Runnable[] {
           this::requestAddressText,
@@ -416,11 +444,15 @@ public final class BrowserPanel extends LinearLayout {
           this::requestTree,
           this::toggleUserAgent,
           this::showKeyMappingMenu,
-          this::toggleFullscreenMode,
+          this::toggleFlashPerformance,
+           this::toggleFullscreenMode,
           this::openManualIme,
           this::closeManualIme,
           this::requestWebText,
-          this::resetPageZoom
+          () -> zoomPage(1.25f),
+          () -> zoomPage(0.8f),
+          this::resetPageZoom,
+          this::exportDiagnostics
         });
   }
 
@@ -433,6 +465,12 @@ public final class BrowserPanel extends LinearLayout {
     }
     if (customVideoView != null) {
       hideCustomView();
+      return true;
+    }
+    if (keyMappingBack != null) {
+      Runnable back = keyMappingBack;
+      keyMappingBack = null;
+      back.run();
       return true;
     }
     if (hideInternalPage()) return true;
@@ -477,147 +515,239 @@ public final class BrowserPanel extends LinearLayout {
     if (host != null) host.onFullscreenChanged(now);
   }
 
-  /** True when the active page is a game or an explicitly key-mapped page. */
+  /** Every mapping is selected individually; special phone buttons are opt-in bindings. */
   public boolean isGameKeyMode() {
-    return !destroyed && (flashKeyboardMode || keyMappingProfile != BrowserKeyMapping.PROFILE_OFF);
+    return !destroyed && (flashKeyboardMode || keyMappingEnabled);
   }
 
-  /** Softkeys are routed to the game only in the opt-in full mapping profile and LCD fullscreen. */
-  public boolean shouldMapSoftKeys() {
-    return !destroyed
-        && fullscreenMode
-        && keyMappingProfile == BrowserKeyMapping.PROFILE_FULL
+  private boolean canMapPageKeys() {
+    return !destroyed && webView != null && keyMappingEnabled && !manualImeOpen
+        && customVideoView == null && !address.hasFocus()
         && content.findViewWithTag("browser-panel-overlay") == null;
   }
 
-  /** Send an explicit handset-key down/up pair using the selected mapping profile. */
+  public boolean hasHandsetMapping(String control) {
+    return canMapPageKeys() && keyMappings.target(control) != null;
+  }
+
+  public boolean isMappedHardwareKey(KeyEvent event) {
+    return event != null && (heldBrowserKeys.hasSource(hardwareKeySource(event))
+        || hasHandsetMapping(BrowserKeyMapping.controlForEvent(event.getKeyCode())));
+  }
+
+  /** Phone key-up always releases the key selected at key-down, even if focus changed. */
   public boolean dispatchHandsetKey(String control, boolean down) {
-    if (destroyed || webView == null || control == null) return false;
-    int code = BrowserKeyMapping.codeForControl(control, keyMappingProfile);
-    if (code < 0 && flashKeyboardMode)
-      code = BrowserKeyMapping.codeForControl(control, BrowserKeyMapping.PROFILE_STANDARD);
-    if (("SOFT_LEFT".equals(control) || "SOFT_RIGHT".equals(control)) && !shouldMapSoftKeys())
-      return false;
-    if (code < 0
-        || customVideoView != null
-        || address.hasFocus()
-        || content.findViewWithTag("browser-panel-overlay") != null) return false;
-    if (down) {
-      heldBrowserKeys.add(code);
-      if (heldBrowserKeys.size() == 1) webView.requestFocusFromTouch();
-    } else if (!heldBrowserKeys.remove(code)) {
-      return false;
+    String id = BrowserKeyMapping.canonicalControl(control);
+    if (id == null || destroyed || webView == null) return false;
+    String source = "phone:" + id;
+    if (!down && heldBrowserKeys.hasSource(source)) {
+      dispatchMappedKey(heldBrowserKeys.change(source, null, false, false, 0, SystemClock.uptimeMillis()));
+      return true;
     }
-    KeyEvent event = new KeyEvent(down ? KeyEvent.ACTION_DOWN : KeyEvent.ACTION_UP, code);
-    dispatchMappedKey(event, code);
+    if (!hasHandsetMapping(id)) return false;
+    if (!down) return true; // A menu/navigation may have already released this press.
+    dispatchMappedKey(heldBrowserKeys.change(source, keyMappings.target(id), true, false, 0,
+        SystemClock.uptimeMillis()));
     return true;
   }
 
-  /** Forward eligible hardware KeyEvents while preserving their real ACTION_DOWN/ACTION_UP. */
+  private String hardwareKeySource(KeyEvent event) {
+    return "hardware:" + event.getDeviceId() + ":" + event.getKeyCode() + ":" + event.getScanCode();
+  }
+
+  /** Preserve hardware down/up/repeat instead of converting a press into a tap. */
   public boolean dispatchGameKey(KeyEvent event) {
-    if (destroyed
-        || webView == null
-        || event == null
-        || customVideoView != null
-        || address.hasFocus()
-        || content.findViewWithTag("browser-panel-overlay") != null) return false;
-    int code =
-        BrowserKeyMapping.codeForEvent(event.getKeyCode(), keyMappingProfile, flashKeyboardMode);
-    if (code < 0) return false;
-    if (event.getAction() == KeyEvent.ACTION_DOWN) heldBrowserKeys.add(code);
-    else if (event.getAction() == KeyEvent.ACTION_UP) heldBrowserKeys.remove(code);
-    dispatchMappedKey(event, code);
+    if (event == null || destroyed || webView == null
+        || (event.getAction() != KeyEvent.ACTION_DOWN && event.getAction() != KeyEvent.ACTION_UP)) return false;
+    String source = hardwareKeySource(event);
+    boolean down = event.getAction() == KeyEvent.ACTION_DOWN;
+    if (!down && heldBrowserKeys.hasSource(source)) {
+      dispatchMappedKey(heldBrowserKeys.change(source, null, false, false, event.getMetaState(), event.getEventTime()));
+      return true;
+    }
+    String control = BrowserKeyMapping.controlForEvent(event.getKeyCode());
+    if (!hasHandsetMapping(control)) return false;
+    if (!down) return true;
+    dispatchMappedKey(heldBrowserKeys.change(source, keyMappings.target(control), true,
+        event.getRepeatCount() > 0, event.getMetaState(), event.getEventTime()));
     return true;
   }
 
-  private void dispatchMappedKey(KeyEvent source, int code) {
-    if (webView == null) return;
-    if (source.getAction() == KeyEvent.ACTION_DOWN && source.getRepeatCount() == 0) {
-      webView.requestFocusFromTouch();
-      webView.evaluateJavascript(
-          "(function(){document.querySelectorAll('ruffle-player,ruffle-object,ruffle-embed').forEach(function(p){try{p.focus();var"
-              + " c=p.shadowRoot&&p.shadowRoot.querySelector('canvas');if(c)c.focus()}catch(e){}})})()",
-          null);
+  private void dispatchMappedKey(BrowserKeyInput.Stroke stroke) {
+    if (webView == null || stroke == null) return;
+    BrowserKeyboard.Key key = stroke.key;
+    if (stroke.down && !stroke.repeat) webView.requestFocusFromTouch();
+    Boolean bridge = bridgeKeyRoutes.get(key.id);
+    if (bridge == null) bridge = key.androidCode < 0;
+    if (!bridge) {
+      KeyEvent forwarded = new KeyEvent(stroke.downTime, stroke.eventTime,
+          stroke.down ? KeyEvent.ACTION_DOWN : KeyEvent.ACTION_UP, key.androidCode,
+          stroke.repeat ? 1 : 0, stroke.metaState, KeyCharacterMap.VIRTUAL_KEYBOARD, 0, 0,
+          InputDevice.SOURCE_KEYBOARD);
+      // WebView's return value does not prove whether the DOM received a key.
+      // Use exactly one route for a complete press, avoiding duplicate native/synthetic downs.
+      webView.dispatchKeyEvent(forwarded);
     }
-    KeyEvent forwarded =
-        source.getKeyCode() == code
-            ? source
-            : new KeyEvent(
-                source.getDownTime(),
-                source.getEventTime(),
-                source.getAction(),
-                code,
-                source.getRepeatCount(),
-                source.getMetaState(),
-                source.getDeviceId(),
-                source.getScanCode(),
-                source.getFlags(),
-                source.getSource());
-    boolean consumed = webView.dispatchKeyEvent(forwarded);
-    // Native WebView events preserve trusted keyboard behaviour and focused cross-origin frames.
-    // Only fall back to the non-privileged frame bridge when WebView declined the event.
-    String name = BrowserKeyMapping.keyNameForCode(code);
-    if (!consumed && name != null) {
+    if (stroke.down && !stroke.repeat) bridgeKeyRoutes.put(key.id, bridge);
+    if (bridge) {
+      int meta = stroke.metaState;
       webView.evaluateJavascript(
-          "(function(){var f=window.__nokiaDispatchHandsetKey;if(f)f({key:"
-              + JSONObject.quote(name)
-              + ",action:"
-              + JSONObject.quote(source.getAction() == KeyEvent.ACTION_UP ? "up" : "down")
-              + ",repeat:"
-              + (source.getRepeatCount() > 0)
-              + "})})()",
-          null);
+          "(function(){var f=window.__nokiaDispatchHandsetKey;if(f)f({code:"
+              + JSONObject.quote(key.code) + ",key:" + JSONObject.quote(key.key)
+              + ",keyCode:" + key.keyCode + ",location:" + key.location
+              + ",action:" + JSONObject.quote(stroke.down ? "down" : "up")
+              + ",repeat:" + stroke.repeat
+              + ",shiftKey:" + ((meta & KeyEvent.META_SHIFT_ON) != 0)
+              + ",ctrlKey:" + ((meta & KeyEvent.META_CTRL_ON) != 0)
+              + ",altKey:" + ((meta & KeyEvent.META_ALT_ON) != 0)
+              + ",metaKey:" + ((meta & KeyEvent.META_META_ON) != 0)
+              + ",capsLock:" + ((meta & KeyEvent.META_CAPS_LOCK_ON) != 0)
+              + ",numLock:" + ((meta & KeyEvent.META_NUM_LOCK_ON) != 0)
+              + ",scrollLock:" + ((meta & KeyEvent.META_SCROLL_LOCK_ON) != 0)
+              + ",fnKey:" + ((meta & KeyEvent.META_FUNCTION_ON) != 0)
+              + ",fnLock:" + stroke.fnLock + "})})()", null);
+    }
+    if (!stroke.down) bridgeKeyRoutes.remove(key.id);
+  }
+
+  /** The first level lists every phone button and its current desktop keyboard key. */
+  public void showKeyMappingMenu() { showKeyMappingMenu(null); }
+
+  private void showKeyMappingMenu(String focusControl) {
+    ArrayList<String> rows = new ArrayList<>();
+    ArrayList<Runnable> actions = new ArrayList<>();
+    for (BrowserKeyMapping.Control control : BrowserKeyMapping.controls()) {
+      BrowserKeyboard.Key target = keyMappings.target(control.id);
+      rows.add(control.label + "\n→ " + (target == null ? "手机原功能（不映射）" : target.label));
+      actions.add(() -> showKeyboardCategories(control.id));
+    }
+    rows.add("按键映射：" + (keyMappingEnabled ? "已开启" : "已关闭") + "（点击切换）");
+    actions.add(() -> {
+      releaseHeldBrowserKeys();
+      keyMappingEnabled = !keyMappingEnabled;
+      saveKeyMappings();
+      showKeyMappingMenu(focusControl);
+    });
+    rows.add("恢复默认映射");
+    actions.add(this::confirmResetKeyMappings);
+    rows.add("完成 / 返回网页");
+    actions.add(this::hideInternalPage);
+    showKeyMappingPage("手机按键 → 电脑键盘", "点击手机按键选择电脑按键。菜单/电源仅映射短按，长按保留任务/电源菜单。",
+        rows, actions, this::hideInternalPage);
+    if (focusControl != null) focusKeyMappingControl(focusControl);
+  }
+
+  private void confirmResetKeyMappings() {
+    ArrayList<String> rows = new ArrayList<>();
+    ArrayList<Runnable> actions = new ArrayList<>();
+    rows.add("恢复全部默认映射");
+    actions.add(() -> {
+      releaseHeldBrowserKeys(); keyMappings.reset(); keyMappingEnabled = true;
+      saveKeyMappings(); showKeyMappingMenu();
+    });
+    rows.add("取消"); actions.add(this::showKeyMappingMenu);
+    showKeyMappingPage("恢复按键映射", "将覆盖全部手机按键的当前绑定。", rows, actions, this::showKeyMappingMenu);
+  }
+
+  private void showKeyboardCategories(String control) {
+    ArrayList<String> rows = new ArrayList<>();
+    ArrayList<Runnable> actions = new ArrayList<>();
+    rows.add("手机原功能（不映射）"); actions.add(() -> setKeyBinding(control, ""));
+    rows.add("搜索电脑按键…"); actions.add(() -> requestText("搜索电脑按键", "", text -> showKeyboardSearch(control, text),
+        () -> showKeyboardCategories(control)));
+    for (String category : BrowserKeyboard.categories()) {
+      rows.add(category + "（" + BrowserKeyboard.keysInCategory(category).size() + "）");
+      actions.add(() -> showKeyboardChoices(control, category, BrowserKeyboard.keysInCategory(category)));
+    }
+    rows.add("返回手机按键列表"); actions.add(() -> showKeyMappingMenu(control));
+    BrowserKeyboard.Key selected = keyMappings.target(control);
+    showKeyMappingPage(BrowserKeyMapping.label(control) + " → 电脑按键",
+        "当前：" + (selected == null ? "手机原功能" : selected.label), rows, actions, () -> showKeyMappingMenu(control));
+  }
+
+  private void showKeyboardSearch(String control, String query) {
+    String text = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
+    ArrayList<BrowserKeyboard.Key> keys = new ArrayList<>();
+    for (BrowserKeyboard.Key key : BrowserKeyboard.keys())
+      if (text.isEmpty() || key.label.toLowerCase(Locale.ROOT).contains(text)
+          || key.id.toLowerCase(Locale.ROOT).contains(text) || key.key.toLowerCase(Locale.ROOT).contains(text)) keys.add(key);
+    showKeyboardChoices(control, text.isEmpty() ? "全部电脑按键" : "搜索：" + query, keys);
+  }
+
+  private void showKeyboardChoices(String control, String title, List<BrowserKeyboard.Key> keys) {
+    ArrayList<String> rows = new ArrayList<>();
+    ArrayList<Runnable> actions = new ArrayList<>();
+    for (BrowserKeyboard.Key key : keys) {
+      rows.add((key.id.equals(keyMappings.targetId(control)) ? "✓ " : "") + key.label);
+      actions.add(() -> setKeyBinding(control, key.id));
+    }
+    rows.add(keys.isEmpty() ? "没有匹配按键，返回重新选择" : "返回按键分类");
+    actions.add(() -> showKeyboardCategories(control));
+    showKeyMappingPage(title, BrowserKeyMapping.label(control) + " → 点击即保存", rows, actions,
+        () -> showKeyboardCategories(control));
+  }
+
+  private void showKeyMappingPage(String title, String message, ArrayList<String> rows,
+      ArrayList<Runnable> actions, Runnable back) {
+    showInternalPage(title, message, rows.toArray(new String[0]), actions.toArray(new Runnable[0]), false);
+    keyMappingBack = back;
+  }
+
+  private void focusKeyMappingControl(String control) {
+    View overlay = content.findViewWithTag("browser-panel-overlay");
+    if (overlay == null) return;
+    String label = BrowserKeyMapping.label(control) + "\n";
+    for (View view : overlay.getFocusables(View.FOCUS_FORWARD)) {
+      if (view instanceof TextView && ((TextView) view).getText().toString().startsWith(label)) {
+        selectNavigationControl(view); view.requestFocusFromTouch(); break;
+      }
     }
   }
 
-  /** User-selectable browser key mapping (left/right softkeys are reserved by default). */
-  public void showKeyMappingMenu() {
-    String[] choices = {
-      BrowserKeyMapping.label(BrowserKeyMapping.PROFILE_OFF),
-      BrowserKeyMapping.label(BrowserKeyMapping.PROFILE_STANDARD),
-      BrowserKeyMapping.label(BrowserKeyMapping.PROFILE_FULL),
-      "取消"
-    };
-    Runnable[] actions = {
-      () -> setKeyMappingProfile(BrowserKeyMapping.PROFILE_OFF),
-      () -> setKeyMappingProfile(BrowserKeyMapping.PROFILE_STANDARD),
-      () -> setKeyMappingProfile(BrowserKeyMapping.PROFILE_FULL),
-      () -> {}
-    };
-    showInternalPage("网页按键映射", choices, actions);
-  }
-
-  public int getKeyMappingProfile() {
-    return keyMappingProfile;
-  }
-
-  public void setKeyMappingProfile(int profile) {
-    if (profile < BrowserKeyMapping.PROFILE_OFF || profile > BrowserKeyMapping.PROFILE_FULL) return;
-    if (keyMappingProfile == profile) return;
+  private void setKeyBinding(String control, String keyId) {
     releaseHeldBrowserKeys();
-    keyMappingProfile = profile;
-    prefs.edit().putInt(PREF_KEY_MAPPING, profile).apply();
-    message("网页按键", BrowserKeyMapping.label(profile));
+    if (!keyMappings.set(control, keyId)) return;
+    keyMappingEnabled = true;
+    saveKeyMappings();
+    showKeyMappingMenu(control);
   }
 
-  private int readKeyMappingProfile() {
-    int profile = prefs.getInt(PREF_KEY_MAPPING, BrowserKeyMapping.PROFILE_OFF);
-    return profile >= BrowserKeyMapping.PROFILE_OFF && profile <= BrowserKeyMapping.PROFILE_FULL
-        ? profile
-        : BrowserKeyMapping.PROFILE_OFF;
+  private void readKeyMappings() {
+    int legacy = prefs.getInt(PREF_KEY_MAPPING, 0);
+    keyMappings = new BrowserKeyMapping(legacy);
+    for (BrowserKeyMapping.Control control : BrowserKeyMapping.controls()) {
+      String saved = prefs.getString(PREF_KEY_BINDING + control.id, null);
+      if (saved != null) keyMappings.set(control.id, saved);
+    }
+    keyMappingEnabled = prefs.getBoolean(PREF_KEY_ENABLED, true);
+  }
+
+  private void saveKeyMappings() {
+    SharedPreferences.Editor editor = prefs.edit().putBoolean(PREF_KEY_ENABLED, keyMappingEnabled);
+    for (BrowserKeyMapping.Control control : BrowserKeyMapping.controls())
+      editor.putString(PREF_KEY_BINDING + control.id, keyMappings.targetId(control.id));
+    editor.apply();
   }
 
   private void releaseHeldBrowserKeys() {
-    if (webView != null) {
-      for (Integer code : new HashSet<>(heldBrowserKeys)) {
-        dispatchMappedKey(new KeyEvent(KeyEvent.ACTION_UP, code), code);
-      }
-    }
+    for (String source : heldBrowserKeys.sources())
+      dispatchMappedKey(heldBrowserKeys.change(source, null, false, false, 0, SystemClock.uptimeMillis()));
     heldBrowserKeys.clear();
+    bridgeKeyRoutes.clear();
   }
 
   /** Convenience callback for Activity.onActivityResult after a SAF directory picker returns. */
   public boolean onActivityResult(int requestCode, int resultCode, Intent data) {
+    if (requestCode == REQUEST_EXPORT_DIAGNOSTICS) {
+      if (resultCode == Activity.RESULT_OK && data != null && data.getData() != null) {
+        try (java.io.OutputStream output = activity.getContentResolver().openOutputStream(data.getData())) {
+          if (output == null) throw new IOException("无法写入文件");
+          output.write(diagnostics.snapshot().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+          message("诊断日志", "已导出浏览器与 Flash 日志。");
+        } catch (Exception error) { message("日志导出失败", error.getClass().getSimpleName()); }
+      }
+      return true;
+    }
     if (requestCode != REQUEST_OPEN_TREE) return false;
     if (data == null || data.getData() == null || resultCode != Activity.RESULT_OK) {
       cancelFileChooser();
@@ -650,23 +780,130 @@ public final class BrowserPanel extends LinearLayout {
     return true;
   }
 
-  public void onPause() {
+  /** Suspend chrome/input while retaining the exact live page and Flash instance. */
+  public void pauseForTaskSwitch() { onPause(); }
+
+  public void resumeFromTaskSwitch() { onResume(); }
+
+  public boolean isRunning() { return !destroyed && webView != null; }
+
+  public String getCurrentTitle() { return currentTitle; }
+
+  public void exportDiagnostics() {
+    if (destroyed || webView == null) return;
+    Runtime runtime = Runtime.getRuntime();
+    String webViewPackage = "unavailable";
+    try {
+      android.content.pm.PackageInfo info = WebViewCompat.getCurrentWebViewPackage(activity);
+      if (info != null) webViewPackage = info.packageName + "/" + info.versionName;
+    } catch (RuntimeException unavailable) {}
+    diagnostics.record("process-memory", "scope=app-process-only; excludes separate WebView renderer/WASM totals"
+        + "; javaUsedBytes=" + (runtime.totalMemory() - runtime.freeMemory())
+        + "; javaCommittedBytes=" + runtime.totalMemory()
+        + "; nativeAllocatedBytes=" + android.os.Debug.getNativeHeapAllocatedSize()
+        + "; processPssKiB=" + android.os.Debug.getPss()
+        + "; webView=" + webViewPackage, null);
+    final WebView diagnosticView = webView;
+    final int generation = pageGeneration;
+    final String id = "native-" + android.os.SystemClock.uptimeMillis();
+    diagnosticView.evaluateJavascript("window.__nokiaRequestFlashDiagnostics&&window.__nokiaRequestFlashDiagnostics("
+        + JSONObject.quote(id) + ")", ignored -> diagnosticView.postDelayed(() -> {
+      if (destroyed || webView != diagnosticView || pageGeneration != generation) return;
+      String script = "JSON.stringify({bootstrap:!!window.__nokiaFlashInstalled,"
+          + "runtime:!!(window.RufflePlayer&&window.RufflePlayer.newest),"
+          + "zoom:window.NokiaPageZoom&&window.NokiaPageZoom.getState(),"
+          + "frames:window.__nokiaFlashDiagnostics&&window.__nokiaFlashDiagnostics[" + JSONObject.quote(id) + "],"
+          + "players:window.__nokiaFlashSnapshot&&window.__nokiaFlashSnapshot(),"
+          + "viewport:{width:innerWidth,height:innerHeight,scrollX:scrollX,scrollY:scrollY}})";
+      diagnosticView.evaluateJavascript(script, value -> {
+        if (destroyed || webView != diagnosticView || pageGeneration != generation) return;
+        String snapshot = value;
+        try { snapshot = new JSONArray("[" + value + "]").optString(0, value); }
+        catch (JSONException ignoredJson) { }
+        diagnostics.record("page-snapshot", snapshot, Uri.parse(diagnosticView.getUrl() == null ? "" : diagnosticView.getUrl()));
+        diagnostics.persist();
+        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/json")
+            .addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE, "nokia-browser-diagnostics.json");
+        try { activity.startActivityForResult(intent, REQUEST_EXPORT_DIAGNOSTICS); }
+        catch (Exception unavailable) { message("诊断日志", diagnostics.snapshot()); }
+      });
+    }, 350));
+  }
+
+  /** The shell overlay owns subsequent key-up events; release page input before it opens. */
+  public void releaseInputForOverlay() {
     closeManualIme();
     releaseHeldBrowserKeys();
-    if (webView != null) webView.onPause();
+    if (rendererViewport != null) rendererViewport.releaseGesture();
+  }
+
+  public void onPause() {
+    try { CookieManager.getInstance().flush(); } catch (RuntimeException ignored) { }
+    diagnostics.persist();
+    if (rendererViewport != null) rendererViewport.releaseGesture();
+    closeManualIme();
+    releaseHeldBrowserKeys();
+    if (webView != null) {
+      webView.evaluateJavascript("window.__nokiaFlashActive=false;window.__nokiaSetFlashActive&&window.__nokiaSetFlashActive(false)", null);
+      webView.onPause();
+    }
   }
 
   public void onResume() {
-    if (webView != null) webView.onResume();
+    if (webView != null) {
+      webView.onResume();
+      webView.evaluateJavascript("window.__nokiaFlashActive=true;window.__nokiaSetFlashActive&&window.__nokiaSetFlashActive(true)", null);
+      configureWebPage(webView); // Re-sample DPR after display/resume changes, preserving page zoom.
+      webView.requestLayout();
+    }
+  }
+
+  @Override
+  protected void onConfigurationChanged(Configuration configuration) {
+    super.onConfigurationChanged(configuration);
+    post(() -> {
+      if (!destroyed && webView != null) configureWebPage(webView);
+    });
   }
 
   public void onDestroy() {
     destroy();
   }
 
-  /** Stop asynchronous loads, return any pending file chooser, and release WebView resources. */
+  private void finishWebViewDestroy(WebView view) {
+    if (view == null || webView != view) return;
+    try { view.stopLoading(); } catch (RuntimeException ignored) { }
+    try { view.onPause(); } catch (RuntimeException ignored) { }
+    if (rendererViewport != null) rendererViewport.removeAllViews();
+    view.removeAllViews();
+    view.destroy();
+    webView = null;
+    rendererViewport = null;
+    content.removeAllViews();
+  }
+
+  private void awaitFlashDispose(WebView view, long deadline) {
+    if (view != webView) return;
+    if (android.os.SystemClock.uptimeMillis() >= deadline) {
+      finishWebViewDestroy(view);
+      return;
+    }
+    try {
+      view.evaluateJavascript("window.__nokiaFlashDisposeDone===true", result -> {
+        if (view != webView) return;
+        if ("true".equals(result) || android.os.SystemClock.uptimeMillis() >= deadline) {
+          finishWebViewDestroy(view);
+        } else view.postDelayed(() -> awaitFlashDispose(view, deadline), 40);
+      });
+    } catch (RuntimeException error) {
+      view.postDelayed(() -> finishWebViewDestroy(view), 100);
+    }
+  }
+
+  /** Stop loads only after Ruffle instances have synchronously flushed dirty SharedObjects. */
   public void destroy() {
     if (destroyed) return;
+    try { CookieManager.getInstance().flush(); } catch (RuntimeException ignored) { }
     closeManualIme();
     releaseHeldBrowserKeys();
     destroyed = true;
@@ -676,14 +913,23 @@ public final class BrowserPanel extends LinearLayout {
       fileChooserCallback.onReceiveValue(null);
       fileChooserCallback = null;
     }
+    flashResources.close();
+    if (rendererViewport != null) rendererViewport.releaseGesture();
     if (webView != null) {
-      webView.stopLoading();
-      webView.onPause();
-      webView.removeAllViews();
-      webView.destroy();
-      webView = null;
-    }
-    content.removeAllViews();
+      WebView view = webView;
+      long deadline = android.os.SystemClock.uptimeMillis() + 1500;
+      view.postDelayed(() -> finishWebViewDestroy(view), 1600);
+      try {
+        view.evaluateJavascript("(function(){if(typeof window.__nokiaDisposeFlash!=='function')return true;window.__nokiaDisposeFlash();return false;})()",
+            result -> {
+              if (view != webView) return;
+              if ("true".equals(result)) finishWebViewDestroy(view);
+              else awaitFlashDispose(view, deadline);
+            });
+      } catch (RuntimeException error) {
+        view.postDelayed(() -> finishWebViewDestroy(view), 250);
+      }
+    } else content.removeAllViews();
   }
 
   public WebView getWebView() {
@@ -693,6 +939,21 @@ public final class BrowserPanel extends LinearLayout {
   public View getInputFocus() {
     View focused = findFocus();
     return focused == null ? lastControlFocus : focused;
+  }
+
+  private boolean retryLocalHttp(WebView view, String failingUrl, String method, boolean mainFrame) {
+    if (destroyed || view != webView) return false;
+    String retry = BrowserNavigationPolicy.httpsFallback(
+        failingUrl, currentMainDocumentUrl, method, mainFrame, httpsFallbackAttempted);
+    if (retry == null) return false;
+    httpsFallbackAttempted = true;
+    httpsFallbackUrl = retry;
+    final int generation = pageGeneration;
+    diagnostics.record("local-http-fallback", "retry HTTPS connection as HTTP once", Uri.parse(failingUrl));
+    view.post(() -> {
+      if (!destroyed && view == webView && generation == pageGeneration) view.loadUrl(retry);
+    });
+    return true;
   }
 
   private WebView createWebView() {
@@ -721,6 +982,20 @@ public final class BrowserPanel extends LinearLayout {
     view.setScaleX(1f / rendererDensity);
     view.setScaleY(1f / rendererDensity);
     view.setBackgroundColor(Color.WHITE);
+    view.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+      @Override public void onViewAttachedToWindow(View target) {
+        Runnable redraw = () -> {
+          if (!destroyed && target.getParent() != null) {
+            target.requestLayout();
+            target.invalidate();
+          }
+        };
+        target.post(redraw);
+        target.postDelayed(redraw, 200);
+        target.postDelayed(redraw, 600);
+      }
+      @Override public void onViewDetachedFromWindow(View target) { }
+    });
     view.setFocusable(true);
     view.setFocusableInTouchMode(true);
     view.setOnFocusChangeListener(
@@ -742,20 +1017,31 @@ public final class BrowserPanel extends LinearLayout {
     settings.setJavaScriptEnabled(true);
     settings.setDomStorageEnabled(true);
     settings.setDatabaseEnabled(true);
-    settings.setAllowFileAccess(false);
+    settings.setAllowFileAccess(true);
     settings.setAllowContentAccess(true);
-    settings.setAllowFileAccessFromFileURLs(false);
-    settings.setAllowUniversalAccessFromFileURLs(false);
+    settings.setAllowFileAccessFromFileURLs(true);
+    settings.setAllowUniversalAccessFromFileURLs(true);
+    // One LCD owns one browsing context. Chromium opens _blank/window.open in that
+    // context; enabling multiple windows and then rejecting the transport loses games.
     settings.setSupportMultipleWindows(false);
-    settings.setJavaScriptCanOpenWindowsAutomatically(false);
+    settings.setJavaScriptCanOpenWindowsAutomatically(true);
     settings.setLoadsImagesAutomatically(true);
     settings.setMediaPlaybackRequiresUserGesture(false);
     String nativeUa = settings.getUserAgentString();
     if (mobileUa.isEmpty()) mobileUa = nativeUa;
     settings.setUserAgentString(desktopMode ? DESKTOP_UA : mobileUa);
     if (Build.VERSION.SDK_INT >= 21)
-      settings.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
-    if (Build.VERSION.SDK_INT >= 26) settings.setSafeBrowsingEnabled(true);
+      settings.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
+    if (Build.VERSION.SDK_INT >= 26) {
+      settings.setSafeBrowsingEnabled(true);
+      view.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false);
+    }
+    // Match AnwindWeb: keep Chromium's default layer and disable vendor darkening.
+    // A forced WebView hardware layer can leave an attached player producing no visible frame.
+    if (Build.VERSION.SDK_INT >= 33) settings.setAlgorithmicDarkeningAllowed(false);
+    else if (Build.VERSION.SDK_INT >= 29) settings.setForceDark(WebSettings.FORCE_DARK_OFF);
+    settings.setDefaultTextEncodingName("UTF-8");
+    settings.setLayoutAlgorithm(WebSettings.LayoutAlgorithm.TEXT_AUTOSIZING);
     CookieManager.getInstance().setAcceptCookie(true);
     if (Build.VERSION.SDK_INT >= 21)
       CookieManager.getInstance().setAcceptThirdPartyCookies(view, true);
@@ -775,7 +1061,17 @@ public final class BrowserPanel extends LinearLayout {
 
           @Override
           public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest request) {
-            return interceptLocalResource(request.getUrl());
+            if (request.isForMainFrame()) {
+              currentMainRequestMethod = request.getMethod();
+              currentMainRequestUrl = request.getUrl().toString();
+            }
+            WebResourceResponse local = interceptLocalResource(request.getUrl());
+            if (local != null) return local;
+            if (request.isForMainFrame() && BrowserFlashResources.isSwf(request.getUrl())) {
+              v.post(() -> { flashKeyboardMode = true; setTitle("Flash · " + lastSegment(request.getUrl().toString())); });
+              return new WebResourceResponse("text/html", "UTF-8", new ByteArrayInputStream(playerHtml(request.getUrl().toString()).getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+            }
+            return flashResources.intercept(request);
           }
 
           @Override
@@ -788,7 +1084,15 @@ public final class BrowserPanel extends LinearLayout {
             closeManualIme();
             releaseHeldBrowserKeys();
             pageGeneration++;
+            currentMainDocumentUrl = url == null ? "" : url;
+            if (!currentMainDocumentUrl.equals(httpsFallbackUrl)) {
+              httpsFallbackAttempted = false;
+              httpsFallbackUrl = "";
+            }
+            flashResources.onNavigation(url);
+            diagnostics.record("navigation", "main document", Uri.parse(url));
             defaultPageScale = 0f;
+            if (rendererViewport != null) rendererViewport.resetZoom();
             if (pendingJsDialogCancel != null) hideInternalPage();
             historyRecorded = false;
             progress.setVisibility(VISIBLE);
@@ -800,26 +1104,45 @@ public final class BrowserPanel extends LinearLayout {
           @Override
           public void onScaleChanged(WebView v, float oldScale, float newScale) {
             if (newScale > 0f) pageScale = newScale;
+            if (rendererViewport != null) rendererViewport.onPageScaleChanged(newScale);
           }
 
           @Override
           public void onPageCommitVisible(WebView v, String url) {
+            v.invalidate();
+            diagnostics.record("ruffle-render", "page commit visible; WebView invalidated", Uri.parse(url));
             configureWebPage(v);
-            injectRufflePolyfill(v, url);
+            if (!documentStartScriptsInstalled && fallbackBootstrapGeneration != pageGeneration) {
+              fallbackBootstrapGeneration = pageGeneration;
+              injectRufflePolyfill(v, url);
+            }
             defaultPageScale = pageScale;
           }
 
           @Override
           public void onPageFinished(WebView v, String url) {
+            try { CookieManager.getInstance().flush(); } catch (RuntimeException ignored) { }
+            diagnostics.record("ruffle-render", "page finished; requestLayout and invalidate", Uri.parse(url));
+            v.requestLayout();
+            v.invalidate();
+            v.postDelayed(() -> {
+              if (destroyed || v != webView) return;
+              v.requestLayout();
+              v.invalidate();
+              v.evaluateJavascript("try{void document.body&&document.body.offsetHeight;}catch(e){}", null);
+            }, 300);
             if (defaultPageScale <= 0f) defaultPageScale = pageScale;
             configureWebPage(v);
+            if (!documentStartScriptsInstalled && fallbackBootstrapGeneration != pageGeneration) {
+              fallbackBootstrapGeneration = pageGeneration;
+              injectRufflePolyfill(v, url);
+            }
             progress.setProgress(100);
             progress.setVisibility(GONE);
             if (!historyRecorded && isWebUrl(url)) {
               recordHistory(url, v.getTitle());
               historyRecorded = true;
             }
-            injectRufflePolyfill(v, url);
             if (!TextUtils.isEmpty(v.getTitle())) setTitle(v.getTitle());
             setAddress(url);
           }
@@ -827,8 +1150,11 @@ public final class BrowserPanel extends LinearLayout {
           @Override
           public void onReceivedError(
               WebView v, WebResourceRequest request, WebResourceError error) {
+            diagnostics.record("web-resource-error", error.getErrorCode() + " " + error.getDescription(), request.getUrl());
             if (Build.VERSION.SDK_INT >= 23 && request.isForMainFrame()) {
               int code = error.getErrorCode();
+              if ((code == ERROR_CONNECT || code == ERROR_FAILED_SSL_HANDSHAKE)
+                  && retryLocalHttp(v, request.getUrl().toString(), request.getMethod(), true)) return;
               if (code != ERROR_HOST_LOOKUP
                   && code != ERROR_CONNECT
                   && code != ERROR_TIMEOUT
@@ -841,6 +1167,76 @@ public final class BrowserPanel extends LinearLayout {
                       ? "连接失败，可重试或取消。"
                       : error.getDescription().toString());
             }
+          }
+          @Override
+          public void onReceivedHttpError(WebView v, WebResourceRequest request, WebResourceResponse response) {
+            diagnostics.record("http-error", "HTTP " + response.getStatusCode(), request.getUrl());
+          }
+
+          @Override
+          public void onReceivedSslError(WebView v, android.webkit.SslErrorHandler handler, android.net.http.SslError error) {
+            diagnostics.record("ssl-error", "SSL " + error.getPrimaryError(), Uri.parse(error.getUrl()));
+            handler.cancel();
+            retryLocalHttp(v, error.getUrl(),
+                error.getUrl().equals(currentMainRequestUrl) ? currentMainRequestMethod : "", true);
+          }
+
+          @android.annotation.TargetApi(26)
+          @Override
+          public boolean onRenderProcessGone(WebView v, android.webkit.RenderProcessGoneDetail detail) {
+            if (v != webView) return true;
+            final String failedUrl = currentMainDocumentUrl;
+            final String failedMovie = pendingMovie;
+            diagnostics.record("renderer-gone", detail.didCrash() ? "crash" : "system killed renderer", Uri.parse(failedUrl));
+            pageGeneration++;
+            // A dead renderer must never receive reload/evaluateJavascript or key-up events.
+            webView = null;
+            heldBrowserKeys.clear();
+            bridgeKeyRoutes.clear();
+            closeManualIme();
+            lastImeTarget = address;
+            lastControlFocus = address;
+            focusBeforeInternalPage = null;
+            cancelPendingJsDialog();
+            hideCustomView();
+            if (fileChooserCallback != null) {
+              fileChooserCallback.onReceiveValue(null);
+              fileChooserCallback = null;
+            }
+            flashResources.onNavigation("");
+            if (rendererViewport != null) {
+              rendererViewport.abandonRenderer();
+              rendererViewport.removeAllViews();
+              content.removeView(rendererViewport);
+              rendererViewport = null;
+            }
+            if (v.getParent() instanceof ViewGroup) ((ViewGroup) v.getParent()).removeView(v);
+            v.destroy();
+            // Defer replacement until the platform finishes dispatching renderer cleanup.
+            post(() -> {
+              if (destroyed || webView != null) return;
+              webView = createWebView();
+              rendererViewport = new BrowserZoomLayout(uiContext, webView, rendererDensity);
+              content.addView(rendererViewport, 0,
+                  new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+              progress.setVisibility(GONE);
+              setTitle("网页进程已停止");
+              Runnable retry = () -> {
+                if (!failedMovie.isEmpty()) {
+                  if (failedMovie.startsWith(APP_ORIGIN + "/local/")) {
+                    pendingMovie = failedMovie;
+                    flashKeyboardMode = true;
+                    showingLocalPage = showingSavedPage = false;
+                    webView.loadDataWithBaseURL(APP_ORIGIN + "/local-player/", playerHtml(failedMovie),
+                        "text/html", "UTF-8", failedMovie);
+                  } else openRemoteSwf(failedMovie);
+                } else if (isWebUrl(failedUrl)) open(failedUrl);
+                else openFlashHome();
+              };
+              showInternalPage("网页进程已停止", "原页面状态已丢失。请选择重新载入，或返回浏览器主页。",
+                  new String[] {"重新载入", "浏览器主页"}, new Runnable[] {retry, BrowserPanel.this::openFlashHome}, true);
+            });
+            return true;
           }
         });
     view.setWebChromeClient(
@@ -855,6 +1251,21 @@ public final class BrowserPanel extends LinearLayout {
           @Override
           public void onReceivedTitle(WebView v, String title) {
             setTitle(title);
+          }
+          @Override
+          public boolean onConsoleMessage(android.webkit.ConsoleMessage entry) {
+            String source = entry.sourceId() == null ? "" : entry.sourceId();
+            Uri sourceUri = Uri.parse(source);
+            boolean localRuffle = APP_HOST.equalsIgnoreCase(sourceUri.getHost())
+                && sourceUri.getPath() != null
+                && sourceUri.getPath().startsWith(RUFFLE_DIR + "anwind-ruffle/");
+            boolean useful = entry.messageLevel() == android.webkit.ConsoleMessage.MessageLevel.ERROR
+                || entry.messageLevel() == android.webkit.ConsoleMessage.MessageLevel.WARNING
+                || entry.message().contains("[Flash]") || entry.message().contains("[Ruffle]")
+                || entry.message().contains("[NokiaResource]") || localRuffle;
+            if (useful)
+              diagnostics.record("console-" + entry.messageLevel(), entry.lineNumber() + " " + entry.message(), sourceUri);
+            return super.onConsoleMessage(entry);
           }
 
           @Override
@@ -924,11 +1335,6 @@ public final class BrowserPanel extends LinearLayout {
             hideCustomView();
           }
 
-          @Override
-          public boolean onCreateWindow(
-              WebView v, boolean dialog, boolean userGesture, android.os.Message resultMsg) {
-            return false;
-          }
         });
     installDocumentStartScripts(view);
     return view;
@@ -946,17 +1352,27 @@ public final class BrowserPanel extends LinearLayout {
 
   private void installDocumentStartScripts(WebView view) {
     try {
-      rufflePolyfillScript = readBrowserAsset("ruffle-polyfill.js");
+      pageZoomScript = readBrowserAsset("page-zoom.js");
+      flashBootstrapScript = readBrowserAsset("flash-bootstrap.js");
       handsetKeyScript = readBrowserAsset("handset-keys.js");
       if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
-        // The wildcard intentionally covers embedded cross-origin games as well as the top page.
-        // Both scripts are page-only; no Android JavascriptInterface is exposed to any origin.
+        // AnwindWeb's actual integration: install the complete lightweight bootstrap in every
+        // frame at document-start. It detects OBJECT/EMBED first and loads the local Ruffle
+        // runtime only for Flash documents. Config-only/polyfill-only injection is deliberately
+        // not used here because it can run after page scripts have already made their decision.
         WebViewCompat.addDocumentStartJavaScript(
-            view, rufflePolyfillScript + "\n;" + handsetKeyScript, Collections.singleton("*"));
+            view,
+            flashBootstrapScripts(),
+            Collections.singleton("*"));
         documentStartScriptsInstalled = true;
+        diagnostics.record("ruffle-bootstrap", "AnwindWeb flash-bootstrap registered at document-start for all frames", Uri.parse(view.getUrl() == null ? "" : view.getUrl()));
+      } else {
+        documentStartScriptsInstalled = false;
+        diagnostics.record("ruffle-bootstrap", "WebView lacks DOCUMENT_START_SCRIPT; using AnwindWeb bootstrap in page callbacks", Uri.parse(view.getUrl() == null ? "" : view.getUrl()));
       }
     } catch (IOException | RuntimeException unavailable) {
       documentStartScriptsInstalled = false;
+      diagnostics.record("ruffle-bootstrap", "AnwindWeb bootstrap registration failed: " + unavailable.getClass().getSimpleName(), Uri.parse(view.getUrl() == null ? "" : view.getUrl()));
     }
   }
 
@@ -1005,11 +1421,17 @@ public final class BrowserPanel extends LinearLayout {
     try {
       if (path.startsWith(RUFFLE_DIR)) {
         String filename = path.substring(RUFFLE_DIR.length());
-        if (filename.contains("/") || filename.contains(".."))
+        if (!filename.matches("(?:anwind-ruffle/)?[A-Za-z0-9_.-]+") || filename.contains(".."))
           return errorResponse(403, "Forbidden");
-        String mime = filename.endsWith(".wasm") ? "application/wasm" : "application/javascript";
+        String mime = filename.endsWith(".wasm") ? "application/wasm"
+            : filename.endsWith(".otf") ? "font/otf"
+            : filename.endsWith(".ttf") ? "font/ttf"
+            : filename.endsWith(".swf") ? "application/x-shockwave-flash"
+            : "application/javascript";
         InputStream stream = activity.getAssets().open("browser/" + filename);
-        return new WebResourceResponse(mime, "UTF-8", 200, "OK", ruffleHeaders(), stream);
+        diagnostics.record("ruffle-asset", "served local asset " + filename, uri);
+        return new WebResourceResponse(mime, filename.endsWith(".js") ? "UTF-8" : null,
+            200, "OK", ruffleHeaders(), stream);
       }
       if (path.startsWith("/local/")) {
         String relative = BrowserSafety.safeLocalPath(path.substring("/local/".length()));
@@ -1027,6 +1449,7 @@ public final class BrowserPanel extends LinearLayout {
             stream);
       }
     } catch (IOException | SecurityException error) {
+      if (path.startsWith(RUFFLE_DIR)) diagnostics.record("ruffle-asset-error", error.getClass().getSimpleName(), uri);
       return errorResponse(404, "Unavailable");
     }
     return null;
@@ -1035,7 +1458,7 @@ public final class BrowserPanel extends LinearLayout {
   private static java.util.Map<String, String> ruffleHeaders() {
     java.util.HashMap<String, String> headers = new java.util.HashMap<>();
     headers.put("Access-Control-Allow-Origin", "*");
-    headers.put("Cache-Control", "public, max-age=31536000, immutable");
+    headers.put("Cache-Control", "no-cache");
     headers.put("X-Content-Type-Options", "nosniff");
     return headers;
   }
@@ -1050,20 +1473,26 @@ public final class BrowserPanel extends LinearLayout {
         new ByteArrayInputStream(new byte[0]));
   }
 
+  private String flashBootstrapScripts() {
+    return "window.__nokiaFlashPerformance=" + flashPerformance + ";\n;"
+        + pageZoomScript + "\n;" + flashBootstrapScript + "\n;" + handsetKeyScript;
+  }
+
   private void injectRufflePolyfill(WebView view, String url) {
-    if (!isWebUrl(url)
+    if (documentStartScriptsInstalled
+        || !isWebUrl(url)
         || (isInternalUrl(url) && !isLocalHtmlUrl(url))
         || isBuiltInPlayerUrl(url)
         || isSwfUrl(url)) return;
-    // The document-start hook is authoritative on supported WebView builds. Commit/finished
-    // are idempotent retries and the documented fallback for older engines; they cannot restore
-    // plugin detection already performed by an earlier page script.
+    // Fallback and navigation retries use the same AnwindWeb bootstrap as document-start.
+    // It is idempotent per document and performs Flash detection before lazy runtime loading.
     try {
-      if (rufflePolyfillScript == null)
-        rufflePolyfillScript = readBrowserAsset("ruffle-polyfill.js");
+      if (flashBootstrapScript == null) flashBootstrapScript = readBrowserAsset("flash-bootstrap.js");
+      if (pageZoomScript == null) pageZoomScript = readBrowserAsset("page-zoom.js");
       if (handsetKeyScript == null) handsetKeyScript = readBrowserAsset("handset-keys.js");
-      view.evaluateJavascript(rufflePolyfillScript + "\n;" + handsetKeyScript, null);
+      view.evaluateJavascript(flashBootstrapScripts(), null);
     } catch (IOException ignored) {
+      diagnostics.record("ruffle-bootstrap", "could not inject AnwindWeb bootstrap", Uri.parse(url));
     }
   }
 
@@ -1076,7 +1505,8 @@ public final class BrowserPanel extends LinearLayout {
     String base;
     try {
       Uri movie = Uri.parse(url);
-      base = movie.getScheme() + "://" + movie.getAuthority() + "/";
+      String path = movie.getEncodedPath() == null ? "/" : movie.getEncodedPath();
+      base = movie.buildUpon().encodedPath(path.substring(0, path.lastIndexOf('/') + 1)).clearQuery().fragment(null).build().toString();
     } catch (Exception ignored) {
       base = url;
     }
@@ -1087,23 +1517,28 @@ public final class BrowserPanel extends LinearLayout {
   }
 
   private String playerHtml(String movieUrl) {
-    return "<!doctype html><html><head><meta charset='utf-8'><meta name='viewport'"
-               + " content='width=device-width,initial-scale=1'>"
-               + "<style>html,body{width:100%;height:100%;margin:0;background:#000;overflow:hidden}"
-               + "object{display:block;width:100vw;height:100vh}ruffle-player{width:100vw;height:100vh}</style>"
-               + "<script>window.RufflePlayer={config:{publicPath:'"
-        + APP_ORIGIN
-        + RUFFLE_DIR
-        + "',autoplay:'on',splashScreen:false,allowFullscreen:true,letterbox:'on',logLevel:'warn'}};</script><script"
-        + " src='"
-        + APP_ORIGIN
-        + RUFFLE_DIR
-        + "ruffle.js'></script></head><body>"
-        + "<object data='"
-        + TextUtils.htmlEncode(movieUrl)
-        + "' type='application/x-shockwave-flash' width='100%' height='100%'><param"
-        + " name='allowScriptAccess' value='sameDomain'><param name='allowFullScreen'"
-        + " value='true'></object></body></html>";
+    Uri movie = Uri.parse(movieUrl);
+    String path = movie.getEncodedPath() == null ? "/" : movie.getEncodedPath();
+    String base = movie.buildUpon().encodedPath(path.substring(0, path.lastIndexOf('/') + 1))
+        .clearQuery().fragment(null).build().toString();
+    String options = "{\"url\":" + JSONObject.quote(movieUrl) + ",\"base\":" + JSONObject.quote(base)
+        + ",\"allowScriptAccess\":false}";
+    options = options.replace("<", "\\u003c");
+    String bootstrapTag = documentStartScriptsInstalled ? ""
+         : "<script src='" + APP_ORIGIN + RUFFLE_DIR + "flash-bootstrap.js'></script>";
+     return "<!doctype html><html><head><meta charset='utf-8'><meta name='viewport'"
+        + " content='width=device-width,initial-scale=1'><title>SWF 播放器</title>"
+        + "<style>html,body{width:100%;height:100%;margin:0;background:#000;color:#fff}"
+        + "#game,ruffle-player{width:100%;height:100%}"
+        + "#error{position:absolute;inset:10px;white-space:pre-wrap}</style></head><body>"
+        + "<div id='game'></div><div id='error' hidden></div>"
+        + "<script>window.__nokiaFlashPerformance=" + flashPerformance + ";</script>"
+        + bootstrapTag + "<script>"
+        + "window.__nokiaLoadRuffle().then(function(source){var player=source.createPlayer();"
+        + "document.getElementById('game').appendChild(player);return player.ruffle().load(" + options + ");"
+        + "}).catch(function(error){console.error('[Ruffle] standalone-load-failed',error.message);"
+        + "var out=document.getElementById('error');out.hidden=false;out.textContent='SWF 加载失败：'+error.message;});"
+        + "</script></body></html>";
   }
 
   private void openLocalMovie(DocumentFile file) {
@@ -1374,6 +1809,7 @@ public final class BrowserPanel extends LinearLayout {
 
   private void showInternalPage(
       String title, String message, String[] entries, Runnable[] actions, boolean closeOnSelect) {
+    keyMappingBack = null;
     hideCustomView();
     closeManualIme();
     releaseHeldBrowserKeys();
@@ -1436,6 +1872,7 @@ public final class BrowserPanel extends LinearLayout {
   }
 
   private boolean hideInternalPage() {
+    keyMappingBack = null;
     View overlay = content.findViewWithTag("browser-panel-overlay");
     if (overlay == null) return false;
     closeManualIme();
@@ -1445,9 +1882,9 @@ public final class BrowserPanel extends LinearLayout {
     }
     cancelPendingJsDialog();
     content.removeView(overlay);
-    if (webView != null && webView.getParent() == null)
+    if (rendererViewport != null && rendererViewport.getParent() == null)
       content.addView(
-          webView,
+          rendererViewport,
           0,
           new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
     if (progress.getParent() == null) content.addView(progress);
@@ -1545,21 +1982,25 @@ public final class BrowserPanel extends LinearLayout {
 
   private void configureWebPage(WebView view) {
     final int generation = pageGeneration;
+    String zoomInstaller = "";
+    try {
+      if (pageZoomScript == null) pageZoomScript = readBrowserAsset("page-zoom.js");
+      zoomInstaller = pageZoomScript;
+    } catch (IOException ignored) {
+    }
     view.evaluateJavascript(
-        "(function(){"
+        zoomInstaller + "\n;(function(){"
             + WEB_INPUT_HELPERS
-            + WEB_ZOOM_SCRIPT
             + "return window.devicePixelRatio||1;})()",
         result -> {
-          if (destroyed || generation != pageGeneration) return;
+          if (destroyed || webView != view || generation != pageGeneration) return;
           try {
             float density = Float.parseFloat(result);
             if (Float.isNaN(density) || Float.isInfinite(density) || density < 0.5f || density > 6f)
               return;
             if (Math.abs(rendererDensity - density) > 0.01f) {
               rendererDensity = density;
-              view.setScaleX(1f / density);
-              view.setScaleY(1f / density);
+              if (rendererViewport != null) rendererViewport.setRendererDensity(density);
               view.requestLayout();
             }
           } catch (NumberFormatException ignored) {
@@ -1817,8 +2258,13 @@ public final class BrowserPanel extends LinearLayout {
     open(value);
   }
 
+  private void zoomPage(float factor) {
+    if (!destroyed && rendererViewport != null) rendererViewport.zoomBy(factor);
+  }
+
   private void resetPageZoom() {
     if (destroyed || webView == null) return;
+    if (rendererViewport != null) rendererViewport.resetZoom();
     webView.getSettings().setTextZoom(100);
     webView.setInitialScale(0);
     if (defaultPageScale > 0f && pageScale > 0f) {
@@ -1846,6 +2292,16 @@ public final class BrowserPanel extends LinearLayout {
       webView.stopLoading();
       progress.setVisibility(GONE);
     }
+  }
+
+  private void toggleFlashPerformance() {
+    flashPerformance = !flashPerformance;
+    prefs.edit().putBoolean("flashPerformance", flashPerformance).apply();
+    String message = flashPerformance
+        ? "已启用性能优先：Flash 绘图分辨率最高为 1.5 倍，初始画质设为低；可能降低细腻度。重新载入后生效，游戏帧率与速度不作限制。"
+        : "已关闭性能优先，恢复设备绘图分辨率和网页画质参数。重新载入后生效。";
+    if (host != null) host.showMessage("Flash 性能模式", message);
+    else message("Flash 性能模式", message);
   }
 
   private void toggleUserAgent() {
@@ -2001,8 +2457,20 @@ public final class BrowserPanel extends LinearLayout {
         });
   }
 
+  private void addToolbarIcon(LinearLayout parent, BrowserToolbarButton.Icon icon,
+      String description, int width, Runnable action) {
+    Button button = prepareButton(new BrowserToolbarButton(uiContext, icon), "");
+    button.setContentDescription(description);
+    if (Build.VERSION.SDK_INT >= 26) button.setTooltipText(description);
+    parent.addView(button, new LayoutParams(dp(width), LayoutParams.MATCH_PARENT));
+    button.setOnClickListener(v -> performUserOperation(action));
+  }
+
   private Button makeButton(String text) {
-    Button button = new Button(uiContext);
+    return prepareButton(new Button(uiContext), text);
+  }
+
+  private Button prepareButton(Button button, String text) {
     button.setFocusable(true);
     button.setFocusableInTouchMode(true);
     button.setSoundEffectsEnabled(false);

@@ -9,6 +9,7 @@ public final class UltraCallService extends InCallService {
   static Call active;
   static UltraCallService service;
   static Runnable changed;
+  static Runnable audioChanged;
   private final Call.Callback callback =
       new Call.Callback() {
         @Override
@@ -39,8 +40,18 @@ public final class UltraCallService extends InCallService {
     super.onCallRemoved(call);
   }
 
+  @Override
+  public void onCallAudioStateChanged(CallAudioState audioState) {
+    super.onCallAudioStateChanged(audioState);
+    notifyAudioUi();
+  }
+
   static void notifyUi() {
     if (changed != null) changed.run();
+  }
+
+  static void notifyAudioUi() {
+    if (audioChanged != null) audioChanged.run();
   }
 
   static String number() {

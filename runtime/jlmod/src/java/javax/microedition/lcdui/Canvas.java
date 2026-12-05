@@ -124,7 +124,9 @@ public abstract class Canvas extends Displayable {
 
 	private static ProfileModel settings;
 	private static boolean parallelRedraw;
-	private static int fpsLimit;
+	private static volatile int fpsLimit;
+	// -1 follows the game's JL-Mod profile; 0 explicitly removes the host cap.
+	private static volatile int presentationFpsOverride = -1;
 	private static boolean screenshotRawMode;
 
 	private final Object bufferLock = new Object();
@@ -150,7 +152,16 @@ public abstract class Canvas extends Displayable {
 	private Image offscreen;
 	private Image offscreenCopy;
 	private int onX, onY, onWidth, onHeight;
-	private long lastFrameTime = System.currentTimeMillis();
+	private final Handler presentationHandler = new Handler(Looper.getMainLooper());
+	private final PresentationFrameLimiter presentationLimiter = new PresentationFrameLimiter();
+	private boolean presentationPending;
+	private final Runnable presentFrame = () -> {
+		synchronized (presentationLimiter) {
+			presentationPending = false;
+			presentationLimiter.presented(System.nanoTime());
+		}
+		flushToScreen();
+	};
 	private Handler uiHandler;
 	private Overlay overlay;
 	private FpsCounter fpsCounter;
@@ -186,6 +197,13 @@ public abstract class Canvas extends Displayable {
 		updateSize();
 	}
 
+	/** Set before launching a MIDlet; never sleeps on its update/repaint thread. */
+	public static void setPresentationFpsOverride(int limit) {
+		if (limit < -1) throw new IllegalArgumentException("Invalid presentation FPS limit");
+		presentationFpsOverride = limit;
+		fpsLimit = limit >= 0 ? limit : settings == null ? 0 : settings.fpsLimit;
+	}
+
 	public static void setLimitFps(int fpsLimit) {
 		Canvas.fpsLimit = fpsLimit == -1 ? settings.fpsLimit : fpsLimit;
 	}
@@ -196,7 +214,7 @@ public abstract class Canvas extends Displayable {
 
 	public static void setSettings(ProfileModel settings) {
 		Canvas.settings = settings;
-		fpsLimit = settings.fpsLimit;
+		fpsLimit = presentationFpsOverride >= 0 ? presentationFpsOverride : settings.fpsLimit;
 		int mode = settings.graphicsMode;
 		parallelRedraw = (mode == 0 || mode == 3) && settings.parallelRedrawScreen;
 	}
@@ -691,6 +709,11 @@ public abstract class Canvas extends Displayable {
 
 	@Override
 	public void clearDisplayableView() {
+		synchronized (presentationLimiter) {
+			presentationHandler.removeCallbacks(presentFrame);
+			presentationPending = false;
+			presentationLimiter.reset();
+		}
 		cancelPointerInput();
 		viewCallbacks = null;
 		super.clearDisplayableView();
@@ -744,7 +767,6 @@ public abstract class Canvas extends Displayable {
 	}
 
 	public final void repaint(int x, int y, int width, int height) {
-		limitFps();
 		boolean post;
 		synchronized (paintEvent.clip) {
 			post = paintEvent.invalidateClip(this, x, y, x + width, y + height) && !paintEvent.isPending;
@@ -766,7 +788,6 @@ public abstract class Canvas extends Displayable {
 
 	// GameCanvas
 	protected void flushBuffer(Image image, int x, int y, int width, int height) {
-		limitFps();
 		if (width <= 0 || height <= 0 ||
 				x + width < 0 || y + height < 0 ||
 				x >= this.width || y >= this.height) {
@@ -784,22 +805,10 @@ public abstract class Canvas extends Displayable {
 
 	// ExtendedImage
 	public void flushBuffer(Image image, int x, int y) {
-		limitFps();
 		synchronized (bufferLock) {
 			image.copyTo(offscreenCopy, x, y);
 		}
 		requestFlushToScreen();
-	}
-
-	private void limitFps() {
-		if (fpsLimit <= 0) return;
-		try {
-			long millis = (1000 / fpsLimit) - (System.currentTimeMillis() - lastFrameTime);
-			if (millis > 0) Thread.sleep(millis);
-		} catch (InterruptedException e) {
-			e.printStackTrace();
-		}
-		lastFrameTime = System.currentTimeMillis();
 	}
 
 	@SuppressLint("NewApi")
@@ -1272,6 +1281,22 @@ public abstract class Canvas extends Displayable {
 	}
 
 	private void requestFlushToScreen() {
+		if (fpsLimit <= 0) {
+			flushToScreen();
+			return;
+		}
+		// Coalesce only presentation; paint(), flushGraphics(), timers and game logic
+		// still run at the MIDlet's own cadence. Keep a final frame pending even
+		// if the producer stops immediately after updating its framebuffer.
+		synchronized (presentationLimiter) {
+			if (presentationPending) return;
+			presentationPending = true;
+			long delay = presentationLimiter.delayNanos(System.nanoTime(), fpsLimit);
+			presentationHandler.postDelayed(presentFrame, (delay + 999999L) / 1000000L);
+		}
+	}
+
+	private void flushToScreen() {
 		if (settings.graphicsMode == 1) {
 			if (innerView != null) {
 				renderer.requestRender();

@@ -1,0 +1,3839 @@
+{
+  "archiveSha256": "e32aa3a1b630d9206ed04b1127145f5e9b085d55dc22930f93f520ee061f78e9",
+  "archiveBytes": 227113839,
+  "method": "Read-only in-memory concatenation of manifest parts; SKN descriptor chunks. All conditional color-table branches recorded, not a claim of runtime precedence.",
+  "parserReference": "runtime/eka/src/emu/services/include/services/ui/skin/skn.h and runtime/eka/src/emu/services/src/ui/skin/skn.cpp",
+  "artworkDecodedOrCopied": false,
+  "skins": [
+    {
+      "archiveEntry": "data/drives/z/rm-409/private/10207114/import/101f84b9/series60skin.skn",
+      "sha256": "b84c0227683ddbe3cb271e44f5f312c53a331cd0cac4579c96e38485c8e299b5",
+      "embeddedNames": [
+        "Series 60 Theme"
+      ],
+      "colorTables": [
+        {
+          "major": "10005a26",
+          "minor": "00003000",
+          "entries": [
+            {
+              "index": 65535,
+              "rgb": "#455379"
+            },
+            {
+              "index": 65535,
+              "rgb": "#617a96"
+            },
+            {
+              "index": 65535,
+              "rgb": "#617a96"
+            },
+            {
+              "index": 65535,
+              "rgb": "#697eb9"
+            },
+            {
+              "index": 65535,
+              "rgb": "#537093"
+            },
+            {
+              "index": 65535,
+              "rgb": "#495b70"
+            },
+            {
+              "index": 65535,
+              "rgb": "#f8fafc"
+            },
+            {
+              "index": 65535,
+              "rgb": "#537093"
+            },
+            {
+              "index": 65535,
+              "rgb": "#395a83"
+            },
+            {
+              "index": 65535,
+              "rgb": "#000000"
+            },
+            {
+              "index": 65535,
+              "rgb": "#617a96"
+            },
+            {
+              "index": 65535,
+              "rgb": "#000000"
+            },
+            {
+              "index": 65535,
+              "rgb": "#4b5879"
+            },
+            {
+              "index": 65535,
+              "rgb": "#3d5f83"
+            },
+            {
+              "index": 65535,
+              "rgb": "#000000"
+            },
+            {
+              "index": 65535,
+              "rgb": "#000000"
+            },
+            {
+              "index": 65535,
+              "rgb": "#a7bbc9"
+            },
+            {
+              "index": 65535,
+              "rgb": "#6288a3"
+            },
+            {
+              "index": 65535,
+              "rgb": "#537093"
+            },
+            {
+              "index": 65535,
+              "rgb": "#000000"
+            },
+            {
+              "index": 65535,
+              "rgb": "#53937c"
+            },
+            {
+              "index": 65535,
+              "rgb": "#80569c"
+            },
+            {
+              "index": 65535,
+              "rgb": "#bca377"
+            },
+            {
+              "index": 65535,
+              "rgb": "#6b99c2"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ff9999"
+            }
+          ]
+        },
+        {
+          "major": "10005a26",
+          "minor": "00003200",
+          "entries": [
+            {
+              "index": 65535,
+              "rgb": "#4b5879"
+            },
+            {
+              "index": 65535,
+              "rgb": "#617a96"
+            },
+            {
+              "index": 65535,
+              "rgb": "#617a96"
+            },
+            {
+              "index": 65535,
+              "rgb": "#617a96"
+            },
+            {
+              "index": 65535,
+              "rgb": "#617a96"
+            },
+            {
+              "index": 65535,
+              "rgb": "#617a96"
+            },
+            {
+              "index": 65535,
+              "rgb": "#617a96"
+            },
+            {
+              "index": 65535,
+              "rgb": "#495b70"
+            },
+            {
+              "index": 65535,
+              "rgb": "#f8fafc"
+            },
+            {
+              "index": 65535,
+              "rgb": "#4b5879"
+            },
+            {
+              "index": 65535,
+              "rgb": "#4b5879"
+            },
+            {
+              "index": 0,
+              "rgb": "#000000"
+            },
+            {
+              "index": 65535,
+              "rgb": "#4b5879"
+            },
+            {
+              "index": 65535,
+              "rgb": "#4b5879"
+            },
+            {
+              "index": 65535,
+              "rgb": "#4b5879"
+            },
+            {
+              "index": 65535,
+              "rgb": "#9c3958"
+            },
+            {
+              "index": 65535,
+              "rgb": "#9c3958"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#4b5879"
+            },
+            {
+              "index": 65535,
+              "rgb": "#617a96"
+            },
+            {
+              "index": 65535,
+              "rgb": "#617a96"
+            },
+            {
+              "index": 65535,
+              "rgb": "#617a96"
+            },
+            {
+              "index": 65535,
+              "rgb": "#617a96"
+            },
+            {
+              "index": 65535,
+              "rgb": "#617a96"
+            },
+            {
+              "index": 65535,
+              "rgb": "#617a96"
+            },
+            {
+              "index": 65535,
+              "rgb": "#4b5879"
+            },
+            {
+              "index": 65535,
+              "rgb": "#4b5879"
+            },
+            {
+              "index": 65535,
+              "rgb": "#4b5879"
+            },
+            {
+              "index": 65535,
+              "rgb": "#4b5879"
+            }
+          ]
+        },
+        {
+          "major": "10005a26",
+          "minor": "00003300",
+          "entries": [
+            {
+              "index": 65535,
+              "rgb": "#617a96"
+            },
+            {
+              "index": 65535,
+              "rgb": "#617a96"
+            },
+            {
+              "index": 65535,
+              "rgb": "#495b70"
+            },
+            {
+              "index": 65535,
+              "rgb": "#f8fafc"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#4b5879"
+            },
+            {
+              "index": 65535,
+              "rgb": "#4b5879"
+            },
+            {
+              "index": 65535,
+              "rgb": "#4b5879"
+            },
+            {
+              "index": 65535,
+              "rgb": "#4b5879"
+            },
+            {
+              "index": 65535,
+              "rgb": "#9c3958"
+            },
+            {
+              "index": 65535,
+              "rgb": "#9c3958"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#4b5879"
+            },
+            {
+              "index": 65535,
+              "rgb": "#4b5879"
+            },
+            {
+              "index": 65535,
+              "rgb": "#4b5879"
+            },
+            {
+              "index": 65535,
+              "rgb": "#4b5879"
+            },
+            {
+              "index": 65535,
+              "rgb": "#4b5879"
+            },
+            {
+              "index": 65535,
+              "rgb": "#4b5879"
+            },
+            {
+              "index": 65535,
+              "rgb": "#4b5879"
+            },
+            {
+              "index": 65535,
+              "rgb": "#4b5879"
+            },
+            {
+              "index": 65535,
+              "rgb": "#a7bbc9"
+            },
+            {
+              "index": 65535,
+              "rgb": "#334876"
+            },
+            {
+              "index": 65535,
+              "rgb": "#4b5879"
+            },
+            {
+              "index": 65535,
+              "rgb": "#def5fc"
+            },
+            {
+              "index": 65535,
+              "rgb": "#4b5879"
+            },
+            {
+              "index": 65535,
+              "rgb": "#4b5879"
+            },
+            {
+              "index": 65535,
+              "rgb": "#4b5879"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#617a96"
+            },
+            {
+              "index": 65535,
+              "rgb": "#617a96"
+            },
+            {
+              "index": 65535,
+              "rgb": "#617a96"
+            },
+            {
+              "index": 65535,
+              "rgb": "#4b5879"
+            },
+            {
+              "index": 65535,
+              "rgb": "#4b5879"
+            },
+            {
+              "index": 65535,
+              "rgb": "#4b5879"
+            },
+            {
+              "index": 65535,
+              "rgb": "#4b5879"
+            },
+            {
+              "index": 65535,
+              "rgb": "#617a96"
+            },
+            {
+              "index": 65535,
+              "rgb": "#617a96"
+            },
+            {
+              "index": 65535,
+              "rgb": "#617a96"
+            },
+            {
+              "index": 65535,
+              "rgb": "#4b5879"
+            },
+            {
+              "index": 65535,
+              "rgb": "#4b5879"
+            },
+            {
+              "index": 65535,
+              "rgb": "#4b5879"
+            },
+            {
+              "index": 65535,
+              "rgb": "#4b5879"
+            },
+            {
+              "index": 65535,
+              "rgb": "#617a96"
+            },
+            {
+              "index": 0,
+              "rgb": "#000000"
+            },
+            {
+              "index": 0,
+              "rgb": "#000000"
+            },
+            {
+              "index": 65535,
+              "rgb": "#4b5879"
+            },
+            {
+              "index": 65535,
+              "rgb": "#4b5879"
+            },
+            {
+              "index": 65535,
+              "rgb": "#4b5879"
+            },
+            {
+              "index": 0,
+              "rgb": "#000000"
+            },
+            {
+              "index": 65535,
+              "rgb": "#4b5879"
+            },
+            {
+              "index": 65535,
+              "rgb": "#000000"
+            },
+            {
+              "index": 65535,
+              "rgb": "#777777"
+            },
+            {
+              "index": 65535,
+              "rgb": "#777777"
+            },
+            {
+              "index": 65535,
+              "rgb": "#000000"
+            },
+            {
+              "index": 65535,
+              "rgb": "#4b5879"
+            },
+            {
+              "index": 65535,
+              "rgb": "#4b5879"
+            },
+            {
+              "index": 65535,
+              "rgb": "#4b5879"
+            },
+            {
+              "index": 65535,
+              "rgb": "#4b5879"
+            },
+            {
+              "index": 65535,
+              "rgb": "#4b5879"
+            },
+            {
+              "index": 65535,
+              "rgb": "#4b5879"
+            },
+            {
+              "index": 65535,
+              "rgb": "#d3dde9"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#4b5879"
+            },
+            {
+              "index": 65535,
+              "rgb": "#87acb2"
+            }
+          ]
+        },
+        {
+          "major": "10005a26",
+          "minor": "00003400",
+          "entries": [
+            {
+              "index": 65535,
+              "rgb": "#334876"
+            },
+            {
+              "index": 65535,
+              "rgb": "#8a94ae"
+            },
+            {
+              "index": 65535,
+              "rgb": "#537093"
+            },
+            {
+              "index": 65535,
+              "rgb": "#757879"
+            },
+            {
+              "index": 65535,
+              "rgb": "#757879"
+            },
+            {
+              "index": 65535,
+              "rgb": "#537093"
+            },
+            {
+              "index": 65535,
+              "rgb": "#537093"
+            },
+            {
+              "index": 65535,
+              "rgb": "#757879"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#4b5879"
+            },
+            {
+              "index": 65535,
+              "rgb": "#a7bbc9"
+            },
+            {
+              "index": 65535,
+              "rgb": "#455379"
+            },
+            {
+              "index": 65535,
+              "rgb": "#000000"
+            },
+            {
+              "index": 65535,
+              "rgb": "#7588bb"
+            }
+          ]
+        },
+        {
+          "major": "10005a26",
+          "minor": "00003500",
+          "entries": [
+            {
+              "index": 65535,
+              "rgb": "#53937c"
+            },
+            {
+              "index": 65535,
+              "rgb": "#8a94ae"
+            },
+            {
+              "index": 65535,
+              "rgb": "#bca377"
+            },
+            {
+              "index": 65535,
+              "rgb": "#6b99c2"
+            },
+            {
+              "index": 65535,
+              "rgb": "#915393"
+            },
+            {
+              "index": 65535,
+              "rgb": "#adb8cf"
+            },
+            {
+              "index": 65535,
+              "rgb": "#455379"
+            },
+            {
+              "index": 65535,
+              "rgb": "#455379"
+            },
+            {
+              "index": 65535,
+              "rgb": "#a2c2dd"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ecf2f2"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ecf2f2"
+            },
+            {
+              "index": 65535,
+              "rgb": "#b6c9cf"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ecf2f2"
+            },
+            {
+              "index": 65535,
+              "rgb": "#e4e5e6"
+            },
+            {
+              "index": 65535,
+              "rgb": "#9c3958"
+            }
+          ]
+        },
+        {
+          "major": "10005a26",
+          "minor": "00003600",
+          "entries": [
+            {
+              "index": 65535,
+              "rgb": "#b6d0d6"
+            },
+            {
+              "index": 65535,
+              "rgb": "#6288a3"
+            },
+            {
+              "index": 65535,
+              "rgb": "#6288a3"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "archiveEntry": "data/drives/z/rm-409/private/10207114/import/200039f5/200039f5.skn",
+      "sha256": "801d65224bbf7eff2fd8ebddb450f7f665662873f13f0632d8aaa0dbd402f1df",
+      "embeddedNames": [
+        "Sound waves"
+      ],
+      "colorTables": [
+        {
+          "major": "10005a26",
+          "minor": "00003000",
+          "entries": [
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#a0a696"
+            },
+            {
+              "index": 65535,
+              "rgb": "#775859"
+            },
+            {
+              "index": 65535,
+              "rgb": "#775859"
+            },
+            {
+              "index": 65535,
+              "rgb": "#000000"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#000000"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#000000"
+            },
+            {
+              "index": 65535,
+              "rgb": "#000000"
+            },
+            {
+              "index": 65535,
+              "rgb": "#96191e"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ff0000"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#000000"
+            },
+            {
+              "index": 65535,
+              "rgb": "#808080"
+            },
+            {
+              "index": 65535,
+              "rgb": "#a9a9a9"
+            },
+            {
+              "index": 65535,
+              "rgb": "#f5f5f5"
+            },
+            {
+              "index": 65535,
+              "rgb": "#96191e"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ff9999"
+            }
+          ]
+        },
+        {
+          "major": "10005a26",
+          "minor": "00003200",
+          "entries": [
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#a0a696"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 215,
+              "rgb": "#000000"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            }
+          ]
+        },
+        {
+          "major": "10005a26",
+          "minor": "00003300",
+          "entries": [
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#a0a696"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#96191e"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#696969"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#696969"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 0,
+              "rgb": "#000000"
+            },
+            {
+              "index": 0,
+              "rgb": "#000000"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 0,
+              "rgb": "#000000"
+            },
+            {
+              "index": 0,
+              "rgb": "#000000"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 215,
+              "rgb": "#000000"
+            },
+            {
+              "index": 215,
+              "rgb": "#000000"
+            },
+            {
+              "index": 129,
+              "rgb": "#000000"
+            },
+            {
+              "index": 0,
+              "rgb": "#000000"
+            }
+          ]
+        },
+        {
+          "major": "10005a26",
+          "minor": "00003400",
+          "entries": [
+            {
+              "index": 65535,
+              "rgb": "#775859"
+            },
+            {
+              "index": 65535,
+              "rgb": "#775859"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 215,
+              "rgb": "#000000"
+            },
+            {
+              "index": 215,
+              "rgb": "#000000"
+            },
+            {
+              "index": 215,
+              "rgb": "#000000"
+            },
+            {
+              "index": 65535,
+              "rgb": "#d3d3d3"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 120,
+              "rgb": "#000000"
+            }
+          ]
+        },
+        {
+          "major": "10005a26",
+          "minor": "00003500",
+          "entries": [
+            {
+              "index": 65535,
+              "rgb": "#808080"
+            },
+            {
+              "index": 65535,
+              "rgb": "#a9a9a9"
+            },
+            {
+              "index": 65535,
+              "rgb": "#f5f5f5"
+            },
+            {
+              "index": 65535,
+              "rgb": "#96191e"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#96191e"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 193,
+              "rgb": "#000000"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 215,
+              "rgb": "#000000"
+            }
+          ]
+        },
+        {
+          "major": "10005a26",
+          "minor": "00003600",
+          "entries": [
+            {
+              "index": 65535,
+              "rgb": "#8c8878"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ff0000"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ff0000"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "archiveEntry": "data/drives/z/rm-409/private/10207114/import/200039f7/200039f7.skn",
+      "sha256": "472196b4a4563a3a496b93f7b9ef5669ecadc91b9b076e782fbe378878ff80d4",
+      "embeddedNames": [
+        "Wavelength"
+      ],
+      "colorTables": [
+        {
+          "major": "10005a26",
+          "minor": "00003000",
+          "entries": [
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#a0a696"
+            },
+            {
+              "index": 65535,
+              "rgb": "#775859"
+            },
+            {
+              "index": 65535,
+              "rgb": "#775859"
+            },
+            {
+              "index": 65535,
+              "rgb": "#000000"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#000000"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#000000"
+            },
+            {
+              "index": 65535,
+              "rgb": "#000000"
+            },
+            {
+              "index": 65535,
+              "rgb": "#96191e"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ff0000"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#000000"
+            },
+            {
+              "index": 65535,
+              "rgb": "#808080"
+            },
+            {
+              "index": 65535,
+              "rgb": "#a9a9a9"
+            },
+            {
+              "index": 65535,
+              "rgb": "#f5f5f5"
+            },
+            {
+              "index": 65535,
+              "rgb": "#96191e"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ff9999"
+            }
+          ]
+        },
+        {
+          "major": "10005a26",
+          "minor": "00003200",
+          "entries": [
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#a0a696"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 215,
+              "rgb": "#000000"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            }
+          ]
+        },
+        {
+          "major": "10005a26",
+          "minor": "00003300",
+          "entries": [
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#a0a696"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#96191e"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#696969"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#696969"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 0,
+              "rgb": "#000000"
+            },
+            {
+              "index": 0,
+              "rgb": "#000000"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 0,
+              "rgb": "#000000"
+            },
+            {
+              "index": 0,
+              "rgb": "#000000"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 215,
+              "rgb": "#000000"
+            },
+            {
+              "index": 215,
+              "rgb": "#000000"
+            },
+            {
+              "index": 129,
+              "rgb": "#000000"
+            },
+            {
+              "index": 0,
+              "rgb": "#000000"
+            }
+          ]
+        },
+        {
+          "major": "10005a26",
+          "minor": "00003400",
+          "entries": [
+            {
+              "index": 65535,
+              "rgb": "#775859"
+            },
+            {
+              "index": 65535,
+              "rgb": "#775859"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 215,
+              "rgb": "#000000"
+            },
+            {
+              "index": 215,
+              "rgb": "#000000"
+            },
+            {
+              "index": 215,
+              "rgb": "#000000"
+            },
+            {
+              "index": 65535,
+              "rgb": "#d3d3d3"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 120,
+              "rgb": "#000000"
+            }
+          ]
+        },
+        {
+          "major": "10005a26",
+          "minor": "00003500",
+          "entries": [
+            {
+              "index": 65535,
+              "rgb": "#808080"
+            },
+            {
+              "index": 65535,
+              "rgb": "#a9a9a9"
+            },
+            {
+              "index": 65535,
+              "rgb": "#f5f5f5"
+            },
+            {
+              "index": 65535,
+              "rgb": "#96191e"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#96191e"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 193,
+              "rgb": "#000000"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 215,
+              "rgb": "#000000"
+            }
+          ]
+        },
+        {
+          "major": "10005a26",
+          "minor": "00003600",
+          "entries": [
+            {
+              "index": 65535,
+              "rgb": "#8c8878"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ff0000"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ff0000"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "archiveEntry": "data/drives/z/rm-409/private/10207114/import/20014997/20014997.skn",
+      "sha256": "33422f2fc98138f6a01de54f2c59b3ff02cb773294e88513daea8bc7347c218d",
+      "embeddedNames": [
+        "Hexagon"
+      ],
+      "colorTables": [
+        {
+          "major": "10005a26",
+          "minor": "00003000",
+          "entries": [
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#e15014"
+            },
+            {
+              "index": 65535,
+              "rgb": "#cd3c00"
+            },
+            {
+              "index": 65535,
+              "rgb": "#8f2016"
+            },
+            {
+              "index": 65535,
+              "rgb": "#000000"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#000000"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#000000"
+            },
+            {
+              "index": 65535,
+              "rgb": "#000000"
+            },
+            {
+              "index": 65535,
+              "rgb": "#cd3c00"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ff0000"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#000000"
+            },
+            {
+              "index": 65535,
+              "rgb": "#808080"
+            },
+            {
+              "index": 65535,
+              "rgb": "#a9a9a9"
+            },
+            {
+              "index": 65535,
+              "rgb": "#f5f5f5"
+            },
+            {
+              "index": 65535,
+              "rgb": "#96191e"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ff9999"
+            }
+          ]
+        },
+        {
+          "major": "10005a26",
+          "minor": "00003200",
+          "entries": [
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#e15014"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 215,
+              "rgb": "#000000"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            }
+          ]
+        },
+        {
+          "major": "10005a26",
+          "minor": "00003300",
+          "entries": [
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#e15014"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#cd3c00"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#696969"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#696969"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 0,
+              "rgb": "#000000"
+            },
+            {
+              "index": 0,
+              "rgb": "#000000"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 0,
+              "rgb": "#000000"
+            },
+            {
+              "index": 0,
+              "rgb": "#000000"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 215,
+              "rgb": "#000000"
+            },
+            {
+              "index": 215,
+              "rgb": "#000000"
+            },
+            {
+              "index": 129,
+              "rgb": "#000000"
+            },
+            {
+              "index": 0,
+              "rgb": "#000000"
+            }
+          ]
+        },
+        {
+          "major": "10005a26",
+          "minor": "00003400",
+          "entries": [
+            {
+              "index": 65535,
+              "rgb": "#cd3c00"
+            },
+            {
+              "index": 65535,
+              "rgb": "#8f2016"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 215,
+              "rgb": "#000000"
+            },
+            {
+              "index": 215,
+              "rgb": "#000000"
+            },
+            {
+              "index": 215,
+              "rgb": "#000000"
+            },
+            {
+              "index": 65535,
+              "rgb": "#d3d3d3"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 120,
+              "rgb": "#000000"
+            }
+          ]
+        },
+        {
+          "major": "10005a26",
+          "minor": "00003500",
+          "entries": [
+            {
+              "index": 65535,
+              "rgb": "#808080"
+            },
+            {
+              "index": 65535,
+              "rgb": "#a9a9a9"
+            },
+            {
+              "index": 65535,
+              "rgb": "#f5f5f5"
+            },
+            {
+              "index": 65535,
+              "rgb": "#96191e"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#96191e"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 193,
+              "rgb": "#000000"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 215,
+              "rgb": "#000000"
+            }
+          ]
+        },
+        {
+          "major": "10005a26",
+          "minor": "00003600",
+          "entries": [
+            {
+              "index": 65535,
+              "rgb": "#8c8878"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ff0000"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ff0000"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "archiveEntry": "data/drives/z/rm-409/private/10207114/import/2001499a/2001499a.skn",
+      "sha256": "5cf934e5c9f88e866cfd3452768465cb25933580fe62171f8dd00a261a4d3e96",
+      "embeddedNames": [
+        "Cubes"
+      ],
+      "colorTables": [
+        {
+          "major": "10005a26",
+          "minor": "00003000",
+          "entries": [
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ff0d06"
+            },
+            {
+              "index": 65535,
+              "rgb": "#a52a2a"
+            },
+            {
+              "index": 65535,
+              "rgb": "#a52a2a"
+            },
+            {
+              "index": 65535,
+              "rgb": "#000000"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#000000"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#000000"
+            },
+            {
+              "index": 65535,
+              "rgb": "#000000"
+            },
+            {
+              "index": 65535,
+              "rgb": "#e15014"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ff0000"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#000000"
+            },
+            {
+              "index": 65535,
+              "rgb": "#808080"
+            },
+            {
+              "index": 65535,
+              "rgb": "#a9a9a9"
+            },
+            {
+              "index": 65535,
+              "rgb": "#f5f5f5"
+            },
+            {
+              "index": 65535,
+              "rgb": "#96191e"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ff9999"
+            }
+          ]
+        },
+        {
+          "major": "10005a26",
+          "minor": "00003200",
+          "entries": [
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ff0d06"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 215,
+              "rgb": "#000000"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            }
+          ]
+        },
+        {
+          "major": "10005a26",
+          "minor": "00003300",
+          "entries": [
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ff0d06"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#e15014"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#696969"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#696969"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 0,
+              "rgb": "#000000"
+            },
+            {
+              "index": 0,
+              "rgb": "#000000"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 0,
+              "rgb": "#000000"
+            },
+            {
+              "index": 0,
+              "rgb": "#000000"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 215,
+              "rgb": "#000000"
+            },
+            {
+              "index": 215,
+              "rgb": "#000000"
+            },
+            {
+              "index": 129,
+              "rgb": "#000000"
+            },
+            {
+              "index": 0,
+              "rgb": "#000000"
+            }
+          ]
+        },
+        {
+          "major": "10005a26",
+          "minor": "00003400",
+          "entries": [
+            {
+              "index": 65535,
+              "rgb": "#a52a2a"
+            },
+            {
+              "index": 65535,
+              "rgb": "#a52a2a"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 215,
+              "rgb": "#000000"
+            },
+            {
+              "index": 215,
+              "rgb": "#000000"
+            },
+            {
+              "index": 215,
+              "rgb": "#000000"
+            },
+            {
+              "index": 65535,
+              "rgb": "#d3d3d3"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 120,
+              "rgb": "#000000"
+            }
+          ]
+        },
+        {
+          "major": "10005a26",
+          "minor": "00003500",
+          "entries": [
+            {
+              "index": 65535,
+              "rgb": "#808080"
+            },
+            {
+              "index": 65535,
+              "rgb": "#a9a9a9"
+            },
+            {
+              "index": 65535,
+              "rgb": "#f5f5f5"
+            },
+            {
+              "index": 65535,
+              "rgb": "#96191e"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#e15014"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 193,
+              "rgb": "#000000"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 215,
+              "rgb": "#000000"
+            }
+          ]
+        },
+        {
+          "major": "10005a26",
+          "minor": "00003600",
+          "entries": [
+            {
+              "index": 65535,
+              "rgb": "#8c8878"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ff0000"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ff0000"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "archiveEntry": "data/drives/z/rm-409/private/10207114/import/2001499c/2001499c.skn",
+      "sha256": "3ed0db20363ae13e2c293f6b343d9331601bfc648a39a5d9580ff282a1afbae8",
+      "embeddedNames": [
+        "Dot matrix"
+      ],
+      "colorTables": [
+        {
+          "major": "10005a26",
+          "minor": "00003000",
+          "entries": [
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#e15014"
+            },
+            {
+              "index": 65535,
+              "rgb": "#a52a2a"
+            },
+            {
+              "index": 65535,
+              "rgb": "#a52a2a"
+            },
+            {
+              "index": 65535,
+              "rgb": "#000000"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#000000"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#000000"
+            },
+            {
+              "index": 65535,
+              "rgb": "#000000"
+            },
+            {
+              "index": 65535,
+              "rgb": "#e15014"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ff0000"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#000000"
+            },
+            {
+              "index": 65535,
+              "rgb": "#808080"
+            },
+            {
+              "index": 65535,
+              "rgb": "#a9a9a9"
+            },
+            {
+              "index": 65535,
+              "rgb": "#f5f5f5"
+            },
+            {
+              "index": 65535,
+              "rgb": "#96191e"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ff9999"
+            }
+          ]
+        },
+        {
+          "major": "10005a26",
+          "minor": "00003200",
+          "entries": [
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#e15014"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 215,
+              "rgb": "#000000"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            }
+          ]
+        },
+        {
+          "major": "10005a26",
+          "minor": "00003300",
+          "entries": [
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#e15014"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#e15014"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#696969"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#696969"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 0,
+              "rgb": "#000000"
+            },
+            {
+              "index": 0,
+              "rgb": "#000000"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 0,
+              "rgb": "#000000"
+            },
+            {
+              "index": 0,
+              "rgb": "#000000"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 215,
+              "rgb": "#000000"
+            },
+            {
+              "index": 215,
+              "rgb": "#000000"
+            },
+            {
+              "index": 129,
+              "rgb": "#000000"
+            },
+            {
+              "index": 0,
+              "rgb": "#000000"
+            }
+          ]
+        },
+        {
+          "major": "10005a26",
+          "minor": "00003400",
+          "entries": [
+            {
+              "index": 65535,
+              "rgb": "#a52a2a"
+            },
+            {
+              "index": 65535,
+              "rgb": "#a52a2a"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 215,
+              "rgb": "#000000"
+            },
+            {
+              "index": 215,
+              "rgb": "#000000"
+            },
+            {
+              "index": 215,
+              "rgb": "#000000"
+            },
+            {
+              "index": 65535,
+              "rgb": "#d3d3d3"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 120,
+              "rgb": "#000000"
+            }
+          ]
+        },
+        {
+          "major": "10005a26",
+          "minor": "00003500",
+          "entries": [
+            {
+              "index": 65535,
+              "rgb": "#808080"
+            },
+            {
+              "index": 65535,
+              "rgb": "#a9a9a9"
+            },
+            {
+              "index": 65535,
+              "rgb": "#f5f5f5"
+            },
+            {
+              "index": 65535,
+              "rgb": "#96191e"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#e15014"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 193,
+              "rgb": "#000000"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ffffff"
+            },
+            {
+              "index": 215,
+              "rgb": "#000000"
+            }
+          ]
+        },
+        {
+          "major": "10005a26",
+          "minor": "00003600",
+          "entries": [
+            {
+              "index": 65535,
+              "rgb": "#8c8878"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ff0000"
+            },
+            {
+              "index": 65535,
+              "rgb": "#ff0000"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

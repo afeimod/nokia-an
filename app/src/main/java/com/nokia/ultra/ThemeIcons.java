@@ -46,7 +46,7 @@ public final class ThemeIcons {
   }
 
   public static String defaultStyleForTheme(int theme) {
-    return theme == 1 ? DEEP_BLUE : theme == 2 ? VIOLET : CLASSIC;
+    return normalizeStyle(ShellThemes.iconStyle(theme));
   }
 
   /** Unknown/null styles deliberately retain the original default artwork. */

@@ -121,10 +121,10 @@ public final class MediaPlayerPanel extends FrameLayout
 
     void onUserOperation();
 
-    /** Optional host menu callback used by the full-screen TTPOD soft key and MENU key. */
+    /** Optional host menu callback used by the player soft key and MENU key. */
     default void onOptions() {}
 
-    /** Optional host navigation callback used by the full-screen TTPOD back soft key. */
+    /** Optional host navigation callback used by the player back soft key. */
     default void onBack() {}
   }
 
@@ -139,6 +139,7 @@ public final class MediaPlayerPanel extends FrameLayout
   private static final long SEEK_REPEAT_MS = 180L;
   private final Context context;
   private final Host host;
+  private final MediaPresentationPolicy presentation;
   private final Handler main = new Handler(Looper.getMainLooper());
   private final ExecutorService metadataWorker = Executors.newSingleThreadExecutor();
   private final Random random = new Random();
@@ -204,18 +205,26 @@ public final class MediaPlayerPanel extends FrameLayout
         }
       };
 
+  /** Keeps the original music presentation and playback preferences. */
   public MediaPlayerPanel(Context context, Host host) {
+    this(context, host, false);
+  }
+
+  /** The presentation is fixed for this panel; changing the queue never changes its identity. */
+  public MediaPlayerPanel(Context context, Host host, boolean videoMode) {
     super(context);
     if (context == null) throw new IllegalArgumentException("context is required");
     if (host == null) throw new IllegalArgumentException("host is required");
     this.context = context;
     this.host = host;
+    presentation = new MediaPresentationPolicy(videoMode);
+    mode = presentation.defaultPlaybackMode();
     try {
       mode =
           PlaybackPolicy.Mode.valueOf(
               context
                   .getSharedPreferences("ultra-media-library", Context.MODE_PRIVATE)
-                  .getString("playback-mode", PlaybackPolicy.Mode.LIST_LOOP.name()));
+                  .getString(presentation.playbackModePreferenceKey(), mode.name()));
     } catch (IllegalArgumentException ignored) {
     }
     audioManager = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
@@ -223,6 +232,43 @@ public final class MediaPlayerPanel extends FrameLayout
     setBackgroundColor(BG);
     setSoundEffectsEnabled(false);
     setFocusable(true);
+
+    if (videoMode) {
+      mediaViewport = new FrameLayout(context);
+      mediaViewport.setBackgroundColor(Color.BLACK);
+      mediaViewport.setSoundEffectsEnabled(false);
+      videoView = new TextureView(context);
+      videoView.setSurfaceTextureListener(this);
+      videoView.setSoundEffectsEnabled(false);
+      mediaViewport.addView(
+          videoView,
+          new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+      audioArt = null;
+      vinylView = null;
+      coverView = null;
+      trackTitle = makeText("选择本地视频", 15, FG, Gravity.CENTER_VERTICAL | Gravity.LEFT, false);
+      trackTitle.setSingleLine(true);
+      trackDetail = makeText("本地视频", 11, MUTED_FG, Gravity.CENTER_VERTICAL | Gravity.RIGHT, false);
+      trackDetail.setSingleLine(true);
+      statusText = makeText("请从视频媒体库选择文件", 14, FG, Gravity.CENTER, false);
+      statusText.setBackgroundColor(0xcc000000);
+      FrameLayout.LayoutParams statusParams =
+          new FrameLayout.LayoutParams(
+              LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.CENTER);
+      statusParams.leftMargin = 8;
+      statusParams.rightMargin = 8;
+      mediaViewport.addView(statusText, statusParams);
+      mediaViewport.setOnClickListener(v -> userAction(this::toggle));
+      elapsedText = makeText("0:00", 12, MUTED_FG, Gravity.CENTER_VERTICAL | Gravity.LEFT, false);
+      durationText =
+          makeText("--:--", 12, MUTED_FG, Gravity.CENTER_VERTICAL | Gravity.RIGHT, false);
+      seekBar = makeSeekBar(context);
+      configureSeekBar();
+      modeText = controlButton(getModeLabel(), 12, this::cycleMode);
+      volumeText = makeText("100%", 11, MUTED_FG, Gravity.CENTER, false);
+      buildVideoPlaybackUi();
+      return;
+    }
 
     LinearLayout column = new LinearLayout(context);
     column.setOrientation(LinearLayout.VERTICAL);
@@ -314,26 +360,7 @@ public final class MediaPlayerPanel extends FrameLayout
     column.addView(timeRow, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, 16));
 
     seekBar = makeSeekBar(context);
-    seekBar.setOnSeekBarChangeListener(
-        new SeekBar.OnSeekBarChangeListener() {
-          @Override
-          public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
-            if (fromUser) elapsedText.setText(PlaybackPolicy.formatTime(progress));
-          }
-
-          @Override
-          public void onStartTrackingTouch(SeekBar bar) {}
-
-          @Override
-          public void onStopTrackingTouch(SeekBar bar) {
-            if (player == null || state == State.LOADING || durationMs <= 0) return;
-            try {
-              player.seekTo((int) PlaybackPolicy.clampPosition(bar.getProgress(), durationMs));
-              refreshTimeAndCallback();
-            } catch (IllegalStateException ignored) {
-            }
-          }
-        });
+    configureSeekBar();
     column.addView(seekBar, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, 22));
 
     LinearLayout transport = new LinearLayout(context);
@@ -380,6 +407,100 @@ public final class MediaPlayerPanel extends FrameLayout
 
     refreshLabels();
     buildTtpodPlaybackUi();
+  }
+
+  private void configureSeekBar() {
+    seekBar.setOnSeekBarChangeListener(
+        new SeekBar.OnSeekBarChangeListener() {
+          @Override
+          public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
+            if (fromUser) elapsedText.setText(PlaybackPolicy.formatTime(progress));
+          }
+
+          @Override
+          public void onStartTrackingTouch(SeekBar bar) {}
+
+          @Override
+          public void onStopTrackingTouch(SeekBar bar) {
+            if (player == null || state == State.LOADING || durationMs <= 0) return;
+            try {
+              player.seekTo((int) PlaybackPolicy.clampPosition(bar.getProgress(), durationMs));
+              refreshTimeAndCallback();
+            } catch (IllegalStateException ignored) {
+            }
+          }
+        });
+  }
+
+  /** A separate video view hierarchy; no music artwork or TTPOD skin is constructed. */
+  private void buildVideoPlaybackUi() {
+    setBackgroundColor(0xff121a24);
+    setFocusableInTouchMode(true);
+    LinearLayout screen = new LinearLayout(context);
+    screen.setOrientation(LinearLayout.VERTICAL);
+    screen.setSoundEffectsEnabled(false);
+    addView(
+        screen, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+
+    TextView title =
+        makeText(presentation.title(), 17, FG, Gravity.CENTER_VERTICAL | Gravity.LEFT, true);
+    title.setPadding(9, 0, 9, 0);
+    title.setBackgroundColor(0xff34495e);
+    screen.addView(title, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, 30));
+
+    LinearLayout fileRow = new LinearLayout(context);
+    fileRow.setGravity(Gravity.CENTER_VERTICAL);
+    fileRow.setPadding(7, 0, 7, 0);
+    fileRow.addView(trackTitle, new LinearLayout.LayoutParams(0, 24, 1f));
+    fileRow.addView(trackDetail, new LinearLayout.LayoutParams(48, 24));
+    screen.addView(fileRow, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, 24));
+    screen.addView(mediaViewport, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f));
+
+    LinearLayout timeRow = new LinearLayout(context);
+    timeRow.setPadding(6, 0, 6, 0);
+    timeRow.addView(elapsedText, new LinearLayout.LayoutParams(0, 18, 1f));
+    timeRow.addView(durationText, new LinearLayout.LayoutParams(0, 18, 1f));
+    screen.addView(timeRow, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, 18));
+    screen.addView(seekBar, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, 18));
+
+    LinearLayout transport = new LinearLayout(context);
+    transport.setGravity(Gravity.CENTER);
+    transport.addView(playerButton("−10s", 12, () -> seekBy(-SEEK_STEP_MS)), weightedButton());
+    transport.addView(playerButton("上个文件", 12, this::previous), weightedButton());
+    toggleText = playerButton("▶", 18, this::toggle);
+    toggleText.setContentDescription("播放");
+    transport.addView(toggleText, weightedButton());
+    transport.addView(playerButton("下个文件", 12, this::next), weightedButton());
+    transport.addView(playerButton("+10s", 12, () -> seekBy(SEEK_STEP_MS)), weightedButton());
+    screen.addView(transport, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, 34));
+
+    LinearLayout options = new LinearLayout(context);
+    options.setGravity(Gravity.CENTER_VERTICAL);
+    modeText.setFocusable(true);
+    modeText.setFocusableInTouchMode(true);
+    modeText.setOnClickListener(
+        v -> {
+          focusPlayerButton(5);
+          userAction(this::cycleMode);
+        });
+    playerButtons.add(modeText);
+    options.addView(modeText, new LinearLayout.LayoutParams(0, 26, 1f));
+    options.addView(
+        playerButton("音量−", 12, () -> adjustVolume(-0.1f)), new LinearLayout.LayoutParams(56, 26));
+    options.addView(volumeText, new LinearLayout.LayoutParams(44, 26));
+    options.addView(
+        playerButton("音量+", 12, () -> adjustVolume(0.1f)), new LinearLayout.LayoutParams(56, 26));
+    screen.addView(options, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, 26));
+
+    LinearLayout softKeys = new LinearLayout(context);
+    softKeys.setBackgroundColor(0xff293a4b);
+    softKeys.addView(playerButton("选项", 13, () -> host.onOptions()), weightedButton());
+    softKeys.addView(playerButton("返回", 13, () -> host.onBack()), weightedButton());
+    screen.addView(softKeys, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, 28));
+    renderTrack();
+    refreshLabels();
+    updatePlayerButtonSelection();
+    requestFocus();
   }
 
   /**
@@ -513,11 +634,12 @@ public final class MediaPlayerPanel extends FrameLayout
     TextView button = new TextView(context);
     button.setText(label);
     button.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, textSize);
-    button.setTextColor(TtpodUi.FG);
+    button.setTextColor(isVideoMode() ? FG : TtpodUi.FG);
     button.setGravity(Gravity.CENTER);
     button.setIncludeFontPadding(false);
-    button.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
-    button.setBackground(TtpodUi.glass(0x9d101418, 1, 0x00404040));
+    button.setTypeface(isVideoMode() ? Typeface.DEFAULT : Typeface.MONOSPACE, Typeface.BOLD);
+    button.setBackground(
+        isVideoMode() ? videoButtonBackground(false) : TtpodUi.glass(0x9d101418, 1, 0x00404040));
     button.setFocusable(true);
     button.setFocusableInTouchMode(true);
     button.setSoundEffectsEnabled(false);
@@ -539,8 +661,22 @@ public final class MediaPlayerPanel extends FrameLayout
 
   private void updatePlayerButtonSelection() {
     for (int i = 0; i < playerButtons.size(); i++) {
-      TtpodUi.applySelected(playerButtons.get(i), i == selectedPlayerButton);
+      TextView button = playerButtons.get(i);
+      boolean selected = i == selectedPlayerButton;
+      if (isVideoMode()) {
+        button.setSelected(selected);
+        button.setTextColor(selected ? Color.WHITE : FG);
+        button.setBackground(videoButtonBackground(selected));
+      } else {
+        TtpodUi.applySelected(button, selected);
+      }
     }
+  }
+
+  private static GradientDrawable videoButtonBackground(boolean selected) {
+    GradientDrawable background = roundRect(selected ? 0xff496880 : 0xff263646, 2);
+    background.setStroke(1, selected ? 0xffc6dbea : 0xff34495e);
+    return background;
   }
 
   private static void detach(View view) {
@@ -643,7 +779,7 @@ public final class MediaPlayerPanel extends FrameLayout
     ensureAlive();
     if (player == null || queueIndex < 0 || queue.isEmpty()) return;
     long position = safePosition(player);
-    if (position > 3000L) {
+    if (!isVideoMode() && position > 3000L) {
       seekBy(-position);
       return;
     }
@@ -688,18 +824,23 @@ public final class MediaPlayerPanel extends FrameLayout
     return queueIndex;
   }
 
+  /** Returns the explicit player presentation, independent of the current item or queue. */
+  public boolean isVideoMode() {
+    return presentation.isVideoMode();
+  }
+
   public PlaybackPolicy.Mode getMode() {
     return mode;
   }
 
   public void setMode(PlaybackPolicy.Mode mode) {
-    PlaybackPolicy.Mode selected = mode == null ? PlaybackPolicy.Mode.LIST_LOOP : mode;
+    PlaybackPolicy.Mode selected = mode == null ? presentation.defaultPlaybackMode() : mode;
     if (this.mode != selected) {
       this.mode = selected;
       context
           .getSharedPreferences("ultra-media-library", Context.MODE_PRIVATE)
           .edit()
-          .putString("playback-mode", selected.name())
+          .putString(presentation.playbackModePreferenceKey(), selected.name())
           .apply();
     }
     refreshLabels();
@@ -710,7 +851,7 @@ public final class MediaPlayerPanel extends FrameLayout
   }
 
   public String getModeLabel() {
-    return mode.label();
+    return presentation.modeLabel(mode);
   }
 
   public State getState() {
@@ -964,7 +1105,7 @@ public final class MediaPlayerPanel extends FrameLayout
             new AudioAttributes.Builder()
                 .setUsage(AudioAttributes.USAGE_MEDIA)
                 .setContentType(
-                    track.isVideo()
+                    presentation.usesVideoSurface(track.isVideo())
                         ? AudioAttributes.CONTENT_TYPE_MOVIE
                         : AudioAttributes.CONTENT_TYPE_MUSIC)
                 .build();
@@ -1123,7 +1264,8 @@ public final class MediaPlayerPanel extends FrameLayout
           new AudioAttributes.Builder()
               .setUsage(AudioAttributes.USAGE_MEDIA)
               .setContentType(
-                  getCurrentTrack() != null && getCurrentTrack().isVideo()
+                  getCurrentTrack() != null
+                          && presentation.usesVideoSurface(getCurrentTrack().isVideo())
                       ? AudioAttributes.CONTENT_TYPE_MOVIE
                       : AudioAttributes.CONTENT_TYPE_MUSIC)
               .build();
@@ -1159,6 +1301,7 @@ public final class MediaPlayerPanel extends FrameLayout
   }
 
   private void loadMetadata(Track track, int generation) {
+    if (isVideoMode()) return;
     try {
       metadataWorker.execute(
           () -> {
@@ -1267,6 +1410,10 @@ public final class MediaPlayerPanel extends FrameLayout
   }
 
   private void renderTrack() {
+    if (isVideoMode()) {
+      renderVideoTrack();
+      return;
+    }
     Track track = getCurrentTrack();
     coverView.setImageDrawable(null);
     coverView.setVisibility(View.GONE);
@@ -1300,9 +1447,25 @@ public final class MediaPlayerPanel extends FrameLayout
     toggleText.setText("▶");
   }
 
+  private void renderVideoTrack() {
+    Track track = getCurrentTrack();
+    videoView.setVisibility(View.VISIBLE);
+    trackTitle.setText(track == null ? "选择本地视频" : track.title);
+    trackDetail.setText(track == null ? "" : (queueIndex + 1) + "/" + queue.size());
+    statusText.setText(track == null ? "请从视频媒体库选择文件" : "正在加载视频…");
+    statusText.setVisibility(View.VISIBLE);
+    elapsedText.setText("0:00");
+    durationText.setText("--:--");
+    seekBar.setMax(0);
+    seekBar.setProgress(0);
+    seekBar.setSecondaryProgress(0);
+    toggleText.setText("▶");
+    toggleText.setContentDescription("播放");
+  }
+
   private void setState(State value) {
     state = value;
-    if (value == State.LOADING) statusText.setText("正在加载媒体…");
+    if (value == State.LOADING) statusText.setText(isVideoMode() ? "正在加载视频…" : "正在加载媒体…");
     else if (value == State.BUFFERING) statusText.setText("正在缓冲…");
     else if (value == State.ERROR) statusText.setText("播放失败");
     else if (value == State.COMPLETED) statusText.setText("播放完成");
@@ -1310,7 +1473,10 @@ public final class MediaPlayerPanel extends FrameLayout
     else if (value == State.PLAYING) statusText.setText("");
     statusText.setVisibility(value == State.PLAYING ? View.GONE : View.VISIBLE);
     toggleText.setText(value == State.PLAYING || value == State.BUFFERING ? "Ⅱ" : "▶");
-    vinylView.setPlaying(value == State.PLAYING || value == State.BUFFERING);
+    if (isVideoMode())
+      toggleText.setContentDescription(
+          value == State.PLAYING || value == State.BUFFERING ? "暂停" : "播放");
+    if (vinylView != null) vinylView.setPlaying(value == State.PLAYING || value == State.BUFFERING);
     if (value == State.PLAYING || value == State.BUFFERING) startTicker();
     notifyState();
   }
@@ -1341,7 +1507,7 @@ public final class MediaPlayerPanel extends FrameLayout
   }
 
   private void refreshLabels() {
-    if (modeText != null) modeText.setText(mode.label());
+    if (modeText != null) modeText.setText(getModeLabel());
     if (volumeText != null) volumeText.setText(muted ? "静音" : Math.round(volume * 100) + "%");
   }
 
@@ -1380,7 +1546,7 @@ public final class MediaPlayerPanel extends FrameLayout
     if (candidate == null
         || activeSurface == null
         || track == null
-        || !track.isVideo()
+        || !presentation.usesVideoSurface(track.isVideo())
         || !isCurrent(candidate, generation)) return;
     if (!isPrepared(candidate)) return;
     try {

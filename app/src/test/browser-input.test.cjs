@@ -9,7 +9,7 @@ const vm = require('node:vm');
 const source = fs.readFileSync(
   path.join(__dirname, '../main/java/com/nokia/ultra/BrowserPanel.java'), 'utf8');
 const scripts = {};
-for (const name of ['WEB_INPUT_HELPERS', 'WEB_ZOOM_SCRIPT', 'WEB_INPUT_LIST_SCRIPT', 'WEB_INPUT_EDIT_SCRIPT', 'WEB_INPUT_APPLY_SCRIPT']) {
+for (const name of ['WEB_INPUT_HELPERS', 'WEB_INPUT_LIST_SCRIPT', 'WEB_INPUT_EDIT_SCRIPT', 'WEB_INPUT_APPLY_SCRIPT']) {
   const expression = source.match(new RegExp('private static final String ' + name + '\\s*=([\\s\\S]*?);\\n'))?.[1];
   assert.ok(expression, 'Missing production script: ' + name);
   let rest = expression;
@@ -161,51 +161,4 @@ test('rejects obsolete selections, detached fields and fields made read-only bef
   assert.deepEqual(input.events, []);
 });
 
-function viewport(p, content, name = 'viewport') {
-  const attributes = { name, content };
-  const meta = {
-    writes: 0,
-    getAttribute: key => attributes[key] ?? null,
-    setAttribute(key, value) { attributes[key] = value; this.writes++; },
-  };
-  p.metas.push(meta);
-  return meta;
-}
-
-function configureZoom(p) {
-  return p.run('(function(){' + scripts.WEB_INPUT_HELPERS + scripts.WEB_ZOOM_SCRIPT + '})()');
-}
-
-test('unlocks restrictive viewport zoom while preserving layout and initial scale', () => {
-  const p = page();
-  const meta = viewport(p, 'width=device-width, initial-scale=1; USER-SCALABLE=no, maximum-scale=1, minimum-scale=1, viewport-fit=cover');
-  const unrelated = viewport(p, 'unchanged', 'description');
-  configureZoom(p);
-  assert.equal(meta.getAttribute('content'), 'width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=yes,maximum-scale=10');
-  assert.equal(unrelated.getAttribute('content'), 'unchanged');
-  assert.equal(unrelated.writes, 0);
-});
-
-test('viewport normalization is idempotent and observes later viewport changes', () => {
-  const p = page();
-  const meta = viewport(p, 'width=980,initial-scale=0.5,user-scalable=no');
-  configureZoom(p);
-  configureZoom(p);
-  assert.equal(meta.writes, 1);
-  assert.equal(p.observers.length, 1);
-  meta.setAttribute('content', 'width=980,initial-scale=0.5,maximum-scale=1');
-  p.observers[0].callback();
-  assert.equal(meta.getAttribute('content'), 'width=980,initial-scale=0.5,user-scalable=yes,maximum-scale=10');
-  const writes = meta.writes;
-  p.observers[0].callback();
-  assert.equal(meta.writes, writes);
-});
-
-test('desktop pages without viewport retain their overview layout and later metas are unlocked', () => {
-  const p = page();
-  configureZoom(p);
-  assert.equal(p.metas.length, 0);
-  const meta = viewport(p, 'width=device-width,initial-scale=1,user-scalable=no');
-  p.observers[0].callback();
-  assert.equal(meta.getAttribute('content'), 'width=device-width,initial-scale=1,user-scalable=yes,maximum-scale=10');
-});
+// User-initiated viewport zoom regressions now execute page-zoom.js in browser-zoom.test.cjs.

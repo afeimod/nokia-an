@@ -1,0 +1,53 @@
+{
+  "ruffleVersion": "0.8.0",
+  "ruffleCommit": "cd4cb8f45f144d5a9209f496ee09b60ad136b5b3",
+  "formatEvidence": "https://github.com/ruffle-rs/ruffle/blob/cd4cb8f45f144d5a9209f496ee09b60ad136b5b3/web/src/builder.rs#L380-L488",
+  "license": "OFL-1.1",
+  "modified": false,
+  "fonts": [
+    {
+      "file": "NotoSansSC-Regular.otf",
+      "fullName": "Noto Sans SC",
+      "source": "https://github.com/notofonts/noto-cjk/blob/f8d157532fbfaeda587e826d4cd5b21a49186f7c/Sans/SubsetOTF/SC/NotoSansSC-Regular.otf",
+      "commit": "f8d157532fbfaeda587e826d4cd5b21a49186f7c",
+      "gitBlob": "fc0fda9394367c16c1af7555a2ae4d5e2e6a6f02",
+      "sha256": "faa6c9df652116dde789d351359f3d7e5d2285a2b2a1f04a2d7244df706d5ea9",
+      "bytes": 8331336,
+      "licenseFile": "LICENSE_NotoSansSC_OFL",
+      "copyright": "Copyright 2014-2021 Adobe (http://www.adobe.com/)."
+    },
+    {
+      "file": "NotoSans-Regular.ttf",
+      "fullName": "Noto Sans Regular",
+      "source": "https://github.com/notofonts/noto-fonts/blob/ffebf8c1ee449e544955a7e813c54f9b73848eac/hinted/ttf/NotoSans/NotoSans-Regular.ttf",
+      "commit": "ffebf8c1ee449e544955a7e813c54f9b73848eac",
+      "gitBlob": "d55220958aa51eeeb85048d746eabe43d2cd9f14",
+      "sha256": "b85c38ecea8a7cfb39c24e395a4007474fa5a4fc864f6ee33309eb4948d232d5",
+      "bytes": 569208,
+      "licenseFile": "LICENSE_Noto_OFL",
+      "copyright": "Copyright 2015-2021 Google LLC. All Rights Reserved."
+    },
+    {
+      "file": "NotoSerif-Regular.ttf",
+      "fullName": "Noto Serif Regular",
+      "source": "https://github.com/notofonts/noto-fonts/blob/ffebf8c1ee449e544955a7e813c54f9b73848eac/hinted/ttf/NotoSerif/NotoSerif-Regular.ttf",
+      "commit": "ffebf8c1ee449e544955a7e813c54f9b73848eac",
+      "gitBlob": "8ef59c11cbdad66a73a9b4ea381ec3e5dcf45faf",
+      "sha256": "c8f669ceb2c9c60ccf55198b305e08a997ffca79a38cc7eeb551e643cbe66505",
+      "bytes": 616196,
+      "licenseFile": "LICENSE_Noto_OFL",
+      "copyright": "Copyright 2015-2021 Google LLC. All Rights Reserved."
+    },
+    {
+      "file": "NotoSansMono-Regular.ttf",
+      "fullName": "Noto Sans Mono Regular",
+      "source": "https://github.com/notofonts/noto-fonts/blob/ffebf8c1ee449e544955a7e813c54f9b73848eac/hinted/ttf/NotoSansMono/NotoSansMono-Regular.ttf",
+      "commit": "ffebf8c1ee449e544955a7e813c54f9b73848eac",
+      "gitBlob": "541efd808dfb0b88972ab8390cb1328e4bbd9a06",
+      "sha256": "d9e2b23d19f8230be7146f409a52b1d23117e635e28f2e2892cf91b7382f325b",
+      "bytes": 512836,
+      "licenseFile": "LICENSE_Noto_OFL",
+      "copyright": "Copyright 2015-2021 Google LLC. All Rights Reserved."
+    }
+  ]
+}

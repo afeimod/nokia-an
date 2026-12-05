@@ -9,8 +9,16 @@ import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.provider.Settings;
 import android.telephony.AccessNetworkConstants;
+import android.telephony.CellSignalStrength;
+import android.telephony.CellSignalStrengthCdma;
+import android.telephony.CellSignalStrengthGsm;
+import android.telephony.CellSignalStrengthLte;
+import android.telephony.CellSignalStrengthNr;
+import android.telephony.CellSignalStrengthTdscdma;
+import android.telephony.CellSignalStrengthWcdma;
 import android.telephony.NetworkRegistrationInfo;
 import android.telephony.PhoneStateListener;
 import android.telephony.ServiceState;
@@ -512,8 +520,7 @@ public final class CellularStatus {
           new PhoneStateListener() {
             @Override
             public void onSignalStrengthsChanged(SignalStrength signalStrength) {
-              binding.callbackSignalLevel =
-                  signalStrength == null ? null : normalizeLevel(signalStrength.getLevel());
+              cacheSignal(binding, signalStrength);
               scheduleRefresh(binding);
             }
           };
@@ -526,7 +533,7 @@ public final class CellularStatus {
           new PhoneStateListener() {
             @Override
             public void onServiceStateChanged(ServiceState serviceState) {
-              binding.callbackServiceState = effectiveServiceState(serviceState);
+              cacheServiceState(binding, serviceState);
               scheduleRefresh(binding);
             }
           };
@@ -571,6 +578,16 @@ public final class CellularStatus {
     binding.legacyServiceListener = null;
   }
 
+  private static void cacheSignal(SubscriptionBinding binding, SignalStrength strength) {
+    binding.callbackSignalStrength = strength;
+    binding.callbackSignalAtMs = strength == null ? -1 : SystemClock.elapsedRealtime();
+  }
+
+  private static void cacheServiceState(SubscriptionBinding binding, ServiceState state) {
+    binding.callbackServiceState = state;
+    if (effectiveServiceState(state) != ServiceState.STATE_IN_SERVICE) cacheSignal(binding, null);
+  }
+
   private void scheduleRefresh(SubscriptionBinding binding) {
     mainHandler.post(
         () -> {
@@ -589,8 +606,7 @@ public final class CellularStatus {
 
     @Override
     public void onSignalStrengthsChanged(SignalStrength signalStrength) {
-      binding.callbackSignalLevel =
-          signalStrength == null ? null : normalizeLevel(signalStrength.getLevel());
+      cacheSignal(binding, signalStrength);
       scheduleRefresh(binding);
     }
   }
@@ -606,7 +622,7 @@ public final class CellularStatus {
 
     @Override
     public void onServiceStateChanged(ServiceState serviceState) {
-      binding.callbackServiceState = effectiveServiceState(serviceState);
+      cacheServiceState(binding, serviceState);
       scheduleRefresh(binding);
     }
   }
@@ -617,8 +633,9 @@ public final class CellularStatus {
     int slotIndex;
     final TelephonyManager manager;
     final boolean fallbackBinding;
-    Integer callbackSignalLevel;
-    int callbackServiceState = SERVICE_UNKNOWN;
+    SignalStrength callbackSignalStrength;
+    long callbackSignalAtMs = -1;
+    ServiceState callbackServiceState;
     TelephonyCallback signalCallback;
     TelephonyCallback serviceCallback;
     PhoneStateListener legacySignalListener;
@@ -652,16 +669,26 @@ public final class CellularStatus {
     String operatorNumeric = readSimOperatorNumeric(manager, info);
     String operatorName = chooseOperator(networkName, simName, operatorNumeric, carrierName);
 
-    int serviceState = readServiceState(manager);
-    if (serviceState == SERVICE_UNKNOWN) serviceState = binding.callbackServiceState;
+    ServiceState observedService = readServiceState(manager);
+    if (observedService == null) observedService = binding.callbackServiceState;
+    int serviceState = effectiveServiceState(observedService);
     boolean emergencyOnly = serviceState == ServiceState.STATE_EMERGENCY_ONLY;
     boolean registered = serviceState == ServiceState.STATE_IN_SERVICE;
     boolean serviceKnown = serviceState != SERVICE_UNKNOWN;
     // Network names may remain cached after service is lost; they are never registration proof.
     registered = registered && !airplaneMode && !noSim;
-    int currentLevel = readSignalLevel(manager);
-    if (currentLevel < 0 && binding.callbackSignalLevel != null) {
-      currentLevel = binding.callbackSignalLevel;
+    CellularSignalPolicy.Radio servingRadio = servingRadio(manager, observedService);
+    int currentLevel = readSignalLevel(manager, servingRadio);
+    if (currentLevel < 0
+        && binding.callbackSignalStrength != null
+        && CellularSignalPolicy.cacheIsFresh(
+            binding.callbackSignalAtMs, SystemClock.elapsedRealtime())) {
+      currentLevel = signalLevel(binding.callbackSignalStrength, servingRadio);
+    }
+    // Polling can observe a loss of service before its callback; do not replay that old signal
+    // when service returns but the next real signal snapshot is not available yet.
+    if (airplaneMode || noSim || serviceState != ServiceState.STATE_IN_SERVICE) {
+      cacheSignal(binding, null);
     }
     int signalLevel = signalLevelForState(airplaneMode, noSim, serviceState, currentLevel);
 
@@ -839,18 +866,16 @@ public final class CellularStatus {
     }
   }
 
-  private int readServiceState(TelephonyManager manager) {
-    if (manager == null || Build.VERSION.SDK_INT < 26 || !hasReadPhoneState()) {
-      return SERVICE_UNKNOWN;
-    }
+  private ServiceState readServiceState(TelephonyManager manager) {
+    if (manager == null || Build.VERSION.SDK_INT < 26 || !hasReadPhoneState()) return null;
     try {
-      ServiceState state = manager.getServiceState();
-      return effectiveServiceState(state);
-    } catch (SecurityException denied) {
+      return manager.getServiceState();
+    } catch (SecurityException ignored) {
       // Some devices require additional location permission; keep that state unknown.
-      return SERVICE_UNKNOWN;
+      return null;
     } catch (RuntimeException ignored) {
-      return SERVICE_UNKNOWN;
+      // Unsupported/OEM telephony implementations must not crash the shell.
+      return null;
     }
   }
 
@@ -880,14 +905,105 @@ public final class CellularStatus {
     return voiceState;
   }
 
-  private static int readSignalLevel(TelephonyManager manager) {
+  private static CellularSignalPolicy.Radio servingRadio(
+      TelephonyManager manager, ServiceState state) {
+    if (Build.VERSION.SDK_INT >= 30 && state != null) {
+      try {
+        int voiceType = TelephonyManager.NETWORK_TYPE_UNKNOWN;
+        for (NetworkRegistrationInfo registration : state.getNetworkRegistrationInfoList()) {
+          if (registration == null
+              || registration.getTransportType() != AccessNetworkConstants.TRANSPORT_TYPE_WWAN) {
+            continue;
+          }
+          boolean registered =
+              Build.VERSION.SDK_INT >= 34
+                  ? registration.isNetworkRegistered()
+                  : registration.isRegistered();
+          if (!registered) continue;
+          int type = registration.getAccessNetworkTechnology();
+          if (CellularSignalPolicy.radioForNetworkType(type)
+              == CellularSignalPolicy.Radio.UNKNOWN) {
+            continue;
+          }
+          if ((registration.getDomain() & NetworkRegistrationInfo.DOMAIN_PS) != 0) {
+            return CellularSignalPolicy.radioForNetworkType(type);
+          }
+          if ((registration.getDomain() & NetworkRegistrationInfo.DOMAIN_CS) != 0) voiceType = type;
+        }
+        if (voiceType != TelephonyManager.NETWORK_TYPE_UNKNOWN) {
+          return CellularSignalPolicy.radioForNetworkType(voiceType);
+        }
+      } catch (RuntimeException ignored) {
+        // OEM snapshots can omit registration details; try the same subscription's manager.
+      }
+    }
+    if (manager != null && Build.VERSION.SDK_INT >= 24) {
+      try {
+        CellularSignalPolicy.Radio data =
+            CellularSignalPolicy.radioForNetworkType(manager.getDataNetworkType());
+        if (data != CellularSignalPolicy.Radio.UNKNOWN) return data;
+      } catch (SecurityException ignored) {
+        // Phone permission can be denied or revoked between snapshots.
+      } catch (RuntimeException ignored) {
+      }
+      try {
+        return CellularSignalPolicy.radioForNetworkType(manager.getVoiceNetworkType());
+      } catch (SecurityException ignored) {
+        // Keep the aggregate fallback when registration details are unavailable.
+      } catch (RuntimeException ignored) {
+      }
+    }
+    return CellularSignalPolicy.Radio.UNKNOWN;
+  }
+
+  private static int readSignalLevel(
+      TelephonyManager manager, CellularSignalPolicy.Radio servingRadio) {
     if (manager == null || Build.VERSION.SDK_INT < 28) return -1;
     try {
-      SignalStrength signalStrength = manager.getSignalStrength();
-      return signalStrength == null ? -1 : normalizeLevel(signalStrength.getLevel());
+      return signalLevel(manager.getSignalStrength(), servingRadio);
+    } catch (SecurityException ignored) {
+      return -1;
     } catch (RuntimeException ignored) {
       return -1;
     }
+  }
+
+  private static int signalLevel(SignalStrength strength, CellularSignalPolicy.Radio servingRadio) {
+    if (strength == null) return -1;
+    int systemLevel = -1;
+    try {
+      systemLevel = normalizeLevel(strength.getLevel());
+    } catch (RuntimeException ignored) {
+    }
+    List<CellularSignalPolicy.Reading> readings = new ArrayList<>();
+    if (Build.VERSION.SDK_INT >= 29) {
+      try {
+        for (CellSignalStrength cell : strength.getCellSignalStrengths()) {
+          if (cell == null) continue;
+          try {
+            // getCellSignalStrengths() supplies valid platform readings. Do not require a
+            // particular dBm metric: Android can calculate the level from RSRQ/SINR alone.
+            readings.add(
+                new CellularSignalPolicy.Reading(radioForCell(cell), cell.getLevel(), true));
+          } catch (RuntimeException ignored) {
+            // One unsupported radio must not discard the platform aggregate or another radio.
+          }
+        }
+      } catch (RuntimeException ignored) {
+      }
+    }
+    return CellularSignalPolicy.select(systemLevel, servingRadio, readings);
+  }
+
+  @RequiresApi(29)
+  private static CellularSignalPolicy.Radio radioForCell(CellSignalStrength cell) {
+    if (cell instanceof CellSignalStrengthLte) return CellularSignalPolicy.Radio.LTE;
+    if (cell instanceof CellSignalStrengthNr) return CellularSignalPolicy.Radio.NR;
+    if (cell instanceof CellSignalStrengthGsm) return CellularSignalPolicy.Radio.GSM;
+    if (cell instanceof CellSignalStrengthWcdma) return CellularSignalPolicy.Radio.WCDMA;
+    if (cell instanceof CellSignalStrengthTdscdma) return CellularSignalPolicy.Radio.TD_SCDMA;
+    if (cell instanceof CellSignalStrengthCdma) return CellularSignalPolicy.Radio.CDMA;
+    return CellularSignalPolicy.Radio.UNKNOWN;
   }
 
   private void notifyChanged() {

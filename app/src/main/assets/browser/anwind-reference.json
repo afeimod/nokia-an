@@ -1,0 +1,44 @@
+{
+  "repository": "https://github.com/afeimod/AnwindWeb",
+  "commit": "9a7b299ca767450f77130d06ea1f92a524cd10ef",
+  "retrievedHead": true,
+  "modified": false,
+  "files": [
+    {
+      "file": "anwind-ruffle/1ef41ff58c9763bed027.wasm",
+      "bytes": 14201591,
+      "sha256": "cd0a675924f4f40a8e1e7e16f8e7fe2105d13edfb2fd650dc42aaeac1e92143a",
+      "gitBlob": "cc141f6197b6dc3329b8adfbbf7a35706a597c78"
+    },
+    {
+      "file": "anwind-ruffle/63468f5322aed2e768a8.wasm",
+      "bytes": 14146177,
+      "sha256": "381c459563278d830db728beb8e8f1bdeedb390d50b3c6b16bd6e4af6c2ed016",
+      "gitBlob": "81057263082f61485bed6a87dfda675bec44dbee"
+    },
+    {
+      "file": "anwind-ruffle/core.ruffle.0875e44536e955474b0c.js",
+      "bytes": 104433,
+      "sha256": "28fa24cd43c3d91899f92a5beedde63c58753b63850ed4b16484c14791625f7a",
+      "gitBlob": "9acd104cd8bd52c1f55112e7ab793f2518c96a41"
+    },
+    {
+      "file": "anwind-ruffle/core.ruffle.831c4f4a93befb9e84af.js",
+      "bytes": 110362,
+      "sha256": "16214a9d1cc55219ee196fcd2bab9d303a6985567cbfe8ffc891eebacfd4cd29",
+      "gitBlob": "94edc3f514996e670c474e10c37cd34f6799e148"
+    },
+    {
+      "file": "anwind-ruffle/ruffle.js",
+      "bytes": 461418,
+      "sha256": "8593f2d1f7cc39f2000c02813bed664bfb0594dee15c3e8e18ca9f0c201081f2",
+      "gitBlob": "7f38932079f6f1da305480a223cb36e2e9ef55cb"
+    },
+    {
+      "file": "anwind-ruffle/simhei.ttf",
+      "bytes": 9753388,
+      "sha256": "aa4560dd8fe5645745fed3ffa301c3ca4d6c03cbd738145b613303961ba733b8",
+      "gitBlob": "5bd4687e7212775e23bea569f08fdd1cd7395dc3"
+    }
+  ]
+}

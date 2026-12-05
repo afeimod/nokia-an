@@ -1,0 +1,137 @@
+Ruffle integration for Nokia Ultra 0.1.8 (versionCode 25)
+
+Authoritative source for this revision: user-supplied /root/AnwindWeb-main.
+Upstream: https://github.com/afeimod/AnwindWeb
+Pinned runtime commit: 9a7b299ca767450f77130d06ea1f92a524cd10ef
+Reference flash-bootstrap.js SHA-256:
+1fa614a0295a037722c5c16382c4297fc8acb72390caca87fa5f8c071dd8c7f6
+
+The six active files in anwind-ruffle/ (Ruffle 0.4.1 entry, two core chunks,
+two WASM files, SimHei font) are byte-identical to the supplied project.
+Their sizes, original Git blob IDs and SHA-256 digests are in
+anwind-reference.json. Runtime binaries were not patched.
+
+The production entry is now flash-bootstrap.js copied from that full source,
+with the local asset origin and integration identifiers mapped to Nokia.
+BrowserPanel injects page-zoom.js, flash-bootstrap.js and handset-keys.js in
+that order for every frame via DOCUMENT_START_SCRIPT. With document-start
+installed, native commit/finished callbacks do not inject it again. Older
+WebViews inject once per navigation from the first commit/finished callback;
+these top-frame callbacks cannot guarantee early detection or cover every
+cross-origin child. The old ruffle-config.js and ruffle-polyfill.js remain
+packaged but are not injected by production.
+
+Reference behavior retained: early Flash plugin/MIME shim; detection of
+OBJECT/EMBED and PARAM movie URLs; lazy local ruffle.js loader; publicPath;
+RufflePlayer.init()/source.polyfill(); autoplay; SimHei font mapping;
+automatic renderer selection (__nokiaFlashRenderer || null); activity and
+per-frame diagnostic messaging. Plain pages do not fetch Ruffle/WASM/fonts.
+The loader shares an in-flight promise on Window and leaves Ruffle's own
+idempotent init enabled; pluginPolyfill only supplies plugin/MIME shims.
+No custom runtime patches, font fetch sharing or iframe engine preloading
+from the previous integration remains active.
+
+Duplicate-start fix in 0.1.8: the late-attribute/PARAM rescan previously moved
+an outer native classid OBJECT after Ruffle had converted its fallback EMBED.
+That detached/reconnected the live RUFFLE-EMBED and called its load twice,
+creating competing asynchronous instances despite only one ruffle.js request.
+The rescan now rechecks connectivity and conversion after the loader promise
+resolves, and never moves a Ruffle player, its containing OBJECT, or its native
+fallback descendants. Late unconverted movie/src/PARAM changes still work.
+Actual packaged-runtime Chromium regressions count load/connect/disconnect
+calls and SWF requests for parser, innerHTML and warm-runtime insertion, plus
+quality PARAM updates after playback; all require exactly one SWF load.
+These lifecycle counts are desktop Chromium evidence, not Android frame-rate
+or physical-device validation.
+
+Ruffle performance mode is user-toggleable and persisted; new installs enable it.
+It requests initial quality=low and lowers logging to WARN so storage-backend warnings
+remain visible. It does not alter devicePixelRatio, Ruffle's canvas geometry, CSS,
+transforms or the automatic renderer selection. The prior Shadow-DOM canvas
+resizing/scale transform was removed in 0.1.6 after the reported vertically
+repeated PVZ image; the exact Android rendering cause has not been reproduced.
+Authored quality can still be changed by a movie, so low config is not a guarantee
+of live movie quality or frame rate.
+
+Ruffle 0.4.1 SharedObjects use WebView localStorage. Bootstrap performs a short,
+random-key write/remove availability probe without logging any save contents;
+a failed probe records local-storage-unavailable, and per-frame snapshots include
+only the availability boolean. Native WebView DOM storage remains enabled. Save
+keys are scoped by the document origin and SWF identity/path, so changing site,
+protocol, embedded/standalone entry point or file path may show a separate save.
+The application does not merge origins or clear web storage. Persistent saves still
+depend on WebView storage being available and on the same origin/SWF key being used.
+
+On explicit browser/session teardown, flash-bootstrap removes local-frame Ruffle
+elements (allowing Ruffle's instance destructor to flush dirty SharedObjects),
+sends a disposal message to child frames and waits up to 750ms for their ack. The
+native BrowserPanel polls for the top-frame completion flag and waits up to 1.5s
+before a bounded fallback destroys the WebView. Ordinary onPause only suspends
+players and flushes cookies; it does not destroy the Ruffle instances. These
+lifecycle checks improve orderly shutdown but cannot guarantee saves after OS
+process kill, renderer crash, storage quota failure or abrupt power loss.
+
+Earlier KOF keyboard/mouse interaction checks were performed with the old transformed
+canvas path, so those raster-size measurements are not current behavior. The 0.1.6
+Chromium fixtures use the actual packaged Ruffle/WASM with a generated SWF and assert
+that a DPR 3, 320x240 host keeps its native 960x720 backing canvas and 320x240 display
+rect, with no injected canvas transform; they also cover normal canvases, opt-out,
+replacement players, child frames, and dynamic host resizing. This validates desktop
+geometry only, not the PVZ screenshot, Android WebView, native touch/key behavior,
+game frame rate, or an Android performance gain.
+
+Narrow compatibility additions to the supplied bootstrap:
+- Canonicalize navigator locale tags before player construction (POSIX and
+  underscore tags otherwise cause Intl.Locale exceptions in this Ruffle).
+- A newly inserted, already populated PARAM must trigger detection on its
+  parent OBJECT; the reference only inspects the added node itself.
+- 4399's /jss/objtest.swf capability probe retains its nested EMBED id alias
+  after outer OBJECT polyfill. Its synchronous checkflash handshake succeeds
+  only once the real Ruffle source API exists. This is logged as
+  compat-plugin-probe, never as game load success; other movies/domains are
+  unchanged. The site has only 600/1100ms to detect its old native plugin.
+- New installations default to the reference desktop UA. Existing saved UA
+  choices are retained; the mobile 118482 page redirects itself to HTML5.
+- Bounded native diagnostics receive per-frame bootstrap-installed,
+  runtime-request, runtime-ready and player-loaded console milestones.
+  Snapshots include displayed and canvas dimensions in addition to metadata.
+
+Native alignment: no forced WebView hardware layer; hardware-accelerated
+window; attach redraw immediately/200/600ms, commit invalidate, finished
+layout/invalidate plus delayed redraw; force-dark/algorithmic darkening off;
+important renderer priority. Local scripts, chunks, WASM and fonts use the
+reference no-cache policy instead of a one-year immutable fixed URL.
+
+Direct SWF documents now use the reference createPlayer().load({url,base,
+allowScriptAccess:false}) flow and show a load failure instead of remaining
+blank. Embedded OBJECT/EMBED documents keep the reference polyfill flow.
+Single-LCD adaptation: multiple windows are disabled so Chromium handles
+window.open/target=_blank in the existing browsing context; no rejected
+WebViewTransport or fake URL-only popup handoff. This is not a multi-tab
+implementation and does not promise full opener/multi-window semantics.
+
+BrowserFlashResources follows FlashResources.kt's eligible cross-origin
+SWF/known-directory/4399 GET/HEAD and OPTIONS transport. Ordinary requests
+and POST retain Chromium networking. Nokia additionally retains generation
+cancellation, connection ownership, gzip/deflate decoding, exposed Range
+metadata and stricter public-host redirects. Existing production HTTP
+behavior tests cover these differences; they are not Android network tests.
+TLS errors are cancelled; the existing bounded main-document LAN HTTP
+fallback remains separate from Flash resource proxying.
+
+Export browser/Flash diagnostics includes app/WebView versions, native
+registration and assets, console/runtime messages, resource/HTTP/SSL errors,
+zoom and top/child-frame snapshots. It waits briefly for cross-origin frame
+responses and discards a result if navigation changes during collection.
+Console messages also continue to the WebView default console handler.
+Events are bounded to 256 and URLs are stripped of credentials/query/fragment;
+cookies, request bodies and movie contents are not recorded by this logger.
+
+Verification uses actual production bootstrap + original Ruffle/WASM with a
+generated SWF in desktop Chromium, plus production Java HTTP and unit tests.
+The headless SwiftShader WebGL2 multi-frame backend can panic inside the
+unmodified runtime's WGPU/GLES implementation. The full iframe suite is also
+run with Chromium --disable-webgl2 (WebGL1); product renderer config remains
+automatic. This desktop backend setting is not injected into the APK.
+Android builds/lint/unit tests and desktop playback do not establish visual
+playback on the user's Android WebView or a particular live game website.

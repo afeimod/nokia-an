@@ -22,12 +22,17 @@ public final class DeviceServices {
   }
 
   public static final class Row {
-    public final String title, detail, key;
+    public final String title, detail, key, photoUri;
 
     public Row(String t, String d, String k) {
+      this(t, d, k, "");
+    }
+
+    public Row(String t, String d, String k, String photo) {
       title = t == null ? "" : t;
       detail = d == null ? "" : d;
       key = k == null ? "" : k;
+      photoUri = photo == null ? "" : photo;
     }
   }
 
@@ -82,12 +87,69 @@ public final class DeviceServices {
     return rows;
   }
 
+  /** DocumentsContract.isTreeUri is API 24; SAF trees themselves are supported on API 21+. */
+  private static boolean isDocumentTree(Uri uri) {
+    if (uri == null || !"content".equals(uri.getScheme())) return false;
+    List<String> segments = uri.getPathSegments();
+    return segments.size() >= 2 && "tree".equals(segments.get(0)) && !segments.get(1).isEmpty();
+  }
+
   public List<Row> documentRoots() {
     ArrayList<Row> rows = new ArrayList<>();
-    for (UriPermission p : activity.getContentResolver().getPersistedUriPermissions())
-      if (p.isReadPermission())
-        rows.add(new Row("已授权目录", p.getUri().getLastPathSegment(), p.getUri().toString()));
+    for (UriPermission p : activity.getContentResolver().getPersistedUriPermissions()) {
+      if (!p.isReadPermission() || !isDocumentTree(p.getUri())) continue;
+      String name = p.getUri().getLastPathSegment();
+      try {
+        androidx.documentfile.provider.DocumentFile root =
+            androidx.documentfile.provider.DocumentFile.fromTreeUri(activity, p.getUri());
+        if (root != null && root.getName() != null) name = root.getName();
+      } catch (RuntimeException ignored) {
+      }
+      rows.add(
+          new Row(
+              name == null ? "已授权目录" : name,
+              (p.isWritePermission() ? "读写授权" : "只读授权") + " · " + p.getUri().getAuthority(),
+              p.getUri().toString()));
+    }
     return rows;
+  }
+
+  public boolean revokeDirectoryGrant(String key) {
+    Uri selected = Uri.parse(key);
+    for (UriPermission grant : activity.getContentResolver().getPersistedUriPermissions()) {
+      if (!grant.getUri().equals(selected) || !isDocumentTree(selected)) continue;
+      int flags =
+          (grant.isReadPermission() ? Intent.FLAG_GRANT_READ_URI_PERMISSION : 0)
+              | (grant.isWritePermission() ? Intent.FLAG_GRANT_WRITE_URI_PERMISSION : 0);
+      try {
+        activity.getContentResolver().releasePersistableUriPermission(selected, flags);
+        for (UriPermission remaining : activity.getContentResolver().getPersistedUriPermissions())
+          if (remaining.getUri().equals(selected)) {
+            listener.onNotice("取消失败", "系统仍保留此目录的授权。");
+            return false;
+          }
+        return true;
+      } catch (SecurityException e) {
+        listener.onNotice("取消失败", "系统未允许撤销该目录授权。");
+        return false;
+      }
+    }
+    listener.onNotice("目录授权", "此目录授权已经不存在。");
+    return true;
+  }
+
+  private boolean hasDirectoryGrant(Uri uri) {
+    if (!isDocumentTree(uri)) return false;
+    try {
+      String tree = DocumentsContract.getTreeDocumentId(uri);
+      for (UriPermission grant : activity.getContentResolver().getPersistedUriPermissions())
+        if (grant.isReadPermission()
+            && isDocumentTree(grant.getUri())
+            && Objects.equals(uri.getAuthority(), grant.getUri().getAuthority())
+            && tree.equals(DocumentsContract.getTreeDocumentId(grant.getUri()))) return true;
+    } catch (IllegalArgumentException ignored) {
+    }
+    return false;
   }
 
   public void chooseDirectory() {
@@ -122,6 +184,10 @@ public final class DeviceServices {
   public List<Row> documents(String key) {
     ArrayList<Row> rows = new ArrayList<>();
     Uri tree = Uri.parse(key);
+    if (!hasDirectoryGrant(tree)) {
+      listener.onNotice("目录授权已取消", "请在文件管理中重新添加存储目录。");
+      return rows;
+    }
     String id =
         DocumentsContract.isDocumentUri(activity, tree)
             ? DocumentsContract.getDocumentId(tree)
@@ -198,7 +264,8 @@ public final class DeviceServices {
                 ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
                 new String[] {
                   ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
-                  ContactsContract.CommonDataKinds.Phone.NUMBER
+                  ContactsContract.CommonDataKinds.Phone.NUMBER,
+                  ContactsContract.CommonDataKinds.Phone.PHOTO_THUMBNAIL_URI
                 },
                 null,
                 null,
@@ -209,7 +276,7 @@ public final class DeviceServices {
           if (query.isEmpty()
               || (name != null && name.contains(query))
               || (number != null && number.contains(query)))
-            rows.add(new Row(name == null ? number : name, number, number));
+            rows.add(new Row(name == null ? number : name, number, number, c.getString(2)));
         }
     } catch (SecurityException e) {
       listener.onNotice("联系人", "Android 未允许读取联系人。");
@@ -296,11 +363,47 @@ public final class DeviceServices {
         while (c.moveToNext() && rows.size() < 100)
           rows.add(
               new Row(
-                  (c.getInt(2) == 1 ? "收到" : "发出")
+                  SmsStatus.label(c.getInt(2))
                       + " · "
                       + android.text.format.DateFormat.format("MM-dd HH:mm", c.getLong(1)),
                   c.getString(0),
                   ""));
+    } catch (Exception e) {
+      listener.onNotice("读取失败", e.getMessage());
+    }
+    return rows;
+  }
+
+  /** type 1: inbox; type 2: sent; type 4: pending, failed, and queued messages. */
+  public List<Row> smsFolder(int type) {
+    if (type != 1 && type != 2 && type != 4)
+      throw new IllegalArgumentException("不支持的短信文件夹：" + type);
+    ArrayList<Row> rows = new ArrayList<>();
+    if (!hasPermission(Manifest.permission.READ_SMS)) return rows;
+    String selection = type == 4 ? "type IN (4,5,6)" : "type=?";
+    String[] selectionArgs = type == 4 ? null : new String[] {Integer.toString(type)};
+    try (Cursor c =
+        activity
+            .getContentResolver()
+            .query(
+                Telephony.Sms.CONTENT_URI,
+                new String[] {"address", "body", "date", "type"},
+                selection,
+                selectionArgs,
+                "date DESC")) {
+      if (c != null)
+        while (c.moveToNext() && rows.size() < 200) {
+          String address = c.getString(0);
+          rows.add(
+              new Row(
+                  (address == null || address.isEmpty() ? "未知号码" : address)
+                      + " · "
+                      + SmsStatus.label(c.getInt(3))
+                      + " · "
+                      + android.text.format.DateFormat.format("MM-dd HH:mm", c.getLong(2)),
+                  c.getString(1),
+                  address == null ? "" : address));
+        }
     } catch (Exception e) {
       listener.onNotice("读取失败", e.getMessage());
     }

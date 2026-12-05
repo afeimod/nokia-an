@@ -12,8 +12,30 @@ public class BrowserSafetyTest {
     assertEquals(
         "http://example.com/a%20b", BrowserSafety.normalizeAddress("http://example.com/a b"));
     assertEquals(
-        "https://www.google.com/search?q=hello+world",
+        "https://www.bing.com/search?q=hello+world",
         BrowserSafety.normalizeAddress("hello world"));
+  }
+
+  @Test
+  public void dottedSearchPhrasesStillSearchWithBing() {
+    assertEquals("https://www.bing.com/search?q=Nokia+1.4.6+browser",
+        BrowserSafety.normalizeAddress("Nokia 1.4.6 browser"));
+    assertEquals("https://www.bing.com/search?q=hello+world.com",
+        BrowserSafety.normalizeAddress("hello world.com"));
+    assertEquals("https://www.bing.com/search?q=%E6%B8%B8%E6%88%8F+%26+Flash",
+        BrowserSafety.normalizeAddress("游戏 & Flash"));
+  }
+
+  @Test
+  public void addressPathsAndExplicitPortsAreNotMistakenForSearches() {
+    assertEquals("https://example.com/a%20b?q=hello",
+        BrowserSafety.normalizeAddress("example.com/a b?q=hello"));
+    assertEquals("https://localhost:8080?q=hello",
+        BrowserSafety.normalizeAddress("localhost:8080?q=hello"));
+    assertEquals("https://127.0.0.1:9000/",
+        BrowserSafety.normalizeAddress("127.0.0.1:9000/"));
+    assertEquals("https://[::1]:8080/test",
+        BrowserSafety.normalizeAddress("[::1]:8080/test"));
   }
 
   @Test

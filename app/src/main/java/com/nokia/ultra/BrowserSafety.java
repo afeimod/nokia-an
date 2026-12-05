@@ -32,15 +32,17 @@ public final class BrowserSafety {
     int colon = value.indexOf(':');
     if (colon > 0
         && value.substring(0, colon).matches("[A-Za-z][A-Za-z0-9+.-]*")
-        && !value.matches("^[A-Za-z0-9.-]+:[0-9]{1,5}(/.*)?$")) return null;
+        && !value.matches("^[A-Za-z0-9.-]+:[0-9]{1,5}([/?#].*)?$")) return null;
 
     // A dotted host, localhost, an IP literal, or an explicit port is an address. A bare
     // word/phrase is a search query, matching what users expect from a handset address bar.
+    String authority = value.split("[/?#]", 2)[0];
     boolean hostCandidate =
-        value.contains(".")
-            || value.equalsIgnoreCase("localhost")
-            || value.startsWith("[")
-            || value.matches("^[^\\s/:]+:[0-9]{1,5}(/.*)?$");
+        !authority.matches(".*\\s.*")
+            && (authority.contains(".")
+                || authority.equalsIgnoreCase("localhost")
+                || authority.startsWith("[")
+                || authority.matches("^[^\\s/:]+:[0-9]{1,5}$"));
     if (hostCandidate) {
       try {
         String candidate = "https://" + value.replace(" ", "%20");
@@ -51,7 +53,7 @@ public final class BrowserSafety {
       }
     }
     try {
-      return "https://www.google.com/search?q=" + URLEncoder.encode(value, "UTF-8");
+      return "https://www.bing.com/search?q=" + URLEncoder.encode(value, "UTF-8");
     } catch (java.io.UnsupportedEncodingException impossible) {
       return null;
     }

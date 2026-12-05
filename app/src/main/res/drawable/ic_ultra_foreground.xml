@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 108 dp canvas / precisely centered 56 dp cropped artwork; colors fit the 66 dp safe circle. -->
+<bitmap xmlns:android="http://schemas.android.com/apk/res/android"
+    android:src="@drawable/ic_ultra_foreground_image"
+    android:antialias="true"
+    android:filter="true"
+    android:gravity="fill" />

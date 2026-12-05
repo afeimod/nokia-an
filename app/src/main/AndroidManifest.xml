@@ -28,12 +28,16 @@
     <!-- Discover external dialers on Android 11+ without requesting broad package visibility. -->
     <queries>
         <intent>
+            <action android:name="android.intent.action.MAIN"/>
+            <category android:name="android.intent.category.LAUNCHER"/>
+        </intent>
+        <intent>
             <action android:name="android.intent.action.DIAL"/>
             <category android:name="android.intent.category.DEFAULT"/>
             <data android:scheme="tel"/>
         </intent>
     </queries>
-    <application android:theme="@style/AppTheme" android:label="Nokia N-Gage Ultra" android:icon="@drawable/ic_ultra" android:allowBackup="false" android:largeHeap="true" android:supportsRtl="true" android:usesCleartextTraffic="true">
+    <application android:theme="@style/AppTheme" android:label="nokia ultra" android:icon="@drawable/ic_ultra" android:allowBackup="false" android:largeHeap="true" android:hardwareAccelerated="true" android:supportsRtl="true" android:usesCleartextTraffic="true">
         <activity android:name=".MainActivity" android:screenOrientation="portrait" android:configChanges="orientation|screenSize|keyboardHidden" android:launchMode="singleTop" android:windowSoftInputMode="adjustNothing|stateAlwaysHidden" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/>

@@ -19,9 +19,28 @@ The downloaded npm archive SHA-512 (hex) was:
   ccdde2d471634ab1f4561754973d1ce45776695a98cf8a604385259a6789fc6742708760225e2e58e74fc06f8ba14ff826eb8d0273de723b682db8224934420b
 Its registry integrity field was sha512-zN3i1HFjSrH0VhdUlz0c5Fd2aVqYz4pgQ4UlmmeJ/GdCcIdgIl4uWOdPwG+LoU/4JuuNAnPecjtoLbgiSTRCCw==.
 
-Reference implementation inspected (not copied):
+Reference implementation used in 1.4.7:
   https://github.com/afeimod/AnwindWeb
-  Shallow-cloned commit: 9a7b299ca767450f77130d06ea1f92a524cd10ef
-  The cloned project tree did not contain a top-level LICENSE file. No source code, fonts, or Ruffle binaries from that repository are redistributed here.
+  Pinned commit: 9a7b299ca767450f77130d06ea1f92a524cd10ef
+  Active Ruffle 0.4.1 runtime and simhei.ttf are exact reference bytes under
+  anwind-ruffle/. Bootstrap/resource integration follows its Flash implementation.
+  anwind-reference.json records every original Git blob and SHA-256 digest.
+  The reference tree does not include a top-level LICENSE or a separate SimHei
+  redistribution license; the SimHei name table retains its original metadata.
+  No license grant for SimHei or reference application source is asserted here.
+  The upstream Ruffle MIT/Apache-2.0 license texts remain included.
 
-The BrowserPanel Java implementation and its small local-page bootstrap are original project code, not copied from AnwindWeb.
+BrowserPanel contains Android shell/LCD integration specific to Nokia Ultra.
+
+Device fonts added for Ruffle fontSources (unmodified upstream font files):
+  NotoSansSC-Regular.otf, NotoSans-Regular.ttf, NotoSerif-Regular.ttf,
+  NotoSansMono-Regular.ttf
+  Noto Sans SC: Copyright 2014-2021 Adobe (http://www.adobe.com/).
+  Other three Noto fonts: Copyright 2015-2021 Google LLC. All Rights Reserved.
+  License: SIL Open Font License 1.1 (LICENSE_NotoSansSC_OFL and LICENSE_Noto_OFL).
+  Exact official source URLs, pinned commits, Git blob IDs, and SHA-256 digests
+  are recorded in font-sources.json. The original copyright/license metadata
+  remains embedded in the fonts. These Noto files are retained historical assets;
+  active Flash fontSources uses the reference SimHei file listed above.
+  RUFFLE_COMPATIBILITY.txt records the reference comparison, the fixed Ruffle
+  version's actual TTF/OTF font parser evidence, and integration/test limits.
