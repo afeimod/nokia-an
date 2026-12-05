@@ -27,6 +27,7 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import androidx.annotation.WorkerThread;
 import androidx.exifinterface.media.ExifInterface;
 import java.io.File;
 import java.io.FileOutputStream;
@@ -635,6 +636,8 @@ final class CameraPanel extends FrameLayout implements TextureView.SurfaceTextur
         });
   }
 
+  // Invoked only by the lcd-camera-jpeg writer thread, not the View's UI thread.
+  @WorkerThread
   private File saveJpeg(byte[] data, Capture request) throws IOException {
     if (!directory.isDirectory() && !directory.mkdirs()) throw new IOException("无法创建照片目录");
     File source = File.createTempFile(".camera-source-", ".jpg", directory);
