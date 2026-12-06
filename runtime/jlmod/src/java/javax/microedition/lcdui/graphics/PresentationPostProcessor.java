@@ -21,6 +21,9 @@ public final class PresentationPostProcessor {
 	private int maxTextureSize;
 	private float displayPixelScaleX = 1f, displayPixelScaleY = 1f;
 
+	// Explicit per-instance opt-in: SIS TextureView keeps identity and inherits the parent matrix.
+	private LcdColorMatrix colorMatrix = LcdColorMatrix.IDENTITY;
+	private final java.util.Map<Integer, LcdColorUniforms> lcdUniforms = new java.util.HashMap<>();
 	private final ChainPipeline chain;
 	private String appliedFilterChain, fallbackReason = "";
 
@@ -63,6 +66,11 @@ public final class PresentationPostProcessor {
 		displayPixelScaleY = sy > 0 && !Float.isInfinite(sy) && !Float.isNaN(sy) ? sy : 1f;
 	}
 
+	/** GL thread only; use identity for View-composited outputs such as SIS TextureView. */
+	public void setColorMatrix(LcdColorMatrix matrix) {
+		colorMatrix = matrix == null ? LcdColorMatrix.IDENTITY : matrix;
+	}
+
 	/** Input bitmap row zero and output quad top both use v=0, including the FBO pass. */
 	public void draw(int sourceTexture, int bitmapWidth, int bitmapHeight,
 			int activeWidth, int activeHeight, FloatBuffer vertices, int viewportWidth, int viewportHeight) {
@@ -93,7 +101,7 @@ public final class PresentationPostProcessor {
 			glViewport(0, 0, targetWidth, targetHeight);
 			quad.clear();
 			quad.put(new float[]{-1,-1,0,0, -1,1,0,extentY, 1,-1,extentX,0, 1,1,extentX,extentY});
-			bind(reconstructionProgram, bitmapWidth, bitmapHeight, extentX, extentY, true);
+			bind(reconstructionProgram, bitmapWidth, bitmapHeight, extentX, extentY, true, false);
 			glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
 			if (glGetError() == GL_NO_ERROR) scaled = true;
 			else {
@@ -120,15 +128,21 @@ public final class PresentationPostProcessor {
 		int outputProgram = scaled ? presentProgram : policy.needsScaling && reconstructionProgram != 0
 				? reconstructionProgram : presentProgram;
 		bind(outputProgram, outputWidth, outputHeight, outputExtentX, outputExtentY,
-				!scaled && policy.needsScaling);
+				!scaled && policy.needsScaling, true);
 		glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
 		// The renderer uploads into this texture on the next frame.
 		glActiveTexture(GL_TEXTURE0);
 		glBindTexture(GL_TEXTURE_2D, sourceTexture);
 	}
 
-	private void bind(int program, int width, int height, float extentX, float extentY, boolean bindHqx) {
+	private void bind(int program, int width, int height, float extentX, float extentY, boolean bindHqx, boolean output) {
 		glUseProgram(program);
+		LcdColorUniforms uniforms = lcdUniforms.get(program);
+		if (uniforms == null) {
+			uniforms = new LcdColorUniforms(program);
+			lcdUniforms.put(program, uniforms);
+		}
+		uniforms.bind(output ? colorMatrix : LcdColorMatrix.IDENTITY);
 		int position = glGetAttribLocation(program, "a_position");
 		int uv = glGetAttribLocation(program, "a_texcoord0");
 		quad.position(0);
@@ -216,6 +230,7 @@ public final class PresentationPostProcessor {
 	}
 
 	public void release() {
+		lcdUniforms.clear();
 		if (chain != null) { chain.release(); return; }
 		deleteIntermediate();
 		if (presentProgram != 0) glDeleteProgram(presentProgram);
@@ -374,6 +389,7 @@ public final class PresentationPostProcessor {
 			} else quad.put(new float[]{-1,-1,0,0, -1,1,0,extentY,
 					1,-1,extentX,0, 1,1,extentX,extentY});
 			glUseProgram(effect.id);
+			effect.lcdColor.bind(output ? colorMatrix : LcdColorMatrix.IDENTITY);
 			int position = glGetAttribLocation(effect.id, "a_position"), uv = glGetAttribLocation(effect.id, "a_texcoord0");
 			quad.position(0); glVertexAttribPointer(position, 2, GL_FLOAT, false, 16, quad); glEnableVertexAttribArray(position);
 			quad.position(2); glVertexAttribPointer(uv, 2, GL_FLOAT, false, 16, quad); glEnableVertexAttribArray(uv);
@@ -434,10 +450,12 @@ public final class PresentationPostProcessor {
 			final String key;
 			final boolean oes;
 			int id, lookup;
+			LcdColorUniforms lcdColor;
 			Effect(String key, boolean oes) {
 				this.key = key; this.oes = oes;
 				try {
 					id = link(PresentationShaders.fragment(key, oes, oes));
+					lcdColor = new LcdColorUniforms(id);
 					if (key.startsWith("hq")) {
 						glGenTextures(1, ids, 0); lookup = ids[0];
 						glActiveTexture(GL_TEXTURE0 + 1); glBindTexture(GL_TEXTURE_2D, lookup); textureFilter(true);
@@ -477,7 +495,7 @@ public final class PresentationPostProcessor {
 	private static int link(String fragment) {
 		int vertex = 0, pixel = 0, program = 0;
 		try {
-			vertex = compile(GL_VERTEX_SHADER, PresentationShaders.vertex()); pixel = compile(GL_FRAGMENT_SHADER, fragment);
+			vertex = compile(GL_VERTEX_SHADER, PresentationShaders.vertex()); pixel = compile(GL_FRAGMENT_SHADER, LcdColorMatrix.wrapFragment(fragment));
 			program = glCreateProgram(); glAttachShader(program, vertex); glAttachShader(program, pixel);
 			glLinkProgram(program);
 			int[] status = new int[1]; glGetProgramiv(program, GL_LINK_STATUS, status, 0);

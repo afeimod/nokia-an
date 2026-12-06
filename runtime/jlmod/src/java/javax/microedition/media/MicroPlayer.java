@@ -183,7 +183,13 @@ class MicroPlayer extends BasePlayer implements MediaPlayer.OnCompletionListener
 		prefetch();
 
 		if (state == PREFETCHED) {
-			player.start();
+			try {
+				player.start();
+			} catch (IllegalStateException e) {
+				MediaException failure = new MediaException("Cannot start audio: " + e.getMessage());
+				failure.initCause(e);
+				throw failure;
+			}
 
 			state = STARTED;
 			postEvent(PlayerListener.STARTED, getMediaTime());

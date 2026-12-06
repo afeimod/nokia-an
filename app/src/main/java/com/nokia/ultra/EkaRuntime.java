@@ -326,19 +326,75 @@ public final class EkaRuntime {
     return Collections.unmodifiableList(result);
   }
 
-  /** Installs a SIS/SISX through the native package manager. Call from a worker thread. */
-  public synchronized String install(File sis) throws IOException {
-    requireInitialized();
-    if (sis == null || !sis.isFile()) throw new IOException("SIS 文件不存在");
-    String lower = sis.getName().toLowerCase(Locale.ROOT);
-    if (!lower.endsWith(".sis") && !lower.endsWith(".sisx"))
-      throw new IOException("请选择 .sis 或 .sisx 安装包");
-    final File installFile;
-    try {
-      installFile = sis.getCanonicalFile();
-    } catch (IOException e) {
-      throw new IOException("无法读取 SIS 文件路径", e);
+  /** A native SIS completion and a pending N-Gage2 client import are distinct outcomes. */
+  public static final class InstallResult {
+    public final InstallPackagePolicy.Kind kind;
+    public final String message;
+    public final boolean requiresClientLaunch;
+    public final int clientUid;
+
+    private InstallResult(InstallPackagePolicy.Kind kind, String message, boolean requiresClientLaunch) {
+      this.kind = kind;
+      this.message = message;
+      this.requiresClientLaunch = requiresClientLaunch;
+      this.clientUid = requiresClientLaunch ? InstallPackagePolicy.NGAGE_CLIENT_UID : 0;
     }
+  }
+
+  /** Legacy caller adapter. N-Gage2 callers should use installAuto to open its client afterward. */
+  public synchronized String install(File source) throws IOException {
+    return installAuto(source, null).message;
+  }
+
+  public synchronized InstallResult installAuto(File source) throws IOException {
+    return installAuto(source, null);
+  }
+
+  /**
+   * Recognizes SIS/SISX, .n-gage and single-game ZIPs. Invoke on the serialized runtime worker,
+   * with no guest session running, just like install(File). Before launching the returned client,
+   * call refreshInstalledAppsWhenIdle(true), then use the normal UI session launch path. A pending
+   * .n-gage container is durably published on E: and is never part of temporary-plan cleanup.
+   */
+  public synchronized InstallResult installAuto(File source, Progress progress) throws IOException {
+    requireInitialized();
+    try (InstallPackagePolicy.Plan plan = InstallPackagePolicy.prepare(source, root,
+        (stage, done, total) -> progress(progress, stage, done, total))) {
+      switch (plan.kind) {
+        case SIS:
+          progress(progress, "安装 Symbian SIS/SISX", 0, 1);
+          installSis(plan.payload);
+          progress(progress, "SIS/SISX 安装完成", 1, 1);
+          return new InstallResult(plan.kind, "安装成功：" + source.getName(), false);
+        case NGAGE_CARD:
+          // The existing installNGageGame JNI installs EKA1 .app/.aif card trees. It cannot
+          // translate those executables to the fixed RM-409/EKA2 firmware used by this app.
+          throw new IOException("已识别一代 N-Gage 卡带目录；当前 Nokia 5320 / EKA2 固件与一代"
+              + " N-Gage 的 S60v1 / EKA1 游戏不兼容，需要 N-Gage 或 N-Gage QD 固件；未写入游戏数据");
+        case NGAGE2:
+          // A previous failed SIS install can leave the app server's cached registry stale.
+          refreshInstalledAppsWhenIdle(true);
+          boolean clientFound = false;
+          for (App app : apps())
+            if (app.uid == InstallPackagePolicy.NGAGE_CLIENT_UID) { clientFound = true; break; }
+          if (!clientFound)
+            throw new IOException("已识别 N-Gage2 安装包，但当前固件未注册 N-Gage 客户端"
+                + "（UID 0x20003B78）；请先安装兼容客户端，未导入游戏数据");
+          progress(progress, "导入 N-Gage2 安装包", 0, 1);
+          InstallPackagePolicy.importNgage2(plan.payload, new File(root, "data/drives/e"));
+          installedAppsRefresh.installationAttempted();
+          progress(progress, "N-Gage2 安装包已导入", 1, 1);
+          return new InstallResult(plan.kind,
+              "安装包已导入 E:\\n-gage，正在打开 N-Gage 客户端继续安装；最终结果以客户端为准", true);
+        default:
+          throw new IOException("无法识别安装包类型");
+      }
+    } catch (LinkageError error) {
+      throw new IOException("当前 EKA 内核缺少所需安装接口：" + message(error), error);
+    }
+  }
+
+  private void installSis(File installFile) throws IOException {
     int code;
     try {
       code = Emulator.installApp(installFile.getAbsolutePath());
@@ -358,7 +414,6 @@ public final class EkaRuntime {
     observed.addAll(collectRegistrationUids(data, 'd', false));
     observed.addAll(collectRegistrationUids(data, 'e', false));
     writeObservedUids(observed);
-    return "安装成功：" + sis.getName();
   }
 
   private void requireInitialized() {

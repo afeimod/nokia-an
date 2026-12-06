@@ -125,7 +125,7 @@ def main():
     pp = (GRAPHICS / "PresentationPostProcessor.java").read_text()
     mutant_pp = replace_once(pp, "vertices.limit() < 16", "vertices.remaining() < 16")
     tools = {name: java_tool(name) for name in ("javac", "java")}
-    common = [GRAPHICS / (name + ".java") for name in ("PresentationPolicy", "PresentationShaders", "PresentationRenderPlan")]
+    common = [GRAPHICS / (name + ".java") for name in ("PresentationPolicy", "PresentationShaders", "PresentationRenderPlan", "LcdColorMatrix", "LcdColorUniforms")]
     common += sorted((TESTS / "presentation-stubs").rglob("*.java"))
     with tempfile.TemporaryDirectory(prefix="nokia-canvas-contract-") as temporary:
         for before in (True, False):

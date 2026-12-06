@@ -37,9 +37,11 @@ public final class GLES20 {
 		public final int texture, framebuffer, width, height, mode, program;
 		public final String fragment;
 		public final float[] matrix, size, extent, pixelScale, origin;
+		public final float[][] lcd = new float[5][];
 		public final float[] quad = new float[16];
 		Draw() {
 			program = GLES20.program;
+			for (int row=0;row<5;row++) lcd[row] = vectors.get(glGetUniformLocation(program, row==4 ? "u_lcdBias" : "u_lcdRow"+row));
 			List<Integer> shaderIds = attached.get(program);
 			fragment = sources.get(shaderIds.get(shaderIds.size()-1));
 			matrix = matrices.get(glGetUniformLocation(program,"matrix"));
@@ -96,6 +98,7 @@ public final class GLES20 {
 	public static void glUniform1i(int location,int value){ints.put(location,value);}
 	public static void glUniform2f(int location,float x,float y){vectors.put(location,new float[]{x,y});}
 	public static void glUniformMatrix4fv(int location,int count,boolean transpose,float[] value,int offset){matrices.put(location,java.util.Arrays.copyOfRange(value,offset,offset+16));}
+	public static void glUniform4fv(int location,int count,float[] value,int offset){vectors.put(location,java.util.Arrays.copyOfRange(value,offset,offset+4));}
 	public static void glUniform1f(int location,float value){}
 	public static void glGenTextures(int count,int[] result,int offset){result[offset]=next++;textures.add(result[offset]);}
 	public static void glTexImage2D(int target,int level,int format,int width,int height,int border,int type,int storage,Buffer pixels){

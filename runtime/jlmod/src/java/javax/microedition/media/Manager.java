@@ -26,6 +26,7 @@ import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 
 import javax.microedition.io.Connector;
 import javax.microedition.media.protocol.DataSource;
@@ -59,10 +60,11 @@ public class Manager {
 			}
 			return new MicroPlayer(locator);
 		} else if (locator.startsWith(FILE_LOCATOR) || locator.startsWith(RESOURCE_LOCATOR)) {
-			InputStream stream = Connector.openInputStream(locator);
-			String extension = locator.substring(locator.lastIndexOf('.') + 1);
+			String extension = locator.substring(locator.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT);
 			String type = MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension);
-			return createPlayer(stream, type);
+			try (InputStream stream = Connector.openInputStream(locator)) {
+				return createPlayer(stream, type);
+			}
 		} else if (locator.startsWith(CAPTURE_AUDIO_LOCATOR) &&
 				ContextHolder.requestPermission(Manifest.permission.RECORD_AUDIO)) {
 			return new RecordPlayer();
@@ -75,20 +77,21 @@ public class Manager {
 		if (source == null) {
 			throw new IllegalArgumentException();
 		}
-		String type = source.getContentType();
-		String[] supportedTypes = getSupportedContentTypes(null);
-		if (type != null && Arrays.asList(supportedTypes).contains(type.toLowerCase())) {
-			source.connect();
+		String type = normalizeContentType(source.getContentType());
+		if (!isSupportedContentType(type)) {
+			return new BasePlayer();
+		}
+		source.connect();
+		try {
 			SourceStream[] sourceStreams = source.getStreams();
 			if (sourceStreams == null || sourceStreams.length == 0) {
-				throw new MediaException();
+				throw new MediaException("DataSource has no streams");
 			}
-			SourceStream sourceStream = sourceStreams[0];
-			InputStream stream = new InternalSourceStream(sourceStream);
-			InternalDataSource datasource = new InternalDataSource(stream, type);
-			return new MicroPlayer(datasource);
-		} else {
-			return new BasePlayer();
+			// A source may only know its type after connect(). Use the same plugin
+			// and decoder selection as InputStream players after caching its bytes.
+			return createPlayer(new InternalSourceStream(sourceStreams[0]), source.getContentType());
+		} finally {
+			source.disconnect();
 		}
 	}
 
@@ -97,6 +100,7 @@ public class Manager {
 		if (stream == null) {
 			throw new IllegalArgumentException();
 		}
+		type = normalizeContentType(type);
 		InternalDataSource datasource = new InternalDataSource(stream, type);
 		for (Plugin plugin : PLUGINS) {
 			Player player = plugin.createPlayer(datasource);
@@ -104,18 +108,43 @@ public class Manager {
 				return player;
 			}
 		}
-		String[] supportedTypes = getSupportedContentTypes(null);
-		if (type != null && Arrays.asList(supportedTypes).contains(type.toLowerCase())) {
+		if (isSupportedContentType(type)) {
 			return new MicroPlayer(datasource);
 		} else {
+			datasource.disconnect();
 			return new BasePlayer();
 		}
+	}
+
+	private static boolean isSupportedContentType(String type) {
+		// A null MIME type asks the decoder to identify the cached content.
+		return type == null || Arrays.asList(getSupportedContentTypes(null)).contains(type);
+	}
+
+	private static String normalizeContentType(String type) {
+		if (type == null) {
+			return null;
+		}
+		int parameters = type.indexOf(';');
+		if (parameters >= 0) {
+			type = type.substring(0, parameters);
+		}
+		type = type.trim().toLowerCase(Locale.ROOT);
+		return switch (type) {
+			case "" -> null;
+			case "audio/mid", "audio/x-mid", "audio/sp-midi", "audio/x-sp-midi", "audio/x-midi" -> "audio/midi";
+			case "audio/wave", "audio/vnd.wave", "audio/x-wav" -> "audio/wav";
+			case "audio/x-mp3", "audio/mpeg3", "audio/x-mpeg" -> "audio/mpeg";
+			default -> type;
+		};
 	}
 
 	public static String[] getSupportedContentTypes(String str) {
 		return new String[]{"audio/wav", "audio/x-wav", "audio/midi", "audio/x-midi",
 				"audio/mpeg", "audio/aac", "audio/amr", "audio/amr-wb", "audio/mp3",
-				"audio/mp4", "audio/mmf", "audio/x-tone-seq"};
+				"audio/mp4", "audio/mmf", "audio/x-tone-seq", "audio/mid", "audio/x-mid",
+				"audio/sp-midi", "audio/x-sp-midi", "audio/wave", "audio/vnd.wave",
+				"audio/x-mp3", "audio/mpeg3", "audio/x-mpeg"};
 	}
 
 	public static String[] getSupportedProtocols(String str) {

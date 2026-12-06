@@ -23,6 +23,7 @@ import static android.opengl.GLES20.*;
 import android.annotation.SuppressLint;
 import android.graphics.Bitmap;
 import android.graphics.Color;
+import android.graphics.ColorMatrixColorFilter;
 import android.graphics.Paint;
 import android.graphics.PixelFormat;
 import android.graphics.Rect;
@@ -73,6 +74,7 @@ import javax.microedition.lcdui.event.RunnableEvent;
 import javax.microedition.lcdui.graphics.CanvasView;
 import javax.microedition.lcdui.graphics.CanvasWrapper;
 import javax.microedition.lcdui.graphics.GlesView;
+import javax.microedition.lcdui.graphics.LcdColorMatrix;
 import javax.microedition.lcdui.graphics.ShaderProgram;
 import javax.microedition.lcdui.graphics.PresentationPolicy;
 import javax.microedition.lcdui.graphics.PresentationPostProcessor;
@@ -135,6 +137,7 @@ public abstract class Canvas extends Displayable {
 	// -1 follows the game's JL-Mod profile; 0 explicitly removes the host cap.
 	private static volatile int presentationFpsOverride = -1;
 	private static volatile PresentationPolicy presentationGraphicsOverride;
+	private static volatile LcdColorMatrix hostLcdColorMatrix = LcdColorMatrix.IDENTITY;
 	private static volatile float[] hostPresentationPixelScale = {1.0f, 1.0f};
 	// Weak references do not keep hidden or previous MIDlet canvases alive.
 	private static final Set<Canvas> liveCanvases = Collections.newSetFromMap(new WeakHashMap<Canvas, Boolean>());
@@ -147,6 +150,10 @@ public abstract class Canvas extends Displayable {
 	private final PaintEvent paintEvent = new PaintEvent();
 	private final SoftBar softBar = new SoftBar();
 	private final CanvasWrapper canvasWrapper = new CanvasWrapper(settings.screenFilter);
+	// Both software output and mode 2 framebuffer drawing hold surfaceLock.
+	// SurfaceView.draw CLEAR hole punching stays outside this content-only layer.
+	private final Paint lcdContentPaint = new Paint();
+	private LcdColorMatrix appliedSurfaceLcdColor;
 	private final RectF virtualScreen = new RectF();
 
 	protected int width, height;
@@ -217,6 +224,30 @@ public abstract class Canvas extends Displayable {
 			liveCanvases.add(this);
 		}
 	}
+
+	/**
+	 * Host LCD matrix for independent Surface output only. Android row-major 4x5, biases 0..255.
+	 * A copied immutable snapshot crosses UI/render threads; null/identity removes the effect.
+	 * Mode 2 wraps only its onDraw framebuffer, after SurfaceView.draw has punched its hole.
+	 * SIS TextureView receives its matrix from the host parent instead.
+	 */
+	public static void setHostLcdColorMatrix(float[] matrix) {
+		LcdColorMatrix next = LcdColorMatrix.fromAndroid(matrix);
+		if (next.sameAs(hostLcdColorMatrix)) return;
+		hostLcdColorMatrix = next;
+		ArrayList<Canvas> canvases;
+		synchronized (liveCanvases) { canvases = new ArrayList<>(liveCanvases); }
+		for (Canvas canvas : canvases) canvas.presentationHandler.post(() -> {
+			if (canvas.visible) {
+				canvas.flushToScreen(); // refresh even when the MIDlet producer is paused
+				OverlayView controls = canvas.softBar.overlayView;
+				if (controls != null) controls.postInvalidate();
+			}
+		});
+	}
+
+	/** Immutable host snapshot for inline overlays inside a Surface-containing View branch. */
+	public static LcdColorMatrix getHostLcdColorTransform() { return hostLcdColorMatrix; }
 
 	/** Update real raster sampling and the separate presentation filter for live canvases. */
 	public static void setPresentationGraphicsOverride(String filter, int renderScale) {
@@ -436,15 +467,24 @@ public abstract class Canvas extends Displayable {
 
 	public void onDraw(android.graphics.Canvas canvas) {
 		if (settings.graphicsMode != 2) return; // Fix for Android Pie
-		CanvasWrapper g = canvasWrapper;
-		g.bind(canvas);
-		g.clear(settings.screenBackgroundColor | Color.BLACK);
-		SkinLayer skinLayer = SkinLayer.getInstance();
-		int p = hostViewportOverride || skinLayer != null && skinLayer.hasDisplayFrame() ? 0 : settings.screenPadding;
-		canvas.clipRect(p, p, displayWidth - p, displayHeight - p);
-		synchronized (bufferLock) {
-			offscreenCopy.getRenderBitmap().prepareToDraw();
-			g.drawImage(offscreenCopy, virtualScreen);
+		// Do not wrap CanvasView.draw: its SurfaceView superclass must CLEAR the parent directly.
+		// Only our actual framebuffer/background are converted, once, inside onDraw.
+		synchronized (surfaceLock) {
+			int lcdLayer = beginLcdContentLayer(canvas);
+			try {
+				CanvasWrapper g = canvasWrapper;
+				g.bind(canvas);
+				g.clear(settings.screenBackgroundColor | Color.BLACK);
+				SkinLayer skinLayer = SkinLayer.getInstance();
+				int p = hostViewportOverride || skinLayer != null && skinLayer.hasDisplayFrame() ? 0 : settings.screenPadding;
+				canvas.clipRect(p, p, displayWidth - p, displayHeight - p);
+				synchronized (bufferLock) {
+					offscreenCopy.getRenderBitmap().prepareToDraw();
+					g.drawImage(offscreenCopy, virtualScreen);
+				}
+			} finally {
+				if (lcdLayer >= 0) canvas.restoreToCount(lcdLayer);
+			}
 		}
 		if (fpsCounter != null) {
 			fpsCounter.increment();
@@ -993,6 +1033,17 @@ public abstract class Canvas extends Displayable {
 		requestFlushToScreen();
 	}
 
+	/** Hold surfaceLock; never enclose a SurfaceView's own draw/CLEAR-hole operation. */
+	private int beginLcdContentLayer(android.graphics.Canvas canvas) {
+		LcdColorMatrix lcdMatrix = hostLcdColorMatrix;
+		if (lcdMatrix.isIdentity()) return -1;
+		if (appliedSurfaceLcdColor != lcdMatrix) {
+			lcdContentPaint.setColorFilter(new ColorMatrixColorFilter(lcdMatrix.toAndroid()));
+			appliedSurfaceLcdColor = lcdMatrix;
+		}
+		return canvas.saveLayer(0, 0, canvas.getWidth(), canvas.getHeight(), lcdContentPaint);
+	}
+
 	@SuppressLint("NewApi")
 	private boolean repaintScreen() {
 		Surface surface = this.surface;
@@ -1006,16 +1057,25 @@ public abstract class Canvas extends Displayable {
 				if (canvas == null) {
 					return true;
 				}
-				CanvasWrapper g = this.canvasWrapper;
-				g.bind(canvas);
-				g.clear(settings.screenBackgroundColor | Color.BLACK);
-				SkinLayer skinLayer = SkinLayer.getInstance();
-				int p = hostViewportOverride || skinLayer != null && skinLayer.hasDisplayFrame() ? 0 : settings.screenPadding;
-				canvas.clipRect(p, p, displayWidth - p, displayHeight - p);
-				synchronized (bufferLock) {
-					g.drawImage(offscreenCopy, virtualScreen);
+				int lcdLayer = -1;
+				try {
+					lcdLayer = beginLcdContentLayer(canvas);
+					CanvasWrapper g = this.canvasWrapper;
+					g.bind(canvas);
+					g.clear(settings.screenBackgroundColor | Color.BLACK);
+					SkinLayer skinLayer = SkinLayer.getInstance();
+					int p = hostViewportOverride || skinLayer != null && skinLayer.hasDisplayFrame() ? 0 : settings.screenPadding;
+					canvas.clipRect(p, p, displayWidth - p, displayHeight - p);
+					synchronized (bufferLock) {
+						g.drawImage(offscreenCopy, virtualScreen);
+					}
+				} finally {
+					try {
+						if (lcdLayer >= 0) canvas.restoreToCount(lcdLayer);
+					} finally {
+						surface.unlockCanvasAndPost(canvas);
+					}
 				}
-				surface.unlockCanvasAndPost(canvas);
 			}
 			if (fpsCounter != null) {
 				fpsCounter.increment();
@@ -1170,6 +1230,10 @@ public abstract class Canvas extends Displayable {
 		public void onDrawFrame(GL10 gl) {
 			if (!contextReady || viewportWidth <= 0 || viewportHeight <= 0) return;
 			updatePresentationResources();
+			LcdColorMatrix lcdMatrix = hostLcdColorMatrix;
+			int background = lcdMatrix.transformArgb(settings.screenBackgroundColor | Color.BLACK);
+			glClearColor((background >> 16 & 255) / 255f, (background >> 8 & 255) / 255f,
+					(background & 255) / 255f, (background >>> 24) / 255f);
 			glBindFramebuffer(GL_FRAMEBUFFER, 0);
 			glDisable(GL_SCISSOR_TEST);
 			glClear(GL_COLOR_BUFFER_BIT);
@@ -1197,6 +1261,7 @@ public abstract class Canvas extends Displayable {
 				if (postProcessor != null) {
 					// The EGL output buffer is physical-sized independently of the logical View.
 					postProcessor.setDisplayPixelScale(1f, 1f);
+					postProcessor.setColorMatrix(lcdMatrix);
 					postProcessor.draw(bgTextureId[0], bitmapWidth, bitmapHeight,
 							activeWidth, activeHeight, vbo, viewportWidth, viewportHeight);
 					String fallback = postProcessor.getFallbackReason();
@@ -1205,7 +1270,7 @@ public abstract class Canvas extends Displayable {
 				} else {
 					appliedFilterStatus = "兼容 GL 输出；所选滤镜未启用";
 					glEnable(GL_SCISSOR_TEST);
-					program.bind();
+					program.bind(lcdMatrix);
 					glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, settings.screenFilter ? GL_LINEAR : GL_NEAREST);
 					glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, settings.screenFilter ? GL_LINEAR : GL_NEAREST);
 					if (program.uTextureUnit >= 0) glUniform1i(program.uTextureUnit, 0);

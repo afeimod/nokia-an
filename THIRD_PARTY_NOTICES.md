@@ -18,6 +18,7 @@ The application provides **设置 → 开源协议**. Full texts and notices are
 | MobileFFmpeg | LGPL-3.0 | Upstream JL-Mod notices; LGPL-3.0 and incorporated GPL-3.0 texts bundled |
 | Nokia M3G implementation | EPL-1.0 | Original source headers under `runtime/jlmod/src/cpp/m3g/`; EPL text bundled |
 | TinySoundFont | MIT | `runtime/jlmod/src/cpp/mmapi_tsf/TinySoundFont/LICENSE` |
+| Supersonic Brick Game Simulator 1.12 (user-supplied APK) | No open-source license identified; original rights retained | `app/src/main/assets/brick-game/NOTICE-brick-game.md`, `provenance.json` |
 
 ## Source and modifications
 

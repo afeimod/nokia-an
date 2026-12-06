@@ -391,7 +391,10 @@ public class MicroActivity extends AppCompatActivity {
 		View view = next == null ? null : next.getDisplayableView();
 		if (view != null) inlineContainer.addView(view, 0, new FrameLayout.LayoutParams(-1, -1));
 		if (next instanceof Canvas) ((Canvas) next).setHostViewportOverride(true);
-		if (inlineOverlay != null) inlineOverlay.bringToFront();
+		if (inlineOverlay != null) {
+			inlineOverlay.setHostLcdColorEnabled(next instanceof Canvas);
+			inlineOverlay.bringToFront();
+		}
 		EditText editor = findInlineEditor(view);
 		onInlineInputVisibilityChanged(editor != null);
 		if (editor != null) onInlineTextInputRequested(editor);

@@ -1,0 +1,1684 @@
+{
+  "source_apk": "俄罗斯方块机.apk",
+  "package": "com.supersonic.brickgame",
+  "version_name": "1.12",
+  "version_code": 9,
+  "apk_sha256": "7cd96775616417887149af9945eaf7d7928ff5a8c81209d37ef3190ec403ae68",
+  "dex_sha256": "e5ac40326f66603169328d7070487afb06e43c427023771aacf942cd56d9a4d4",
+  "recovery_tool": "jadx-core 1.5.3 / jadx-dex-input 1.5.3; SIMPLE mode used to verify Tetris.Figure drawFigure control flow",
+  "original_attribution": "supersonicTeam, 2012",
+  "license_status": "No license/notice/copying entry or open-source grant was found in the supplied APK. Original material is not relicensed by this project.",
+  "original_methods": [
+    {
+      "class": "Lcom/supersonic/brickgame/Arkanoid$1;",
+      "method": "<init>",
+      "dex_method_index": 1607,
+      "code_offset": 233716,
+      "code_units": 6,
+      "instructions_sha256": "1d237468e401f3e7432cea71e93a52b9ea0d20b3567140623ef2bad47c0fa736"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Arkanoid$1;",
+      "method": "run",
+      "dex_method_index": 1608,
+      "code_offset": 233744,
+      "code_units": 57,
+      "instructions_sha256": "32a822284e90a9704400ed7e124cec630a825d01681d38130e520886d14c3a99"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Arkanoid$2;",
+      "method": "<init>",
+      "dex_method_index": 1609,
+      "code_offset": 233876,
+      "code_units": 6,
+      "instructions_sha256": "9d24b6c61a700c82d6efad496808b735c76f6894c60ae596b20183d8568976a5"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Arkanoid$2;",
+      "method": "run",
+      "dex_method_index": 1610,
+      "code_offset": 233904,
+      "code_units": 50,
+      "instructions_sha256": "84b213d11aa67ce0d3e165fbb38514a5fa6b9389a958d77e51e06ee14186ce2c"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Arkanoid$3;",
+      "method": "<init>",
+      "dex_method_index": 1611,
+      "code_offset": 234020,
+      "code_units": 6,
+      "instructions_sha256": "1cb1ff206023e7c34f9e48d004c6ba7bb46875ecf7d5eee6a928c0831b1e286d"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Arkanoid$3;",
+      "method": "run",
+      "dex_method_index": 1612,
+      "code_offset": 234048,
+      "code_units": 58,
+      "instructions_sha256": "a5169ee562521219686b16187497b838f7158aff2a50feefbf98eb24255ccae9"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Arkanoid$4;",
+      "method": "<init>",
+      "dex_method_index": 1613,
+      "code_offset": 234180,
+      "code_units": 6,
+      "instructions_sha256": "5d579df99d65bc2b5e3f326cf19ec52935b13e4ab0f5bbb2a034b1b183445f02"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Arkanoid$4;",
+      "method": "run",
+      "dex_method_index": 1614,
+      "code_offset": 234208,
+      "code_units": 50,
+      "instructions_sha256": "48318effcf1f3654043b0def4be0dd84003d12907a66c73d74647cdd1f12100f"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Game;",
+      "method": "<clinit>",
+      "dex_method_index": 1781,
+      "code_offset": 252476,
+      "code_units": 4,
+      "instructions_sha256": "32876a9eb9da127af1e5a8dd77a780b74b6ea22b4073d5f3ab65b5b7a745b70f"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Game;",
+      "method": "<init>",
+      "dex_method_index": 1782,
+      "code_offset": 252500,
+      "code_units": 4,
+      "instructions_sha256": "e6bb377a51f1a40bdb9593d6772ec525cdf72adf4f452d5c6ea864650b42a0fe"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Game;",
+      "method": "end",
+      "dex_method_index": 1784,
+      "code_offset": 252524,
+      "code_units": 9,
+      "instructions_sha256": "74bd5e34935c935dfad87efd6c138714fd419273345ab9658a009b7eadbf37ce"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Game;",
+      "method": "reDraw",
+      "dex_method_index": 1790,
+      "code_offset": 252576,
+      "code_units": 1,
+      "instructions_sha256": "7a2a7c0a81d1bd595dff09b918f8ecb5b5e8493654a4f83496956ed8eb017674"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Arkanoid;",
+      "method": "<clinit>",
+      "dex_method_index": 1615,
+      "code_offset": 234324,
+      "code_units": 4,
+      "instructions_sha256": "349480700eb09969f1b36e5e9a6c1ef17fd804424a1708855ed5655e959327e7"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Arkanoid;",
+      "method": "<init>",
+      "dex_method_index": 1616,
+      "code_offset": 234348,
+      "code_units": 228,
+      "instructions_sha256": "ae1830ba197b0c05b7215dda055f2226c3c7461f7a7940790b6827033b613122"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Arkanoid;",
+      "method": "access$0",
+      "dex_method_index": 1617,
+      "code_offset": 234820,
+      "code_units": 3,
+      "instructions_sha256": "c425b49a2a5b11318af42e4a1ad85f3a8a1e5db5ce9dc029688633777d804d77"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Arkanoid;",
+      "method": "access$1",
+      "dex_method_index": 1618,
+      "code_offset": 234844,
+      "code_units": 3,
+      "instructions_sha256": "26f4ed7d51a60e51ad404a0c165bdcd7ec7c02695cddcf9941c711fbf636408b"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Arkanoid;",
+      "method": "access$2",
+      "dex_method_index": 1619,
+      "code_offset": 234868,
+      "code_units": 3,
+      "instructions_sha256": "ee8cca47106f4c07a6f82b99a7fe399a6e776f973371e82730eb0387efbe5ff4"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Arkanoid;",
+      "method": "access$3",
+      "dex_method_index": 1620,
+      "code_offset": 234892,
+      "code_units": 3,
+      "instructions_sha256": "f492522e169a6d3d3e958d7f6f19be0927722074823e8460aaeb10efcd3b3852"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Arkanoid;",
+      "method": "access$4",
+      "dex_method_index": 1621,
+      "code_offset": 234916,
+      "code_units": 3,
+      "instructions_sha256": "08d118032edc58c88d2b83fbe681b8c470b39fb6246c1122a738872d91c27388"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Arkanoid;",
+      "method": "access$5",
+      "dex_method_index": 1622,
+      "code_offset": 234940,
+      "code_units": 3,
+      "instructions_sha256": "7c7ee4cab9c2e4f47b3162be3cef4db177cf214cafe165cf1778289a71ae8a89"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Arkanoid;",
+      "method": "access$6",
+      "dex_method_index": 1623,
+      "code_offset": 234964,
+      "code_units": 3,
+      "instructions_sha256": "5a8bde50e116163afad98ba652ee24108993797788785ab2370870b2fa54f390"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Arkanoid;",
+      "method": "ckeckQuads",
+      "dex_method_index": 1624,
+      "code_offset": 234988,
+      "code_units": 36,
+      "instructions_sha256": "16f89714cb4797e04eb41d069dd088cef9f980481ad8d2c2e10ecefd30c9b526"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Arkanoid;",
+      "method": "shiftBall",
+      "dex_method_index": 1635,
+      "code_offset": 235076,
+      "code_units": 154,
+      "instructions_sha256": "2d383ef1a5720318fa45b6ad57b625f3b698613f2040afad7f0d26042b12771b"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Arkanoid;",
+      "method": "down",
+      "dex_method_index": 1625,
+      "code_offset": 235400,
+      "code_units": 1,
+      "instructions_sha256": "7a2a7c0a81d1bd595dff09b918f8ecb5b5e8493654a4f83496956ed8eb017674"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Arkanoid;",
+      "method": "getType",
+      "dex_method_index": 1626,
+      "code_offset": 235420,
+      "code_units": 3,
+      "instructions_sha256": "490940643e5ff6e0f86b6211384222c76a8799f2fa445e988b19808b9bba65a6"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Arkanoid;",
+      "method": "isGameOver",
+      "dex_method_index": 1627,
+      "code_offset": 235444,
+      "code_units": 12,
+      "instructions_sha256": "e058d4eb22c137c596b6f35d1ebd770e421b705c9361a3bf324b658609dab805"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Arkanoid;",
+      "method": "left",
+      "dex_method_index": 1628,
+      "code_offset": 235484,
+      "code_units": 53,
+      "instructions_sha256": "bde556759b105cf984bd58b523129efe9515f4424fbfb7b4866214a1a882dd56"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Arkanoid;",
+      "method": "next",
+      "dex_method_index": 1629,
+      "code_offset": 235608,
+      "code_units": 882,
+      "instructions_sha256": "0e931d25c4c957b9840b1e2621dc2fafef2c0b60cce7ebe76cd8a2a3ebbb47f5"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Arkanoid;",
+      "method": "pause",
+      "dex_method_index": 1630,
+      "code_offset": 237388,
+      "code_units": 4,
+      "instructions_sha256": "1e3c9b512fa38d40fcad2679ff3684841bb9813638ee1b12ff34e7ce51deeb47"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Arkanoid;",
+      "method": "reDraw",
+      "dex_method_index": 1631,
+      "code_offset": 237412,
+      "code_units": 91,
+      "instructions_sha256": "7d2dae6b8f826bf3bc45898c8cb7889421c218c473c1f6ce546b90a70da14dca"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Arkanoid;",
+      "method": "right",
+      "dex_method_index": 1632,
+      "code_offset": 237612,
+      "code_units": 57,
+      "instructions_sha256": "0a95df80752664a19b61febfab6288f49d9d0950e58b93096caa5c54d89eed40"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Arkanoid;",
+      "method": "rotate",
+      "dex_method_index": 1633,
+      "code_offset": 237744,
+      "code_units": 62,
+      "instructions_sha256": "839087243180909d85f015155f8857beac7ca3308d201fb25a23999f894f1f22"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Arkanoid;",
+      "method": "setEnd",
+      "dex_method_index": 1634,
+      "code_offset": 237884,
+      "code_units": 28,
+      "instructions_sha256": "c58e894b22d5bddab5c02da4f076ff75ac86635dbb1ee4cf62deeeab6c4e81ec"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Arkanoid;",
+      "method": "up",
+      "dex_method_index": 1636,
+      "code_offset": 237956,
+      "code_units": 1,
+      "instructions_sha256": "7a2a7c0a81d1bd595dff09b918f8ecb5b5e8493654a4f83496956ed8eb017674"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/ChooseGame$1;",
+      "method": "<init>",
+      "dex_method_index": 1695,
+      "code_offset": 243468,
+      "code_units": 6,
+      "instructions_sha256": "b7f5322224bc895d15619fbf6c9a05899672d1f4995dc8b360ddd945399b4bcb"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/ChooseGame$1;",
+      "method": "run",
+      "dex_method_index": 1696,
+      "code_offset": 243496,
+      "code_units": 86,
+      "instructions_sha256": "3b58f851454c7cc27dc476300467fc38228afa94914e3d9253580d71d70b0853"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/ChooseGame;",
+      "method": "<clinit>",
+      "dex_method_index": 1697,
+      "code_offset": 243684,
+      "code_units": 4,
+      "instructions_sha256": "8904113edd83ca0ecd39466a75053e6370c590923d330e9e92dc50215cef2aa8"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/ChooseGame;",
+      "method": "<init>",
+      "dex_method_index": 1698,
+      "code_offset": 243708,
+      "code_units": 21,
+      "instructions_sha256": "921b313165a0b9ec7e7a16548a870ac7579379f56ead706a6608b5edfb04c53d"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/ChooseGame;",
+      "method": "access$0",
+      "dex_method_index": 1699,
+      "code_offset": 243768,
+      "code_units": 3,
+      "instructions_sha256": "e91c17f36dde2021ece18182e070cb550d666b44115e72b288f46749229de06d"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/ChooseGame;",
+      "method": "access$1",
+      "dex_method_index": 1700,
+      "code_offset": 243792,
+      "code_units": 3,
+      "instructions_sha256": "7ed285531ae60eb38a88a548f46fe30fac16e4e475fd966bf96d6bc61ade561a"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/ChooseGame;",
+      "method": "access$2",
+      "dex_method_index": 1701,
+      "code_offset": 243816,
+      "code_units": 4,
+      "instructions_sha256": "1612f215162e7e242570f8c6e7de1eb092301d465bb0f7fa68b4454124de93c7"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/ChooseGame;",
+      "method": "access$3",
+      "dex_method_index": 1702,
+      "code_offset": 243840,
+      "code_units": 3,
+      "instructions_sha256": "ec319443727779855ef123bdd545015438d1474e8f3eee03534a5a102254918c"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/ChooseGame;",
+      "method": "animateFrame",
+      "dex_method_index": 1703,
+      "code_offset": 243864,
+      "code_units": 22,
+      "instructions_sha256": "7f9bd889d30709813874a879bb35742d192883c21115fcb5164c2db198570b7b"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/ChooseGame;",
+      "method": "nextGame",
+      "dex_method_index": 1709,
+      "code_offset": 243924,
+      "code_units": 26,
+      "instructions_sha256": "df43171b4e42b6be0524c8292d337355019384cbc125ac555aa398107613ec68"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/ChooseGame;",
+      "method": "showFrame",
+      "dex_method_index": 1714,
+      "code_offset": 243992,
+      "code_units": 268,
+      "instructions_sha256": "37c49be6bb39e99de65de8d87fccb79d030a532391ee6c533f28e1f160db6093"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/ChooseGame;",
+      "method": "down",
+      "dex_method_index": 1704,
+      "code_offset": 244544,
+      "code_units": 19,
+      "instructions_sha256": "2556c0bb10d0b1402459abb86bebcb38cc3a47e453effd03eb5bce60f3fce290"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/ChooseGame;",
+      "method": "getType",
+      "dex_method_index": 1705,
+      "code_offset": 244600,
+      "code_units": 3,
+      "instructions_sha256": "fa2827ead418ff9a4a70c1172801af9e4d05542631c2e20f79977cbf177fc4bb"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/ChooseGame;",
+      "method": "isGameOver",
+      "dex_method_index": 1706,
+      "code_offset": 244624,
+      "code_units": 2,
+      "instructions_sha256": "3eee0b08fa052c50ed72b4ae9486257a113bc9ef48c0d11efbba79dff7458729"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/ChooseGame;",
+      "method": "left",
+      "dex_method_index": 1707,
+      "code_offset": 244644,
+      "code_units": 19,
+      "instructions_sha256": "68ed19a92cefe50523d2404f753358ba1c494de2d5858da95097662bd87aea37"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/ChooseGame;",
+      "method": "next",
+      "dex_method_index": 1708,
+      "code_offset": 244700,
+      "code_units": 1,
+      "instructions_sha256": "7a2a7c0a81d1bd595dff09b918f8ecb5b5e8493654a4f83496956ed8eb017674"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/ChooseGame;",
+      "method": "pause",
+      "dex_method_index": 1710,
+      "code_offset": 244720,
+      "code_units": 70,
+      "instructions_sha256": "db6110446d690b06a6d13ac10593af84859e98566128cfe404cd7b41d90d5de2"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/ChooseGame;",
+      "method": "right",
+      "dex_method_index": 1711,
+      "code_offset": 244876,
+      "code_units": 20,
+      "instructions_sha256": "d6ce54dd4f452a312f250b76e45cfab6eba09f4e4290cb5f56263ec16301cb7d"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/ChooseGame;",
+      "method": "rotate",
+      "dex_method_index": 1712,
+      "code_offset": 244932,
+      "code_units": 4,
+      "instructions_sha256": "d56266fe77e62408265fa12b445d9759f0c818944155d4130c4bf2f1f43179e7"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/ChooseGame;",
+      "method": "setEnd",
+      "dex_method_index": 1713,
+      "code_offset": 244956,
+      "code_units": 9,
+      "instructions_sha256": "8222b5763038c27ecd912609fbcb76a210630977ed55b676dfeff8dbfad0918f"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/ChooseGame;",
+      "method": "up",
+      "dex_method_index": 1715,
+      "code_offset": 244992,
+      "code_units": 20,
+      "instructions_sha256": "9173232e623cbcb8b9decf4575a261bf25b1f01013c6db7343386989b91e0ca2"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Frogger$1;",
+      "method": "<init>",
+      "dex_method_index": 1756,
+      "code_offset": 249492,
+      "code_units": 6,
+      "instructions_sha256": "f0f8fe68242355d2002701a110909280ba0eab05cc5b610d7d227220eb56ca9d"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Frogger$1;",
+      "method": "run",
+      "dex_method_index": 1757,
+      "code_offset": 249520,
+      "code_units": 58,
+      "instructions_sha256": "432fac3cd0972d4109a1025d31d838767d5b74f47859362a15c0895fcda03cfa"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Frogger$2;",
+      "method": "<init>",
+      "dex_method_index": 1758,
+      "code_offset": 249652,
+      "code_units": 6,
+      "instructions_sha256": "e98b1b39b855a922f18422c07f8b473ceb64c670ece604e158f138972d5e2b64"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Frogger$2;",
+      "method": "run",
+      "dex_method_index": 1759,
+      "code_offset": 249680,
+      "code_units": 144,
+      "instructions_sha256": "2c6d415212a41aede7cc6100e75d1ea8e55a5e2f0a68f2ea4def17d04e786f8b"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Frogger;",
+      "method": "<init>",
+      "dex_method_index": 1760,
+      "code_offset": 249984,
+      "code_units": 320,
+      "instructions_sha256": "ec55188c1c1b41c595e872e406b86dd461a95c828da256087de6e5fff4b36659"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Frogger;",
+      "method": "access$0",
+      "dex_method_index": 1761,
+      "code_offset": 250640,
+      "code_units": 3,
+      "instructions_sha256": "c5be03144fa8831b2de56dd007e5d93f50acb919c8bc0e64714647b4f95ed400"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Frogger;",
+      "method": "access$1",
+      "dex_method_index": 1762,
+      "code_offset": 250664,
+      "code_units": 3,
+      "instructions_sha256": "2108ee585da402efac8c24bd95413435ccb4592a9e320acd62c7e0128d9e3c47"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Frogger;",
+      "method": "access$2",
+      "dex_method_index": 1763,
+      "code_offset": 250688,
+      "code_units": 3,
+      "instructions_sha256": "726feaf4899a61de8672a5487883d1f988bc29e2c5402b27dd91c60a988c3614"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Frogger;",
+      "method": "access$3",
+      "dex_method_index": 1764,
+      "code_offset": 250712,
+      "code_units": 3,
+      "instructions_sha256": "67c5e287eeecae36e04646b88ba34b5b0adefee7b1b69820376303cc32355519"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Frogger;",
+      "method": "access$4",
+      "dex_method_index": 1765,
+      "code_offset": 250736,
+      "code_units": 3,
+      "instructions_sha256": "0a44fe8806962dcbf866f0c417587d8324d35b01e130fd3178b1d5057a8a4f8a"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Frogger;",
+      "method": "access$5",
+      "dex_method_index": 1766,
+      "code_offset": 250760,
+      "code_units": 3,
+      "instructions_sha256": "75bb7bebb8e9886a9e5d1e0ab9ce097eb9c2f326dc2f871d8d88a777bc903b95"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Frogger;",
+      "method": "checkCrash",
+      "dex_method_index": 1767,
+      "code_offset": 250784,
+      "code_units": 62,
+      "instructions_sha256": "e29714eb54fee6adac14f5c65dabaed4a22a22abd3f59058c37e9bc52c973730"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Frogger;",
+      "method": "checkNumbMan",
+      "dex_method_index": 1768,
+      "code_offset": 250924,
+      "code_units": 72,
+      "instructions_sha256": "c90c1d49a7adea2fc9f1445e4eddbf2affc47d8bc60902199361cce1241ca9e2"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Frogger;",
+      "method": "down",
+      "dex_method_index": 1769,
+      "code_offset": 251084,
+      "code_units": 41,
+      "instructions_sha256": "a974a1605dcea74f5a71466fab1ebfe610ddbb0de17f90551941b4801b6e4d91"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Frogger;",
+      "method": "drawMan",
+      "dex_method_index": 1770,
+      "code_offset": 251184,
+      "code_units": 17,
+      "instructions_sha256": "7683806a8185e2105b23d7ca221ee2bfb784381803d4f32b05a5111cd5752a3a"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Frogger;",
+      "method": "getType",
+      "dex_method_index": 1771,
+      "code_offset": 251236,
+      "code_units": 3,
+      "instructions_sha256": "4abe90313e93ccf0a81dbf32b9ed237483459083986790e9ad27900dab7e6a14"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Frogger;",
+      "method": "isGameOver",
+      "dex_method_index": 1772,
+      "code_offset": 251260,
+      "code_units": 2,
+      "instructions_sha256": "3eee0b08fa052c50ed72b4ae9486257a113bc9ef48c0d11efbba79dff7458729"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Frogger;",
+      "method": "left",
+      "dex_method_index": 1773,
+      "code_offset": 251280,
+      "code_units": 39,
+      "instructions_sha256": "66b113a2210953ef37244c038ac6e256fcb0105b17ac33c18a6308d73202dee3"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Frogger;",
+      "method": "next",
+      "dex_method_index": 1774,
+      "code_offset": 251376,
+      "code_units": 34,
+      "instructions_sha256": "1c86c4ffde3bd9c1d9e87ed67e3eece7bf35d1d3200cee42e37ecb416d7da18e"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Frogger;",
+      "method": "pause",
+      "dex_method_index": 1775,
+      "code_offset": 251460,
+      "code_units": 4,
+      "instructions_sha256": "1e3c9b512fa38d40fcad2679ff3684841bb9813638ee1b12ff34e7ce51deeb47"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Frogger;",
+      "method": "right",
+      "dex_method_index": 1776,
+      "code_offset": 251484,
+      "code_units": 41,
+      "instructions_sha256": "0725f5921583b52b09561af3a7f1a356b0977871ea2058cb7d32d31973733239"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Frogger;",
+      "method": "roadMove",
+      "dex_method_index": 1777,
+      "code_offset": 251584,
+      "code_units": 344,
+      "instructions_sha256": "6b3f44c3a955d3f2411a3e968f1fce7021ffdae52cd4732c9a7265b115d7640b"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Frogger;",
+      "method": "rotate",
+      "dex_method_index": 1778,
+      "code_offset": 252288,
+      "code_units": 4,
+      "instructions_sha256": "394eaf383697c19533ccb5301f56a1cb2755797c884568911bc10a145e1413b9"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Frogger;",
+      "method": "setEnd",
+      "dex_method_index": 1779,
+      "code_offset": 252312,
+      "code_units": 32,
+      "instructions_sha256": "17b51292011306fc77ad277d6eaa7fc5e1da76eccd54946a3966a1946283aa6d"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Frogger;",
+      "method": "up",
+      "dex_method_index": 1780,
+      "code_offset": 252392,
+      "code_units": 33,
+      "instructions_sha256": "159f78dc657b567fd32b359e3cc79b096d349763c96b513bc47ae16e12ee6e96"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/GameOver$1;",
+      "method": "<init>",
+      "dex_method_index": 1795,
+      "code_offset": 252596,
+      "code_units": 6,
+      "instructions_sha256": "7d09c0be823440aa8cab647eec3b2cf89dc0fcd858bf1cfc97df68e4ba92f97b"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/GameOver$1;",
+      "method": "run",
+      "dex_method_index": 1796,
+      "code_offset": 252624,
+      "code_units": 44,
+      "instructions_sha256": "40d50506862288cdfb41ca7e3b2f52a1f6789dfa8627b2b9824e5a21ee9d129a"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/GameOver;",
+      "method": "<init>",
+      "dex_method_index": 1797,
+      "code_offset": 252728,
+      "code_units": 65,
+      "instructions_sha256": "80d9805d13f13effd9316121c5686eece1e7a50b8e1806e292cda6460a2c4108"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/GameOver;",
+      "method": "access$0",
+      "dex_method_index": 1798,
+      "code_offset": 252876,
+      "code_units": 3,
+      "instructions_sha256": "b5c6074dc43c3326420d8f9ce45673495aa561e584c8ddb1bec6a6665180b1bf"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/GameOver;",
+      "method": "down",
+      "dex_method_index": 1799,
+      "code_offset": 252900,
+      "code_units": 6,
+      "instructions_sha256": "2e79d454f991ed3af7ef9e4d9a47270577a4f1ea2bf1043655b0085a0639d9a7"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/GameOver;",
+      "method": "getType",
+      "dex_method_index": 1800,
+      "code_offset": 252928,
+      "code_units": 3,
+      "instructions_sha256": "6bda887458bac7a52ae9d00a97d222c5eb7a37e11860b7dfefab5c08170514a6"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/GameOver;",
+      "method": "isGameOver",
+      "dex_method_index": 1801,
+      "code_offset": 252952,
+      "code_units": 2,
+      "instructions_sha256": "3eee0b08fa052c50ed72b4ae9486257a113bc9ef48c0d11efbba79dff7458729"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/GameOver;",
+      "method": "left",
+      "dex_method_index": 1802,
+      "code_offset": 252972,
+      "code_units": 6,
+      "instructions_sha256": "2e79d454f991ed3af7ef9e4d9a47270577a4f1ea2bf1043655b0085a0639d9a7"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/GameOver;",
+      "method": "next",
+      "dex_method_index": 1803,
+      "code_offset": 253000,
+      "code_units": 160,
+      "instructions_sha256": "647ef3cc07cac350112e81202667a352397eb13422f7afde81f1f562a499b1b9"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/GameOver;",
+      "method": "pause",
+      "dex_method_index": 1804,
+      "code_offset": 253336,
+      "code_units": 11,
+      "instructions_sha256": "c2c9ca5f7db940aa5b5dee79353f08c84dba57c2efbb26361ed657842f36753b"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/GameOver;",
+      "method": "right",
+      "dex_method_index": 1805,
+      "code_offset": 253376,
+      "code_units": 6,
+      "instructions_sha256": "2e79d454f991ed3af7ef9e4d9a47270577a4f1ea2bf1043655b0085a0639d9a7"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/GameOver;",
+      "method": "rotate",
+      "dex_method_index": 1806,
+      "code_offset": 253404,
+      "code_units": 6,
+      "instructions_sha256": "2e79d454f991ed3af7ef9e4d9a47270577a4f1ea2bf1043655b0085a0639d9a7"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/GameOver;",
+      "method": "setEnd",
+      "dex_method_index": 1807,
+      "code_offset": 253432,
+      "code_units": 9,
+      "instructions_sha256": "93aa8f61f45039a4af16e3c9d0bfe384e4117623ccfa68729ad7434a1fe645cb"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/GameOver;",
+      "method": "up",
+      "dex_method_index": 1808,
+      "code_offset": 253468,
+      "code_units": 6,
+      "instructions_sha256": "2e79d454f991ed3af7ef9e4d9a47270577a4f1ea2bf1043655b0085a0639d9a7"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Racing$1;",
+      "method": "<init>",
+      "dex_method_index": 1834,
+      "code_offset": 256588,
+      "code_units": 6,
+      "instructions_sha256": "02cab26ad1c0c10ef7ac051c262a5b46c7e15f53db27f3180d1bf4b2eb1fbc8b"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Racing$1;",
+      "method": "run",
+      "dex_method_index": 1835,
+      "code_offset": 256616,
+      "code_units": 36,
+      "instructions_sha256": "d5e292a050dab5164ddcb150b9d3aff1ba12e3397242b6bb703d1848ab281555"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Racing$2;",
+      "method": "<init>",
+      "dex_method_index": 1836,
+      "code_offset": 256704,
+      "code_units": 6,
+      "instructions_sha256": "9a69eb8afd3a89add2b112049e0b7f9b1654e972cebcfeb264495426de49142b"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Racing$2;",
+      "method": "run",
+      "dex_method_index": 1837,
+      "code_offset": 256732,
+      "code_units": 29,
+      "instructions_sha256": "01f8c60c06c82684f7464f5c64ace6e0287b906e94436b85992006c0a723e272"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Racing;",
+      "method": "<init>",
+      "dex_method_index": 1838,
+      "code_offset": 256808,
+      "code_units": 102,
+      "instructions_sha256": "9b9fcc916c49e7626679e579c172a22f56f37e8f204fa72f299c3d031df12e02"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Racing;",
+      "method": "access$0",
+      "dex_method_index": 1839,
+      "code_offset": 257028,
+      "code_units": 3,
+      "instructions_sha256": "c0cf173b381a29d7794178b0fb8ed4151fa83a4e53421eeb878e71b864f0135e"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Racing;",
+      "method": "drawCar",
+      "dex_method_index": 1841,
+      "code_offset": 257052,
+      "code_units": 133,
+      "instructions_sha256": "d48f91b6321d29b085f6c06e6aafca689004438b5947e3aad5614ab18894dc09"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Racing;",
+      "method": "down",
+      "dex_method_index": 1840,
+      "code_offset": 257336,
+      "code_units": 1,
+      "instructions_sha256": "7a2a7c0a81d1bd595dff09b918f8ecb5b5e8493654a4f83496956ed8eb017674"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Racing;",
+      "method": "getType",
+      "dex_method_index": 1842,
+      "code_offset": 257356,
+      "code_units": 3,
+      "instructions_sha256": "958410b13cb4073f71246fd3ad87ac23bb5c131b71814437b022b4ee68dff58b"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Racing;",
+      "method": "isGameOver",
+      "dex_method_index": 1843,
+      "code_offset": 257380,
+      "code_units": 66,
+      "instructions_sha256": "4d622f329f9ce12372950b90105ffde8aecd30e5e9a138225c0f74d3be83d91c"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Racing;",
+      "method": "left",
+      "dex_method_index": 1844,
+      "code_offset": 257528,
+      "code_units": 22,
+      "instructions_sha256": "f1a3dd7bcd94c35a734eaed8d298b927bdfaeda3bf3dd77f0b78bbe39a1339b3"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Racing;",
+      "method": "next",
+      "dex_method_index": 1845,
+      "code_offset": 257588,
+      "code_units": 266,
+      "instructions_sha256": "619ce29394623fe3539c55585fdb79341e373e6a1a8273ee898602659952d2b4"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Racing;",
+      "method": "pause",
+      "dex_method_index": 1846,
+      "code_offset": 258136,
+      "code_units": 4,
+      "instructions_sha256": "1e3c9b512fa38d40fcad2679ff3684841bb9813638ee1b12ff34e7ce51deeb47"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Racing;",
+      "method": "reDraw",
+      "dex_method_index": 1847,
+      "code_offset": 258160,
+      "code_units": 44,
+      "instructions_sha256": "a3de86ee566b92a8c7a3359c4524ffcb58ddc59135d7763e3e9e6ef7e16b3eb7"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Racing;",
+      "method": "right",
+      "dex_method_index": 1848,
+      "code_offset": 258264,
+      "code_units": 23,
+      "instructions_sha256": "99086c1386b6db324befd55ce685437e3a44744c26c3ee248bccafdc71b89672"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Racing;",
+      "method": "rotate",
+      "dex_method_index": 1849,
+      "code_offset": 258328,
+      "code_units": 36,
+      "instructions_sha256": "d609cf3dcf582b9908400f498591f55f14c8fd182123a3d1de102c4d735702bc"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Racing;",
+      "method": "setEnd",
+      "dex_method_index": 1850,
+      "code_offset": 258416,
+      "code_units": 32,
+      "instructions_sha256": "287e71424b374345f22db2653a6dc0154b89dd24a53059361ca1a3f85240eb15"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Racing;",
+      "method": "up",
+      "dex_method_index": 1851,
+      "code_offset": 258496,
+      "code_units": 1,
+      "instructions_sha256": "7a2a7c0a81d1bd595dff09b918f8ecb5b5e8493654a4f83496956ed8eb017674"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Snake$1;",
+      "method": "<init>",
+      "dex_method_index": 1892,
+      "code_offset": 260292,
+      "code_units": 6,
+      "instructions_sha256": "7129dcd4b443c05d6d644d859c58806e10f7cfe99fcd4c821989c4469f901434"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Snake$1;",
+      "method": "run",
+      "dex_method_index": 1893,
+      "code_offset": 260320,
+      "code_units": 64,
+      "instructions_sha256": "849050c91e60b7b62035af4676925f7afe4edd1df6d75d8d0af4b3a60e18564b"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Snake$2;",
+      "method": "<init>",
+      "dex_method_index": 1894,
+      "code_offset": 260464,
+      "code_units": 6,
+      "instructions_sha256": "e0fe4693ee18a059c68d7761fe41becc9d8e7ce319d7c5802c8b393d9c504437"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Snake$2;",
+      "method": "run",
+      "dex_method_index": 1895,
+      "code_offset": 260492,
+      "code_units": 133,
+      "instructions_sha256": "926dc418f2362cd10e4c1ab3e7e64c5b7480779b81d3bd5874f4362eee2b4d2c"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Snake$3;",
+      "method": "<init>",
+      "dex_method_index": 1896,
+      "code_offset": 260776,
+      "code_units": 6,
+      "instructions_sha256": "9e645671951215d83da374cff3c7935719c88c7035cba7fce28776d579e58eee"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Snake$3;",
+      "method": "run",
+      "dex_method_index": 1897,
+      "code_offset": 260804,
+      "code_units": 31,
+      "instructions_sha256": "bdf805d773e158e5bdfd4a2343c1da27b92934a7e3f7ece4563a0e17c93308e2"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Snake;",
+      "method": "<init>",
+      "dex_method_index": 1898,
+      "code_offset": 260884,
+      "code_units": 211,
+      "instructions_sha256": "42d15f88895099a66f2169120446d4ce71d16c11139fa9c770b60ec9e54286a2"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Snake;",
+      "method": "access$0",
+      "dex_method_index": 1899,
+      "code_offset": 261324,
+      "code_units": 3,
+      "instructions_sha256": "878c872a6c42b3b3dc7bf52a76110681bbf1f4d55c84aace283a5161f17c1fb9"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Snake;",
+      "method": "access$1",
+      "dex_method_index": 1900,
+      "code_offset": 261348,
+      "code_units": 3,
+      "instructions_sha256": "9c06fb6b241e3f74f6b2ea8cd80cf7dc767fcbabc8deec370e4ba13488e98608"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Snake;",
+      "method": "access$2",
+      "dex_method_index": 1901,
+      "code_offset": 261372,
+      "code_units": 3,
+      "instructions_sha256": "c811ab2e8758945566c6878a71fc8329db6772fbe1694453ddd7b6518f99c2fe"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Snake;",
+      "method": "access$3",
+      "dex_method_index": 1902,
+      "code_offset": 261396,
+      "code_units": 3,
+      "instructions_sha256": "b40b191d78d0bcbcac57937d8e17b46c37dec687d49c2b854db232630b04f1c5"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Snake;",
+      "method": "access$4",
+      "dex_method_index": 1903,
+      "code_offset": 261420,
+      "code_units": 3,
+      "instructions_sha256": "28b6e798847b58b90279c2e71467a3f1e982cd89d3c91482fe8362496edc2e79"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Snake;",
+      "method": "access$5",
+      "dex_method_index": 1904,
+      "code_offset": 261444,
+      "code_units": 3,
+      "instructions_sha256": "108e56e26b6c8655d3fc5345e5ec8b0c58959127aac4a434057a324ba537eff3"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Snake;",
+      "method": "access$6",
+      "dex_method_index": 1905,
+      "code_offset": 261468,
+      "code_units": 3,
+      "instructions_sha256": "efdad584e125412897384d319446dcd4071921b031a763ccbaa795dd21d98b58"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Snake;",
+      "method": "access$7",
+      "dex_method_index": 1906,
+      "code_offset": 261492,
+      "code_units": 3,
+      "instructions_sha256": "0ff0cf66bf0143e8166c11e0b51f2e0711c7a9ba45f7fc97d6befc7e9045da7c"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Snake;",
+      "method": "access$8",
+      "dex_method_index": 1907,
+      "code_offset": 261516,
+      "code_units": 3,
+      "instructions_sha256": "556e7dd2326ab5122119f1bb7db811a207b1e1b92fdd39c9c40d37f63def8345"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Snake;",
+      "method": "drawFood",
+      "dex_method_index": 1909,
+      "code_offset": 261540,
+      "code_units": 49,
+      "instructions_sha256": "20b3294fa0d8e666bd3af11e9d93d154dfe5a3771cd2d9a9cc91d3fb2d869400"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Snake;",
+      "method": "moveSnake",
+      "dex_method_index": 1913,
+      "code_offset": 261656,
+      "code_units": 69,
+      "instructions_sha256": "3bbc5a06766ccd29adf9c872bb730f949543082e1882f6b73a2031ecd66b196c"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Snake;",
+      "method": "down",
+      "dex_method_index": 1908,
+      "code_offset": 261812,
+      "code_units": 28,
+      "instructions_sha256": "f89ae5301d8b3f7816a71ed3ae66a1536e4e4440c8f548ce1e753111604f1225"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Snake;",
+      "method": "getType",
+      "dex_method_index": 1910,
+      "code_offset": 261884,
+      "code_units": 3,
+      "instructions_sha256": "89ad245f66e2d69ef354877ab2ce5125311012f6e25393ad56f4011d3e1f4741"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Snake;",
+      "method": "isGameOver",
+      "dex_method_index": 1911,
+      "code_offset": 261908,
+      "code_units": 139,
+      "instructions_sha256": "bbf6b5857625376663b1db15e2f52a87cf2429426023f7a0b114c7fda0e4bd81"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Snake;",
+      "method": "left",
+      "dex_method_index": 1912,
+      "code_offset": 262204,
+      "code_units": 28,
+      "instructions_sha256": "0c61ed5c792dd2a48e0affa0f432eac08d9f1e43051fa459d06e496ae2f30a06"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Snake;",
+      "method": "next",
+      "dex_method_index": 1914,
+      "code_offset": 262276,
+      "code_units": 252,
+      "instructions_sha256": "1bfce0131a4571bcf750b572127642c7f37468126a59d3dbbf7174d86fb8d94c"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Snake;",
+      "method": "pause",
+      "dex_method_index": 1915,
+      "code_offset": 262796,
+      "code_units": 4,
+      "instructions_sha256": "1e3c9b512fa38d40fcad2679ff3684841bb9813638ee1b12ff34e7ce51deeb47"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Snake;",
+      "method": "reDraw",
+      "dex_method_index": 1916,
+      "code_offset": 262820,
+      "code_units": 68,
+      "instructions_sha256": "043b56c0bad2c2bfc741587ce6a69888c9cf43da2843bd1486d5a16e2247d667"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Snake;",
+      "method": "right",
+      "dex_method_index": 1917,
+      "code_offset": 262972,
+      "code_units": 28,
+      "instructions_sha256": "9e2b51da798967ca9bc968c8098d83993bc2f6f3a503395a8cc940d7e5ba58e4"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Snake;",
+      "method": "rotate",
+      "dex_method_index": 1918,
+      "code_offset": 263044,
+      "code_units": 48,
+      "instructions_sha256": "2e48033f926061b63dcc8bdca646c6d146fcad92f32106dbda22bf4243430a5c"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Snake;",
+      "method": "setEnd",
+      "dex_method_index": 1919,
+      "code_offset": 263156,
+      "code_units": 46,
+      "instructions_sha256": "ebe1be49a4a257176accc08a0aae68c84a59db9c9f9bfc3efadfb8014ace3ecc"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Snake;",
+      "method": "up",
+      "dex_method_index": 1920,
+      "code_offset": 263264,
+      "code_units": 28,
+      "instructions_sha256": "8a88f7e7963af251e1c5d7bb1d1c0801f5fec6e7f15e2475c2a1b08fe16356da"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Tetris$1;",
+      "method": "<init>",
+      "dex_method_index": 1939,
+      "code_offset": 264432,
+      "code_units": 6,
+      "instructions_sha256": "fc6d41b08dd3fffc1dfa798ab15c745f15f7ef6702a488e56037548aa34f8c96"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Tetris$1;",
+      "method": "run",
+      "dex_method_index": 1940,
+      "code_offset": 264460,
+      "code_units": 57,
+      "instructions_sha256": "5c9c8340695abb76be080d5fb8a486c5caf80363067c74c10954b5af1f5778cd"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Tetris$2;",
+      "method": "<init>",
+      "dex_method_index": 1941,
+      "code_offset": 264592,
+      "code_units": 13,
+      "instructions_sha256": "afbd461f7ce11c215da1c063e2e1796c354fd87659cf6964b65344c59bf3de99"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Tetris$2;",
+      "method": "run",
+      "dex_method_index": 1942,
+      "code_offset": 264636,
+      "code_units": 145,
+      "instructions_sha256": "baf6454d38b8f505be65e95841d14f07c47712d0284795467274d83d78db3f3c"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Tetris$3;",
+      "method": "<init>",
+      "dex_method_index": 1943,
+      "code_offset": 264944,
+      "code_units": 6,
+      "instructions_sha256": "a797f9cfc623aacd5e6c80f77ffa48c7510929bc27acd4c38eaaed4a8cfeca09"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Tetris$3;",
+      "method": "run",
+      "dex_method_index": 1944,
+      "code_offset": 264972,
+      "code_units": 48,
+      "instructions_sha256": "5251ed34797d1c4988cc23310cf78128e4f520498ab8297e7dd5b8929f984536"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Tetris$4;",
+      "method": "<init>",
+      "dex_method_index": 1945,
+      "code_offset": 265084,
+      "code_units": 6,
+      "instructions_sha256": "14dd94756fba052e156b81be902cdeb3460e9c0a12d2afaa2add109d5f496b33"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Tetris$4;",
+      "method": "run",
+      "dex_method_index": 1946,
+      "code_offset": 265112,
+      "code_units": 52,
+      "instructions_sha256": "c0a4de06aa5aba09e76fbadd949cdc4cf3d032875435ee15631697ad4a40e70b"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Tetris$5;",
+      "method": "<init>",
+      "dex_method_index": 1947,
+      "code_offset": 265232,
+      "code_units": 6,
+      "instructions_sha256": "83157a4dbecca387842a379ce7377a84da63a681db7d7013b057f4dcf06c1f18"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Tetris$5;",
+      "method": "run",
+      "dex_method_index": 1948,
+      "code_offset": 265260,
+      "code_units": 52,
+      "instructions_sha256": "d20a18bce75ad17ccdbf3c1eaf209117fd21d3fa1b5ccdf27b0d9bf0a6d938b5"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Tetris$6;",
+      "method": "<init>",
+      "dex_method_index": 1949,
+      "code_offset": 265380,
+      "code_units": 6,
+      "instructions_sha256": "dda06fb1f98cd4ba497e16060c5007a6e868250754248e67b3c92c42bed73014"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Tetris$6;",
+      "method": "run",
+      "dex_method_index": 1950,
+      "code_offset": 265408,
+      "code_units": 43,
+      "instructions_sha256": "8cdacb95930aea485cd11f627d97f8a41141dcbf8e5bf9a48f37d9ec879df516"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Tetris$Figure;",
+      "method": "<init>",
+      "dex_method_index": 1951,
+      "code_offset": 265512,
+      "code_units": 181,
+      "instructions_sha256": "2817bb88bb598ca1893392828c19dbc099378fec50605503f9c224cf3608de02"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Tetris$Figure;",
+      "method": "drawFigure",
+      "dex_method_index": 1953,
+      "code_offset": 265892,
+      "code_units": 1108,
+      "instructions_sha256": "152f2ea33e088ab315fc3306823ff057af147073462485747af009923a91512f"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Tetris$Figure;",
+      "method": "down",
+      "dex_method_index": 1952,
+      "code_offset": 268124,
+      "code_units": 7,
+      "instructions_sha256": "3de9d8c41a5247673106ea1440bf8edd6c90744b4e9fa68b2d8ccfa26661d9bc"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Tetris$Figure;",
+      "method": "left",
+      "dex_method_index": 1954,
+      "code_offset": 268156,
+      "code_units": 99,
+      "instructions_sha256": "bac66338591a3ec4757f701c168faf50f54af027118dda7310893729ef85fc7b"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Tetris$Figure;",
+      "method": "right",
+      "dex_method_index": 1955,
+      "code_offset": 268372,
+      "code_units": 99,
+      "instructions_sha256": "aa2ba739160ad5c604cb7ed451f46b0932966ca0e04e7935f0b92462d0cf7aa1"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Tetris$Figure;",
+      "method": "rotate",
+      "dex_method_index": 1956,
+      "code_offset": 268588,
+      "code_units": 170,
+      "instructions_sha256": "210fae2609810cdc5921fd4c3929cde5f96c55da48b5a5090e259e459623db8b"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Tetris;",
+      "method": "<init>",
+      "dex_method_index": 1957,
+      "code_offset": 268944,
+      "code_units": 128,
+      "instructions_sha256": "8e44131ef72cd5ab61678ab3efec9e34fb9e759eaa1a9cd3b89d4b328bd6b36a"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Tetris;",
+      "method": "access$0",
+      "dex_method_index": 1958,
+      "code_offset": 269216,
+      "code_units": 3,
+      "instructions_sha256": "642c9a05418d8d1d8ae90e63616f4775afc4c0e51f2b4fbad78cd9248c8311a1"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Tetris;",
+      "method": "access$1",
+      "dex_method_index": 1959,
+      "code_offset": 269240,
+      "code_units": 3,
+      "instructions_sha256": "4bfdffd761f618f037e96cf8cb99587feac6007a80f964e4e19469d878df53c3"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Tetris;",
+      "method": "access$10",
+      "dex_method_index": 1960,
+      "code_offset": 269264,
+      "code_units": 3,
+      "instructions_sha256": "b45e7340c7b238d306726a78ec041fb1b4f114a4434ff17b3f0184f5c6d146d8"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Tetris;",
+      "method": "access$2",
+      "dex_method_index": 1961,
+      "code_offset": 269288,
+      "code_units": 3,
+      "instructions_sha256": "0cac2246a8c4eb9c61898a7c2a36dc271390e1626561d9aa1da080ca0301cb8c"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Tetris;",
+      "method": "access$3",
+      "dex_method_index": 1962,
+      "code_offset": 269312,
+      "code_units": 3,
+      "instructions_sha256": "1c353ccc5a0f06afb4153e7786cab389044f74d89cbca127cc597ff2de7dbb2b"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Tetris;",
+      "method": "access$4",
+      "dex_method_index": 1963,
+      "code_offset": 269336,
+      "code_units": 3,
+      "instructions_sha256": "e2b7189ce5fdd38945488797e9c7f3fb35f4ae87218a4a3c10c4d1d929571a6a"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Tetris;",
+      "method": "access$5",
+      "dex_method_index": 1964,
+      "code_offset": 269360,
+      "code_units": 3,
+      "instructions_sha256": "289a545d28780948a17e22a1f0de933d0870505cdd196bc71843bf6580584f24"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Tetris;",
+      "method": "access$6",
+      "dex_method_index": 1965,
+      "code_offset": 269384,
+      "code_units": 3,
+      "instructions_sha256": "6c97816ee1b02b7969e3c28868953392b3399ecd895e3c246920b8700bfc2b60"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Tetris;",
+      "method": "access$7",
+      "dex_method_index": 1966,
+      "code_offset": 269408,
+      "code_units": 3,
+      "instructions_sha256": "1fa307c88ebd368117e0891f8b1ce726bcb2ef9b06dc5db995dcb87217604e4a"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Tetris;",
+      "method": "access$8",
+      "dex_method_index": 1967,
+      "code_offset": 269432,
+      "code_units": 3,
+      "instructions_sha256": "7ac68d7f71ada102811a30716d1ac48018a3b78e78e1ee7480b97939e3e03800"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Tetris;",
+      "method": "access$9",
+      "dex_method_index": 1968,
+      "code_offset": 269456,
+      "code_units": 3,
+      "instructions_sha256": "f776445e27b209ce26ab1b558fbd4189a957bc29558a8ca6d9654c9734913d10"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Tetris;",
+      "method": "deleteRows",
+      "dex_method_index": 1969,
+      "code_offset": 269480,
+      "code_units": 144,
+      "instructions_sha256": "0942e9a438bb643269ffe7245ce4b029b9b1ebd31baf6e8bbd65da18e17d970a"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Tetris;",
+      "method": "down",
+      "dex_method_index": 1970,
+      "code_offset": 269784,
+      "code_units": 40,
+      "instructions_sha256": "77011c709ce0e932b4a31917afb29153e651e3778e4dccf1e87cfaa58ec6a07d"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Tetris;",
+      "method": "getType",
+      "dex_method_index": 1971,
+      "code_offset": 269880,
+      "code_units": 3,
+      "instructions_sha256": "b393d7eecfdfcdbcd9bb2cf4dbc56395c61753ae048ff2b89f85b4a7e9b452b9"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Tetris;",
+      "method": "isGameOver",
+      "dex_method_index": 1972,
+      "code_offset": 269904,
+      "code_units": 25,
+      "instructions_sha256": "8288668267bddc30599fa04bd7e8e7f8f80c45b81760cc0afde364e38e71b502"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Tetris;",
+      "method": "left",
+      "dex_method_index": 1973,
+      "code_offset": 269972,
+      "code_units": 48,
+      "instructions_sha256": "9bd6af6993cca258344c11161b1a29cd336c7150170613665e76006448872795"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Tetris;",
+      "method": "next",
+      "dex_method_index": 1974,
+      "code_offset": 270084,
+      "code_units": 234,
+      "instructions_sha256": "590b49acefddf24d803de40f40525c3867498d96b243cfaa588e59a958b16dc6"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Tetris;",
+      "method": "pause",
+      "dex_method_index": 1975,
+      "code_offset": 270568,
+      "code_units": 4,
+      "instructions_sha256": "1e3c9b512fa38d40fcad2679ff3684841bb9813638ee1b12ff34e7ce51deeb47"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Tetris;",
+      "method": "reDraw",
+      "dex_method_index": 1976,
+      "code_offset": 270592,
+      "code_units": 94,
+      "instructions_sha256": "5aa366e52e0a36da2d0c34f7969edffd2263a309e0dd2ab32e412499b4c8ba9f"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Tetris;",
+      "method": "right",
+      "dex_method_index": 1977,
+      "code_offset": 270796,
+      "code_units": 48,
+      "instructions_sha256": "c1b90eed03e071b842522fe787db43f74be114b3610ae009b1479d06d243d0ad"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Tetris;",
+      "method": "rotate",
+      "dex_method_index": 1978,
+      "code_offset": 270908,
+      "code_units": 9,
+      "instructions_sha256": "ba31cd0dfeaf4c930ac46fc145ad2366ca4f5bf7e7191580b465dc4a268a505a"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Tetris;",
+      "method": "setEnd",
+      "dex_method_index": 1979,
+      "code_offset": 270944,
+      "code_units": 27,
+      "instructions_sha256": "40ec51e2b8778f38c884ffac6eed0a2d457abd042cb885971153c227d5093223"
+    },
+    {
+      "class": "Lcom/supersonic/brickgame/Tetris;",
+      "method": "up",
+      "dex_method_index": 1980,
+      "code_offset": 271016,
+      "code_units": 1,
+      "instructions_sha256": "7a2a7c0a81d1bd595dff09b918f8ecb5b5e8493654a4f83496956ed8eb017674"
+    }
+  ],
+  "unmodified_assets": [
+    {
+      "file": "DSDigital.ttf",
+      "apk_path": "assets/fonts/DSDigital.ttf",
+      "sha256": "7402d9353299a49600e34bb1674f3734b4e236ca38e94560600656656c147e36"
+    },
+    {
+      "file": "a1_1.txt",
+      "apk_path": "res/raw/a1_1.txt",
+      "sha256": "fefb3ac27f0de52a3a068c86630a0b9e6807df795c03b520a7266094efcf97ad"
+    },
+    {
+      "file": "a1_2.txt",
+      "apk_path": "res/raw/a1_2.txt",
+      "sha256": "a4229b14250800463a70e0ab98522b9c4bd3edacb9768b8e0778ab53c632b420"
+    },
+    {
+      "file": "a1_3.txt",
+      "apk_path": "res/raw/a1_3.txt",
+      "sha256": "5ac3a78d978871c7673e0b24aac6a66c257e5c463efbf10854dba3ee87be3a73"
+    },
+    {
+      "file": "a1_4.txt",
+      "apk_path": "res/raw/a1_4.txt",
+      "sha256": "e4e65ed31341f633aff579f5d227e846d9a0eb28ec563eb9ca3519ae40949a2c"
+    },
+    {
+      "file": "add.mp3",
+      "apk_path": "res/raw/add.mp3",
+      "sha256": "10da1c5e4d9c0be904b8fe12ff6adafc6c088b6ef00f356273b9d093779edab3"
+    },
+    {
+      "file": "b1_1.txt",
+      "apk_path": "res/raw/b1_1.txt",
+      "sha256": "8ead93604203c93a1c8bc564b438701f61d8e3550d3c85f80973d6af5f8a4842"
+    },
+    {
+      "file": "b1_2.txt",
+      "apk_path": "res/raw/b1_2.txt",
+      "sha256": "7518e94c1f4eab68f7647890ff6319dcc9ef528838600b4a78c4d2aa77fbe74c"
+    },
+    {
+      "file": "b1_3.txt",
+      "apk_path": "res/raw/b1_3.txt",
+      "sha256": "4141695c3a409c0ae6c75a3218376280422e969049e275bd4baddd42def2e5cd"
+    },
+    {
+      "file": "b1_4.txt",
+      "apk_path": "res/raw/b1_4.txt",
+      "sha256": "e82b7ac33c92914f875b784f16cd7921c2b556063fa9f69731c88144635be1d1"
+    },
+    {
+      "file": "bigboom.mp3",
+      "apk_path": "res/raw/bigboom.mp3",
+      "sha256": "41d4a0bfa4b69004b9b571be802705ab84122eb26a0ca4758adac8df06610600"
+    },
+    {
+      "file": "c1_1.txt",
+      "apk_path": "res/raw/c1_1.txt",
+      "sha256": "0298f5632168360ab1bb09f6abce08186bf48b001173869cf0f32a5030bfdc28"
+    },
+    {
+      "file": "c1_2.txt",
+      "apk_path": "res/raw/c1_2.txt",
+      "sha256": "73f64ca9016269db95eb0753a6b883c5e693bdb1af5aa6bc1e63a94087d4b136"
+    },
+    {
+      "file": "c1_3.txt",
+      "apk_path": "res/raw/c1_3.txt",
+      "sha256": "997523e40faa6f1615d3bf7d007d727013fff5402131eee53daa3d266f8a334b"
+    },
+    {
+      "file": "c1_4.txt",
+      "apk_path": "res/raw/c1_4.txt",
+      "sha256": "f8929e7527e95a04ab7e795d9f79d404d604325bf9424813b221cc13417c71ee"
+    },
+    {
+      "file": "cell.png",
+      "apk_path": "res/drawable-mdpi/cell.png",
+      "sha256": "0c02dd6da2beebc4de4543a1a7b58112308d5ae81a91472e9e829d16ce36e365"
+    },
+    {
+      "file": "change.mp3",
+      "apk_path": "res/raw/change.mp3",
+      "sha256": "7ae53120727682b33440eb4291c31a45f6cfbe8ec1be49466d8bbb8e7954829d"
+    },
+    {
+      "file": "change2.mp3",
+      "apk_path": "res/raw/change2.mp3",
+      "sha256": "04b5f5820022cd37f497d573f490ef5d2bca5e5d5690ed9c6ca68a92c391fe42"
+    },
+    {
+      "file": "d1_1.txt",
+      "apk_path": "res/raw/d1_1.txt",
+      "sha256": "54bc5dd3b83067ced63be9e42e2a09b6a4a7ca5bdbc5346766c620afa004c209"
+    },
+    {
+      "file": "d1_2.txt",
+      "apk_path": "res/raw/d1_2.txt",
+      "sha256": "9e4b05a3c74cef04e05d94310fabbe6a024d5e4a71c79233e70580ddfddf2583"
+    },
+    {
+      "file": "d1_3.txt",
+      "apk_path": "res/raw/d1_3.txt",
+      "sha256": "2dff7029a31b8e04624d378093f628d3b978c5bd7cefb472d83f7b909a72797f"
+    },
+    {
+      "file": "d1_4.txt",
+      "apk_path": "res/raw/d1_4.txt",
+      "sha256": "0005efaa1a004e5877553a212a59aea20ff632932da8797413b28552c3fe91a0"
+    },
+    {
+      "file": "delete.mp3",
+      "apk_path": "res/raw/delete.mp3",
+      "sha256": "26714e8e1d15117ead356a4cb6f74212da65a5da8421c6268a9510b1c216af8c"
+    },
+    {
+      "file": "e1_1.txt",
+      "apk_path": "res/raw/e1_1.txt",
+      "sha256": "6ee2dfaca5640ac90047e7d9349cd2fbfa432ffc1d324351bef75b421252c66c"
+    },
+    {
+      "file": "e1_2.txt",
+      "apk_path": "res/raw/e1_2.txt",
+      "sha256": "713ccd1365fcef0c7e30e53585f746507e88d2b7c7f3a10743aeead4d9bca89a"
+    },
+    {
+      "file": "e1_3.txt",
+      "apk_path": "res/raw/e1_3.txt",
+      "sha256": "f8251230d82bbe32f2a4f35558cc78fc930cf8ad3ba07ae1f9daf5016259698a"
+    },
+    {
+      "file": "e1_4.txt",
+      "apk_path": "res/raw/e1_4.txt",
+      "sha256": "08e474d5f15e1ee47d3cbae4710aab8db058fab0a36b5ca8e7cf0c3518139a7c"
+    },
+    {
+      "file": "empty.png",
+      "apk_path": "res/drawable-mdpi/empty.png",
+      "sha256": "e0be06e8a0458fce07d7445832860404d9a47015142d4c18e6a566ed83e01554"
+    },
+    {
+      "file": "hiscore.png",
+      "apk_path": "res/drawable/hiscore.png",
+      "sha256": "ce2feecc32ead70820eee44b4c0bf50d5f65076bcb68f45f3a585414377f6e70"
+    },
+    {
+      "file": "level.png",
+      "apk_path": "res/drawable/level.png",
+      "sha256": "a4c227263b2a873652cbd785c6a611f0f08302d3692cdd0cb20e1385b6f73ebb"
+    },
+    {
+      "file": "music.png",
+      "apk_path": "res/drawable/music.png",
+      "sha256": "85c39bab5b2dc29fc1235b211cc17c248a717f5f7ceadcad153b38e78d39155c"
+    },
+    {
+      "file": "next.mp3",
+      "apk_path": "res/raw/next.mp3",
+      "sha256": "0d00407361cf3236da00d7470508c92090861803a0eea732bd2e396ff8e9b339"
+    },
+    {
+      "file": "pause.mp3",
+      "apk_path": "res/raw/pause.mp3",
+      "sha256": "1142c4a0b86f83c573fa77440fb886fbdc2f1dc1ee4819f20dede5d204fc2cbe"
+    },
+    {
+      "file": "pause.png",
+      "apk_path": "res/drawable/pause.png",
+      "sha256": "cb8887148f894e70e92e3c6f2961d8e29776a7c6c4afadc2d7534c29a48fbb11"
+    },
+    {
+      "file": "score.png",
+      "apk_path": "res/drawable/score.png",
+      "sha256": "00bf8b217542ba6bce206037fcc87f0385e50ba29a765c9b99336207326f9cfa"
+    },
+    {
+      "file": "sndoff.mp3",
+      "apk_path": "res/raw/sndoff.mp3",
+      "sha256": "3a7702f54af277c32489235bdc7c4d226d30329189735f313afbd05a41f64e2e"
+    },
+    {
+      "file": "sndon.mp3",
+      "apk_path": "res/raw/sndon.mp3",
+      "sha256": "2a1541cc42c3b823844014c4da060d7c8a00967ee6bcf5ee91f2e1f0300bd565"
+    },
+    {
+      "file": "speed.png",
+      "apk_path": "res/drawable/speed.png",
+      "sha256": "4e82cc7dadc3522600495a6f5c40868381de3092c5112cb071066ef5b91f0146"
+    },
+    {
+      "file": "splash.txt",
+      "apk_path": "res/raw/splash.txt",
+      "sha256": "6ca591fc6334485c837749a9c0a4f35053910e5c3567dbc240e37c3061f3a57a"
+    },
+    {
+      "file": "start.mp3",
+      "apk_path": "res/raw/start.mp3",
+      "sha256": "252efddc642caa2b3fb003931d256f78c7f32bc47b41ae30af9931046f7ee564"
+    },
+    {
+      "file": "wall.mp3",
+      "apk_path": "res/raw/wall.mp3",
+      "sha256": "bec6e9a5d0581e54639e42ad3387d94261eeebcfc2c44bb86faf52a62b92192b"
+    }
+  ]
+}

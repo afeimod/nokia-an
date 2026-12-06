@@ -17,18 +17,24 @@ package javax.microedition.lcdui.overlay;
 
 import android.content.Context;
 import android.graphics.Canvas;
+import android.graphics.ColorMatrixColorFilter;
+import android.graphics.Paint;
 import android.util.AttributeSet;
 import android.view.View;
 
 import java.util.ArrayList;
 
 import javax.microedition.lcdui.graphics.CanvasWrapper;
+import javax.microedition.lcdui.graphics.LcdColorMatrix;
 
 public class OverlayView extends View {
 
 	private final CanvasWrapper graphics;
 	private final ArrayList<Layer> layers = new ArrayList<>();
 	private boolean visible;
+	private boolean hostLcdColorEnabled;
+	private final Paint hostLcdPaint = new Paint();
+	private LcdColorMatrix appliedHostLcdColor;
 	private int x;
 	private int y;
 
@@ -45,12 +51,33 @@ public class OverlayView extends View {
 	protected void onDraw(Canvas canvas) {
 		if (!visible) return;
 		int save = canvas.save();
-		canvas.translate(x, y);
-		graphics.bind(canvas);
-		for (Layer layer : layers) {
-			layer.paint(graphics);
+		try {
+			// Inline Canvas branches bypass ancestor layers to preserve SurfaceView CLEAR holes.
+			// Forms/TextBoxes keep this disabled because their parent already colors the content.
+			if (hostLcdColorEnabled) {
+				LcdColorMatrix matrix = javax.microedition.lcdui.Canvas.getHostLcdColorTransform();
+				if (!matrix.isIdentity()) {
+					if (appliedHostLcdColor != matrix) {
+						hostLcdPaint.setColorFilter(new ColorMatrixColorFilter(matrix.toAndroid()));
+						appliedHostLcdColor = matrix;
+					}
+					canvas.saveLayer(0, 0, getWidth(), getHeight(), hostLcdPaint);
+				}
+			}
+			canvas.translate(x, y);
+			graphics.bind(canvas);
+			for (Layer layer : layers) {
+				layer.paint(graphics);
+			}
+		} finally {
+			canvas.restoreToCount(save);
 		}
-		canvas.restoreToCount(save);
+	}
+
+	/** UI thread: enable only for an inline Canvas sibling of a SurfaceView subtree. */
+	public void setHostLcdColorEnabled(boolean enabled) {
+		hostLcdColorEnabled = enabled;
+		postInvalidate();
 	}
 
 	public void setLocation(int x, int y) {

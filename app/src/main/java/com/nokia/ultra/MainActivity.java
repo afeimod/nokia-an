@@ -96,6 +96,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
   private volatile int pageEpoch;
   private String themeFont = "system";
   private String lcdRotationMode = "auto";
+  private int lcdCornerRadius = LcdAppearancePolicy.DEFAULT_RADIUS;
   private int lcdRotation, lcdSensorRotation;
   private OrientationEventListener lcdOrientationListener;
   private final LcdAutoRotationPolicy lcdAutoRotation = new LcdAutoRotationPolicy();
@@ -131,6 +132,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
   private static final int WALLPAPER_IMAGE = 6030, WALLPAPER_VIDEO = 6031;
   private static final int MEDIA_FILES = 6032, MEDIA_PERMISSION = 6033, SOUND_FILE = 6034;
   private static final int CALL_BACKGROUND_IMAGE = 6035, THEME_FONT_FILE = 6036;
+  private static final int PACKAGE_FILE = 6037;
   private Bitmap callBackgroundBitmap;
   private Surface videoSurface;
   private CameraPanel camera;
@@ -146,6 +148,10 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
   private int taskSwitcherIndex;
   private final ArrayList<TaskSession> taskSwitcherSnapshot = new ArrayList<>();
   private FrameLayout javaViewport;
+  private BrickGameView brickGame;
+  private String brickHeld = "";
+  private long brickTapSerial;
+  private final Map<String, Integer> brickPressedKeys = new LinkedHashMap<>();
   private EditText editing;
   private LinearLayout keyboard;
   private final ArrayList<EditText> formFields = new ArrayList<>();
@@ -163,7 +169,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       top = 0xff155aab,
       bottom = 0xff5cc49f;
   private final String[] mainItems = {
-    "信息", "名片夹", "日历", "影音工具", "工具", "连接功能", "游戏", "备忘录", "浏览器", "文件管理", "帮助"
+    "信息", "名片夹", "日历", "影音工具", "工具", "连接功能", "游戏", "砖块模拟器", "备忘录", "浏览器", "文件管理", "帮助"
   };
   private final String[] tools = {
     "程序管理", "存储卡", "传送", "情景模式", "设置", "主题模式", "目录", "单键拨号", "向导", "定位", "导航仪", "标记", "计算器", "闹钟"
@@ -185,6 +191,8 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     lcdRotationMode =
         LcdDisplayPolicy.normalizeMode(getPreferences(0).getString("lcd-rotation", "auto"));
     lcdRotation = LcdDisplayPolicy.rotation(lcdRotationMode, 0);
+    lcdCornerRadius = LcdAppearancePolicy.normalizeRadius(
+        getPreferences(0).getInt("lcd-corner-radius", LcdAppearancePolicy.DEFAULT_RADIUS));
     themeFont = ThemeTypography.normalizeKey(getPreferences(0).getString("theme_font", "system"));
     muted = getPreferences(0).getBoolean("muted", false);
     keyVibration = getPreferences(0).getBoolean("key-vibration", true);
@@ -205,12 +213,14 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     lcd = new LcdViewportLayout(this);
     lcdScreenFilter = loadLcdScreenFilter();
     lcd.setScreenFilter(lcdScreenFilter);
+    LcdRuntimeColorBridge.apply(lcdScreenFilter);
     lcd.setBackgroundColor(Color.BLACK);
     lcd.setClipToOutline(true);
     lcd.setOutlineProvider(
         new ViewOutlineProvider() {
           public void getOutline(View v, Outline o) {
-            o.setRoundRect(0, 0, v.getWidth(), v.getHeight(), 12);
+            o.setRoundRect(0, 0, v.getWidth(), v.getHeight(),
+                LcdAppearancePolicy.radiusForBounds(lcdCornerRadius, v.getWidth(), v.getHeight()));
           }
         });
     shell.addView(lcd);
@@ -318,6 +328,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     restoreLcdGeometry();
     cellular.start();
     soundEffects.onResume();
+    if (brickGame != null && overlay == null) brickGame.onHostResume();
     if (browser != null) browser.onResume();
     if (mediaPanel != null) mediaPanel.onResume();
     updateBackdropPlayback();
@@ -346,6 +357,8 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     cellular.stop();
     soundEffects.onPause();
     shell.cancelHold();
+    releaseBrickInput();
+    if (brickGame != null) brickGame.onHostPause();
     if (browser != null) browser.onPause();
     detachNativeSurface();
     if (camera != null) camera.close();
@@ -428,6 +441,31 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     }
     if (req == MEDIA_FILES) {
       if (result == RESULT_OK && data != null) importMediaFiles(data);
+      enterImmersiveMode();
+      return;
+    }
+    if (req == PACKAGE_FILE) {
+      if (result == RESULT_OK && data != null && data.getData() != null) {
+        Uri uri = data.getData();
+        String name = uri.getLastPathSegment();
+        try (android.database.Cursor cursor = getContentResolver().query(uri,
+            new String[] {OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+          if (cursor != null && cursor.moveToFirst()) name = cursor.getString(0);
+        } catch (RuntimeException e) {
+          android.util.Log.w("PackagePicker", "Cannot read package display name", e);
+        }
+        if (!isInstallPackageName(name))
+          notice("不支持的软件包", "请选择 SIS / SISX / JAR / JAD / .n-gage 或 N-Gage ZIP。");
+        else if (name.toLowerCase(Locale.ROOT).endsWith(".jad"))
+          sheetContent("选择 Java 安装包", "JAD 需要同时读取同目录的 JAR。单文件选择器只授权当前文件；请直接选择 JAR，或从已授权目录的内屏文件管理打开 JAD。",
+              new String[] {"选择 JAR", "内屏文件管理"},
+              new Runnable[] {this::chooseInstallPackage, () -> push(() -> fileRoots(""))});
+        else {
+          final DeviceServices.Row selected = new DeviceServices.Row(
+              name, "软件安装包", uri.toString());
+          push(() -> installPackage(selected));
+        }
+      }
       enterImmersiveMode();
       return;
     }
@@ -616,6 +654,11 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     parkActiveTask();
     if (!hasLiveRuntimeTask()) stopRuntime();
     snakeView = null;
+    releaseBrickInput();
+    if (brickGame != null) {
+      brickGame.release();
+      brickGame = null;
+    }
     if (camera != null) {
       camera.close();
       camera = null;
@@ -886,8 +929,8 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       labels.add("游戏设置");
       callbacks.add(() -> push(selectedGame == null
           ? this::gameSettings : () -> gameTypeSettings(selectedGame.key.startsWith("java:"))));
-      labels.add("安装 SIS / Java");
-      callbacks.add(() -> push(() -> fileRoots("")));
+      labels.add("安装 SIS / Java / N-Gage");
+      callbacks.add(() -> push(this::installationCenter));
       labels.add("刷新游戏");
       callbacks.add(
           () -> {
@@ -1129,6 +1172,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       selectFormControl(selected);
     }
     if (cancel != null) cancel.run();
+    if (brickGame != null && resumed) brickGame.onHostResume();
   }
 
   private void notice(String name, String text) {
@@ -1150,6 +1194,8 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     final boolean mediaRoot = floatingMediaMenu && parentMenu == null && hasSubmenus;
     if (mediaRoot) mediaMenuRoot = () -> sheetContent(name, text, labels, run);
     dismissOverlay();
+    releaseBrickInput();
+    if (brickGame != null) brickGame.onHostPause();
     overlay = new FrameLayout(this);
     overlay.setClickable(true);
     overlay.setBackgroundColor(ttpodScreen ? 0x33000000 : 0x99000014);
@@ -1427,6 +1473,9 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       case "游戏":
         runtimeManager();
         break;
+      case "砖块模拟器":
+        brickGamePage();
+        break;
       case "贪吃蛇":
         snakePage();
         break;
@@ -1599,7 +1648,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
   }
 
   private void viewFile(DeviceServices.Row row) {
-    if (row.title.toLowerCase(Locale.ROOT).matches(".*\\.(sis|sisx|jar|jad)$")) {
+    if (isInstallPackageName(row.title)) {
       installPackage(row);
       return;
     }
@@ -3989,7 +4038,11 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
           preferences.getInt("lcd-filter-warmth", defaults.warmth),
           preferences.getInt("lcd-filter-vignette", defaults.vignette),
           preferences.getInt("lcd-filter-glare", defaults.glare),
-          preferences.getInt("lcd-filter-pitch", defaults.pitch));
+          preferences.getInt("lcd-filter-pitch", defaults.pitch),
+          preferences.getString("lcd-filter-style", defaults.style),
+          preferences.getInt("lcd-filter-glass", defaults.glassThickness),
+          preferences.getInt("lcd-filter-frost", defaults.frost),
+          preferences.getInt("lcd-filter-noise", defaults.noise));
     } catch (ClassCastException e) {
       return defaults;
     }
@@ -4006,12 +4059,17 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
         .putInt("lcd-filter-warmth", lcdScreenFilter.warmth)
         .putInt("lcd-filter-vignette", lcdScreenFilter.vignette)
         .putInt("lcd-filter-glare", lcdScreenFilter.glare)
-        .putInt("lcd-filter-pitch", lcdScreenFilter.pitch).apply();
+        .putInt("lcd-filter-pitch", lcdScreenFilter.pitch)
+        .putString("lcd-filter-style", lcdScreenFilter.style)
+        .putInt("lcd-filter-glass", lcdScreenFilter.glassThickness)
+        .putInt("lcd-filter-frost", lcdScreenFilter.frost)
+        .putInt("lcd-filter-noise", lcdScreenFilter.noise).apply();
   }
 
   private void setLcdScreenFilter(LcdScreenFilter filter, boolean save) {
     lcdScreenFilter = filter;
     lcd.setScreenFilter(filter);
+    LcdRuntimeColorBridge.apply(filter);
     if (save) saveLcdScreenFilter();
   }
 
@@ -4026,8 +4084,10 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
   private void lcdScreenFilterSettings() {
     List<DeviceServices.Row> rows = new ArrayList<>();
     rows.add(new DeviceServices.Row("滤镜开关", lcdScreenFilter.enabled ? "已启用" : "已关闭", "enabled"));
-    rows.add(new DeviceServices.Row("屏幕风格",
+    rows.add(new DeviceServices.Row("质感预设",
         LcdScreenFilter.presetLabel(lcdScreenFilter.preset), "preset"));
+    rows.add(new DeviceServices.Row("渲染风格",
+        LcdScreenFilter.styleLabel(lcdScreenFilter.style), "style"));
     for (LcdScreenFilter.Control control : LcdScreenFilter.Control.values())
       rows.add(new DeviceServices.Row(control.label, lcdFilterValue(control), control.name()));
     rows.add(new DeviceServices.Row("预览与说明", "全 LCD 生效 · 参数自动保存", "preview"));
@@ -4040,6 +4100,9 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
           break;
         case "preset":
           push(this::lcdScreenFilterPresets);
+          break;
+        case "style":
+          push(this::lcdRenderStyles);
           break;
         case "preview":
           push(() -> lcdScreenFilterControl(LcdScreenFilter.Control.STRENGTH));
@@ -4057,14 +4120,40 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
   }
 
   private void lcdScreenFilterPresets() {
-    List<DeviceServices.Row> rows = Arrays.asList(
-        new DeviceServices.Row("经典 TFT", "RGB 栅格、轻微纹理与背光", LcdScreenFilter.TFT),
-        new DeviceServices.Row("柔和 IPS", "轻纹理、柔和反光与边缘层次", LcdScreenFilter.IPS),
-        new DeviceServices.Row("复古 STN", "较粗纹理、暖色与雾感", LcdScreenFilter.STN));
+    List<DeviceServices.Row> rows = new ArrayList<>();
+    for (String id : LcdScreenFilter.presetIds()) {
+      String detail;
+      switch (id) {
+        case LcdScreenFilter.OFF: detail = "关闭滤镜并恢复默认参数"; break;
+        case LcdScreenFilter.TFT: detail = "RGB 栅格、轻微纹理与背光"; break;
+        case LcdScreenFilter.IPS: detail = "轻纹理、柔和反光与边缘层次"; break;
+        case LcdScreenFilter.STN: detail = "较粗纹理、暖色与雾感"; break;
+        case LcdScreenFilter.GLASS: detail = "玻璃厚边、表面反射与细微纹理"; break;
+        case LcdScreenFilter.GREEN_LCD: detail = "经典绿色单色像素与玻璃表面"; break;
+        case LcdScreenFilter.AMBER_LCD: detail = "琥珀单色、扫描纹理与细噪点"; break;
+        default: detail = "早期诺基亚的低对比绿灰屏";
+      }
+      rows.add(new DeviceServices.Row(LcdScreenFilter.presetLabel(id), detail, id));
+    }
     list("LCD屏幕风格", rows, row -> {
       setLcdScreenFilter(LcdScreenFilter.preset(row.key), true);
       back();
     }, this::lcdScreenFilterPresets);
+    foot("应用", this::accept, "返回", this::back);
+  }
+
+  private void lcdRenderStyles() {
+    List<DeviceServices.Row> rows = new ArrayList<>();
+    for (String style : LcdScreenFilter.styleIds()) {
+      String detail = style.equals(lcdScreenFilter.style) ? "当前渲染风格" : "独立调节；保留玻璃与纹理参数";
+      if (LcdScreenFilter.LOW_COLOR.equals(style)) detail += " · 降低饱和度";
+      rows.add(new DeviceServices.Row(LcdScreenFilter.styleLabel(style), detail, style));
+    }
+    list("LCD渲染风格", rows, row -> {
+      setLcdScreenFilter(lcdScreenFilter.withStyle(row.key).withEnabled(true), true);
+      back();
+    }, this::lcdRenderStyles);
+    for (int i = 0; i < rows.size(); i++) if (rows.get(i).key.equals(lcdScreenFilter.style)) select(i);
     foot("应用", this::accept, "返回", this::back);
   }
 
@@ -4096,7 +4185,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     TextView dark = label("黑底层次  ░ ▒ ▓  Aa", 21, Color.WHITE);
     dark.setBackgroundColor(Color.BLACK);
     form.addView(dark, new LinearLayout.LayoutParams(-1, 36));
-    TextView scope = label("模拟像素栅格、背光与屏幕表面质感，覆盖菜单、网页、视频和游戏。参数自动保存；总强度 0% 为原画。", 15, fg);
+    TextView scope = label("模拟内容颜色与像素、背光、厚玻璃、磨砂微纹和固定细噪点。总强度 0% 为原画；磨砂是表面纹理，不模糊文字。参数自动保存。", 15, fg);
     form.addView(scope, new LinearLayout.LayoutParams(-1, -2));
     scroll.addView(form);
     body.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
@@ -4954,8 +5043,60 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     font.setPadding(12, 0, 0, 0);
     rows.addView(font, new LinearLayout.LayoutParams(-1, 60));
     addChoice(font, () -> push(this::fontSettings));
+    TextView corners = label("屏幕圆角  ›  " + lcdCornerRadius, 23, fg);
+    corners.setPadding(12, 0, 0, 0);
+    rows.addView(corners, new LinearLayout.LayoutParams(-1, 60));
+    addChoice(corners, () -> push(this::lcdCornerSettings));
+    TextView material = label("LCD 质感与风格  ›", 23, fg);
+    material.setPadding(12, 0, 0, 0);
+    rows.addView(material, new LinearLayout.LayoutParams(-1, 60));
+    addChoice(material, () -> push(this::lcdScreenFilterSettings));
     select(theme);
     foot("应用", this::accept, "返回", this::back);
+  }
+
+  private void setLcdCornerRadius(int radius) {
+    lcdCornerRadius = LcdAppearancePolicy.normalizeRadius(radius);
+    getPreferences(0).edit().putInt("lcd-corner-radius", lcdCornerRadius).apply();
+    lcd.invalidateOutline();
+    lcd.invalidate();
+  }
+
+  private void lcdCornerSettings() {
+    base("屏幕圆角", this::lcdCornerSettings);
+    LinearLayout form = vertical();
+    form.setPadding(12, 12, 12, 12);
+    TextView value = label("圆角半径  " + lcdCornerRadius, 25, fg);
+    form.addView(value, new LinearLayout.LayoutParams(-1, 44));
+    SeekBar slider = new SeekBar(this);
+    slider.setContentDescription("屏幕圆角半径");
+    slider.setMax(LcdAppearancePolicy.MAX_RADIUS);
+    slider.setProgress(lcdCornerRadius);
+    form.addView(slider, new LinearLayout.LayoutParams(-1, 48));
+    TextView guide = label("0 为直角；拖动或左右键调节。实时应用到整块 LCD，自动保存，旋转后保留。", 20, fg);
+    form.addView(guide, new LinearLayout.LayoutParams(-1, -2));
+    body.addView(form, new FrameLayout.LayoutParams(-1, -1));
+    slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+      public void onProgressChanged(SeekBar bar, int progress, boolean user) {
+        if (!user) return;
+        setLcdCornerRadius(progress);
+        value.setText("圆角半径  " + lcdCornerRadius);
+      }
+      public void onStartTrackingTouch(SeekBar bar) {}
+      public void onStopTrackingTouch(SeekBar bar) {}
+    });
+    pageDirection = direction -> {
+      if ("LEFT".equals(direction) || "RIGHT".equals(direction)) {
+        setLcdCornerRadius(lcdCornerRadius + ("LEFT".equals(direction) ? -1 : 1));
+        slider.setProgress(lcdCornerRadius);
+        value.setText("圆角半径  " + lcdCornerRadius);
+      }
+    };
+    foot("默认", () -> {
+      setLcdCornerRadius(LcdAppearancePolicy.DEFAULT_RADIUS);
+      slider.setProgress(lcdCornerRadius);
+      value.setText("圆角半径  " + lcdCornerRadius);
+    }, "返回", this::back);
   }
 
   private void iconStyles() {
@@ -5287,6 +5428,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
   private void setMuted(boolean value) {
     muted = value;
     getPreferences(0).edit().putBoolean("muted", muted).apply();
+    if (brickGame != null) brickGame.setMuted(muted);
     soundEffects.setMuted(muted);
     if (mediaPanel != null) mediaPanel.setMuted(muted);
     if (bootPlayer != null) bootPlayer.setVolume(muted ? 0 : 1, muted ? 0 : 1);
@@ -5465,6 +5607,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     if (browser != null) browser.releaseInputForOverlay();
     browserHeld = "";
     releaseRuntimeInput();
+    releaseBrickInput();
     if (!mediaHeld.isEmpty()) {
       if (mediaPanel != null) mediaPanel.handleKey(mediaHeld, false);
       mediaHeld = "";
@@ -5480,6 +5623,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     }
     releaseTaskInputForOverlay();
     dismissOverlay();
+    if (brickGame != null) brickGame.onHostPause();
     taskSwitcherSnapshot.clear();
     taskSwitcherSnapshot.addAll(tasks);
     taskSwitcherOpen = true;
@@ -6165,7 +6309,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
             }
             rows.add(
                 new DeviceServices.Row(
-                    "安装 SIS / Java", "SIS / SISX / JAR / JAD · SD 卡与模拟盘", "files"));
+                    "安装 SIS / Java / N-Gage", "SIS / SISX / JAR / JAD / .n-gage / ZIP", "files"));
             handler.post(
                 () -> {
                   if (installedCatalogDestroyed || isDestroyed() || isFinishing()) return;
@@ -6205,7 +6349,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
   private void showRuntimeManager() {
     ArrayList<DeviceServices.Row> initialRows = new ArrayList<>();
     initialRows.add(new DeviceServices.Row("贪吃蛇", "内置游戏", "snake"));
-    initialRows.add(new DeviceServices.Row("安装 SIS / Java", "从文件管理安装游戏与程序", "files"));
+    initialRows.add(new DeviceServices.Row("安装 SIS / Java / N-Gage", "从文件管理安装游戏与程序", "files"));
     folder("游戏", cachedGames == null ? initialRows : cachedGames, cachedGameIcons, this::openGame);
     currentPage = this::runtimeManager;
     watchInstalledCatalogPage(this::showRuntimeManager);
@@ -6215,7 +6359,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
 
   private void openGame(DeviceServices.Row row) {
     if ("snake".equals(row.key)) push(this::snakePage);
-    else if ("files".equals(row.key)) push(() -> fileRoots(""));
+    else if ("files".equals(row.key)) push(this::installationCenter);
     else if (row.key.startsWith("sis:"))
       startSymbian(Integer.parseInt(row.key.substring(4)), row.title);
     else if (row.key.startsWith("java:")) startJava(row.key.substring(5), row.title);
@@ -6406,9 +6550,46 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     return error.getMessage() == null ? error.toString() : error.getMessage();
   }
 
+  private static boolean isInstallPackageName(String name) {
+    if (name == null) return false;
+    String lower = name.toLowerCase(Locale.ROOT);
+    return InstallPackagePolicy.acceptsFileName(name) || lower.endsWith(".jar") || lower.endsWith(".jad");
+  }
+
+  private void installationCenter() {
+    list("安装 SIS / Java / N-Gage", Arrays.asList(
+        new DeviceServices.Row("选择 SIS / Java 安装包", "SIS / SISX / JAR / JAD", "package"),
+        new DeviceServices.Row("安装 N-Gage 游戏", ".n-gage / ZIP · 自动识别、导入并打开客户端", "ngage"),
+        new DeviceServices.Row("继续 N-Gage 安装", "打开预置客户端，处理已导入的游戏包", "continue-ngage"),
+        new DeviceServices.Row("从内屏文件管理选择", "手机文件、已授权目录与模拟盘", "files"),
+        new DeviceServices.Row("N-Gage 安装说明", "N-Gage 2 客户端与一代游戏兼容性", "help")), row -> {
+      if ("files".equals(row.key)) push(() -> fileRoots(""));
+      else if ("continue-ngage".equals(row.key)) startSymbian(0x20003B78, "N-Gage");
+      else if ("help".equals(row.key)) notice("N-Gage 安装",
+          "支持选择 .n-gage 或含安装包的 ZIP，自动导入模拟 E: 盘并打开预置 N-Gage 2 客户端继续安装。"
+              + "客户端里的确认和兼容性提示仍由原程序处理。\n\n"
+              + "一代 N-Gage 的 system/apps 目录游戏需要 EKA1 固件；当前 5320 是 EKA2，不能直接运行一代游戏。");
+      else chooseInstallPackage();
+    }, this::installationCenter);
+    foot("选择", this::accept, "返回", this::back);
+  }
+
+  private void chooseInstallPackage() {
+    if (!canModifyGamePackages("安装")) return;
+    Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT)
+        .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+    try {
+      startActivityForResult(picker, PACKAGE_FILE);
+    } catch (ActivityNotFoundException e) {
+      push(() -> fileRoots(""));
+      notice("选择安装包", "设备没有系统文件选择器，请从内屏文件管理选择安装包。");
+    }
+  }
+
   private void installPackage(DeviceServices.Row row) {
     base("安装程序", () -> installPackage(row));
-    textPage(row.title + "\n\n安装到 5320 / Java 私有环境。安装完成后可在“游戏”文件夹运行。");
+    textPage(row.title + "\n\nSIS / Java 安装到私有运行环境；N-Gage 包自动识别并交给预置客户端。安装后的程序可在“游戏”文件夹运行。");
     foot(
         "安装",
         () -> {
@@ -6447,6 +6628,9 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
           if (sibling.isFile()) source = sibling.getAbsolutePath();
         } else {
           Uri selected = Uri.parse(row.key);
+          List<String> segments = selected.getPathSegments();
+          if (segments.size() < 2 || !"tree".equals(segments.get(0)))
+            throw new IOException("单文件授权无法读取同目录 JAR；请直接选择 JAR，或从已授权目录打开 JAD");
           String id = DocumentsContract.getDocumentId(selected);
           int slash = id.lastIndexOf('/');
           if (slash >= 0) {
@@ -6495,14 +6679,22 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
             if (nativeRunning || javaRunning || nativeClosePending || javaClosePending)
               throw new IOException("游戏仍在运行，尚未安装软件包");
             staged = stagePackage(row);
-            String result;
-            if (row.title.toLowerCase(Locale.ROOT).matches(".*\\.(sis|sisx)$")) {
-              eka.prepare((stage, done, total) -> {});
-              result = eka.install(staged);
+            String message;
+            int clientUid;
+            if (row.title.toLowerCase(Locale.ROOT).matches(".*[.](jar|jad)$")) {
+              message = installJava(staged);
+              clientUid = 0;
             } else {
-              result = installJava(staged);
+              EkaRuntime.Progress progress = (stage, done, total) -> handler.post(() -> {
+                if (epoch == pageEpoch) title.setText(stage);
+              });
+              eka.prepare(progress);
+              EkaRuntime.InstallResult installed = eka.installAuto(staged, progress);
+              message = installed.message;
+              clientUid = installed.requiresClientLaunch ? installed.clientUid : 0;
             }
-            String message = result;
+            final String installedMessage = message;
+            final int pendingClientUid = clientUid;
             handler.post(
                 () -> {
                   runtimePackageBusy = false;
@@ -6510,10 +6702,16 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
                   invalidateInstalledApps();
                   if (epoch != pageEpoch && "游戏".equals(pageName) && !nativeRunning && !javaRunning)
                     runtimeManager();
-                  if (epoch == pageEpoch)
+                  if (pendingClientUid != 0) {
+                    // The client, rather than a fabricated host success, owns .n-gage installation.
+                    if (epoch == pageEpoch && resumed) startSymbian(pendingClientUid, "N-Gage");
+                    else sheetContent("N-Gage 安装包已导入", installedMessage,
+                        new String[] {"继续安装", "稍后"},
+                        new Runnable[] {() -> push(() -> startSymbian(pendingClientUid, "N-Gage")), () -> {}});
+                  } else if (epoch == pageEpoch)
                     sheetContent(
                         "安装完成",
-                        message,
+                        installedMessage,
                         new String[] {"打开游戏文件夹", "关闭"},
                         new Runnable[] {this::runtimeManager, () -> installPackage(row)});
                 });
@@ -7396,6 +7594,8 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
           return;
         }
       }
+      if (brickGame != null && (key.equals("LEFT") || key.equals("RIGHT"))
+          && scrollReadingPage(overlay, key)) return;
       if (key.equals("SOFT_RIGHT") || key.equals("CLEAR") || key.equals("END")) {
         if (!key.equals("END") && overlayMenuBack != null) overlayMenuBack.run();
         else dismissOverlay();
@@ -7440,6 +7640,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       }
       return;
     }
+    if (brickCommand(key)) return;
     if (key.equals("END") && camera != null && camera.handleKey("BACK")) return;
     if (camera != null && camera.handleKey(key)) return;
     if (browserKey(key, true)) {
@@ -7685,6 +7886,18 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       case KeyEvent.KEYCODE_DPAD_RIGHT:
         value = "RIGHT";
         break;
+      case KeyEvent.KEYCODE_STAR:
+        value = "*";
+        break;
+      case KeyEvent.KEYCODE_POUND:
+        value = "#";
+        break;
+      case KeyEvent.KEYCODE_CALL:
+        value = "CALL";
+        break;
+      case KeyEvent.KEYCODE_ENDCALL:
+        value = "END";
+        break;
       case KeyEvent.KEYCODE_SOFT_LEFT:
         value = "SOFT_LEFT";
         break;
@@ -7703,6 +7916,18 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
           value = "" + (event.getKeyCode() - KeyEvent.KEYCODE_0);
     }
     if (value.isEmpty()) return super.dispatchKeyEvent(event);
+    if (powered && !booting && overlay == null && !taskSwitcherOpen && brickGame != null
+        && brickKeyCode(value) != KeyEvent.KEYCODE_UNKNOWN) {
+      if (event.getAction() == KeyEvent.ACTION_DOWN) {
+        if (event.getRepeatCount() == 0) {
+          playKeySound();
+          keyHaptic(false);
+          shell.pulse(value);
+          brickKey(value, true);
+        }
+      } else if (event.getAction() == KeyEvent.ACTION_UP) brickKey(value, false);
+      return true;
+    }
     if (powered
         && !booting
         && overlay == null
@@ -7744,6 +7969,111 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     } else if (event.getAction() == KeyEvent.ACTION_UP
         && (value.equals("POWER") || shell.pressed.equals("POWER"))) shell.endHold(false);
     return true;
+  }
+
+  private void brickGamePage() {
+    if (brickGame != null && "砖块模拟器".equals(pageName)) return;
+    runtimeBase("砖块模拟器", this::brickGamePage);
+    brickGame = new BrickGameView(this);
+    brickGame.setMuted(muted);
+    body.addView(brickGame, new FrameLayout.LayoutParams(-1, -1));
+    leftAction = () -> tapBrickKey("SOFT_LEFT");
+    rightAction = this::brickGameOptions;
+    acceptAction = () -> tapBrickKey("OK");
+    optionAction = this::brickGameOptions;
+    if (!resumed) brickGame.onHostPause();
+    else brickGame.onHostResume();
+    if (!getPreferences(0).getBoolean("brick-help-seen", false)) brickGameHelp();
+  }
+
+  private void brickGameHelp() {
+    sheetContent("砖块模拟器 · 按键帮助",
+        "原版五合一：A 方块 / B 赛车 / C 贪吃蛇 / D 打砖块 / E 过河。\n\n"
+            + "选择画面：5 或确认键切换 A–E；上下或 2/8 调速度，左右或 4/6 调级别；左软键、拨号键或 0 开始。\n\n"
+            + "游戏中：方向键或 2/4/6/8 移动；5/确认键为旋转、发射或加速；左软键/0 暂停或继续。\n\n"
+            + "1 重看帮助；3 或 # 切声音；7/9 重新选游戏；* 为动作。右软键/C 打开选项。菜单键回主菜单，挂机键回待机，长按电源仍打开电源菜单。\n\n"
+            + "帮助、选项或切后台会暂停，返回后按左软键/0 继续。",
+        new String[] {"知道了"}, new Runnable[] {
+          () -> getPreferences(0).edit().putBoolean("brick-help-seen", true).apply()});
+  }
+
+  private void brickGameOptions() {
+    if (brickGame == null) return;
+    sheet("砖块模拟器", new String[] {"返回游戏", "按键帮助", "重新选游戏",
+        brickGame.isSoundEnabled() ? "关闭游戏声音" : "开启游戏声音", "退出"},
+        new Runnable[] {() -> {}, this::brickGameHelp, this::confirmBrickReset,
+            () -> { if (brickGame != null) brickGame.toggleSound(); }, this::back});
+  }
+
+  private void confirmBrickReset() {
+    sheetContent("重新选游戏", "结束当前局，返回 A–E 选择画面？最高分会保留。",
+        new String[] {"重新选择", "取消"}, new Runnable[] {
+          () -> { if (brickGame != null) brickGame.resetToMenu(); }, () -> {}});
+  }
+
+  private int brickKeyCode(String key) {
+    switch (key) {
+      case "UP": case "2": return KeyEvent.KEYCODE_DPAD_UP;
+      case "DOWN": case "8": return KeyEvent.KEYCODE_DPAD_DOWN;
+      case "LEFT": case "4": return KeyEvent.KEYCODE_DPAD_LEFT;
+      case "RIGHT": case "6": return KeyEvent.KEYCODE_DPAD_RIGHT;
+      case "OK": case "POWER": case "5": case "*": return KeyEvent.KEYCODE_DPAD_CENTER;
+      case "SOFT_LEFT": case "CALL": case "0": return KeyEvent.KEYCODE_SOFT_LEFT;
+      default: return KeyEvent.KEYCODE_UNKNOWN;
+    }
+  }
+
+  private boolean brickKey(String key, boolean down) {
+    return brickKey(key, down, "key:" + key);
+  }
+
+  private boolean brickKey(String key, boolean down, String owner) {
+    if (brickGame == null) return false;
+    int code = brickKeyCode(key);
+    if (code == KeyEvent.KEYCODE_UNKNOWN) return false;
+    if (down) {
+      if (overlay != null || !resumed) return false;
+      if (brickPressedKeys.containsKey(owner)) return true;
+      // Touch pointers, hardware keys and aliases independently own the same original control.
+      boolean alreadyDown = brickPressedKeys.containsValue(code);
+      brickPressedKeys.put(owner, code);
+      return alreadyDown || brickGame.keyDown(code);
+    }
+    Integer releasedCode = brickPressedKeys.remove(owner);
+    if (releasedCode == null || brickPressedKeys.containsValue(releasedCode)) return true;
+    return brickGame.keyUp(releasedCode);
+  }
+
+  private void releaseBrickInput() {
+    if (shell != null) shell.releaseBrickTouches();
+    if (brickGame != null)
+      for (Integer code : new HashSet<>(brickPressedKeys.values())) brickGame.keyUp(code);
+    brickPressedKeys.clear();
+    brickHeld = "";
+  }
+
+  private void tapBrickKey(String key) {
+    BrickGameView target = brickGame;
+    String owner = "tap:" + (++brickTapSerial);
+    if (brickKey(key, true, owner)) handler.postDelayed(() -> {
+      if (target == brickGame) brickKey(key, false, owner);
+    }, 90);
+  }
+
+  private boolean brickCommand(String key) {
+    if (brickGame == null) return false;
+    switch (key) {
+      case "1": brickGameHelp(); return true;
+      case "3": case "#": brickGame.toggleSound(); return true;
+      case "7": case "9": confirmBrickReset(); return true;
+      case "SOFT_RIGHT": case "CLEAR": brickGameOptions(); return true;
+      case "CAMERA": case "MEDIA": case "MEDIA_PREVIOUS": case "MEDIA_NEXT":
+      case "PROFILE": brickGameOptions(); return true;
+      default:
+        if (brickKeyCode(key) == KeyEvent.KEYCODE_UNKNOWN) return false;
+        tapBrickKey(key);
+        return true;
+    }
   }
 
   private SnakeView snakeView;
@@ -8308,6 +8638,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       case "连接功能":
         return "↔";
       case "游戏":
+      case "砖块模拟器":
       case "贪吃蛇":
         return "★";
       case "备忘录":
@@ -8346,6 +8677,10 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     final Map<String, Long> browserTouchPressTimes = new LinkedHashMap<>();
     boolean browserTouchGesture;
     int browserEscapePointer = -1;
+    final Map<Integer, String> brickTouchKeys = new LinkedHashMap<>();
+    final Map<Integer, Long> brickTouchPressTimes = new LinkedHashMap<>();
+    boolean brickTouchGesture;
+    int brickEscapePointer = -1;
     boolean holding, fired;
     long pressAt, releaseAt;
     float releaseStrength = 1;
@@ -8425,7 +8760,8 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
               ? HandsetPressMotion.pressAmount(now - pressAt)
               : releaseStrength * HandsetPressMotion.releaseAmount(now - releaseAt);
       String key = holding ? pressed : released;
-      if (!key.isEmpty() && amount > 0 && !browserTouchPressTimes.containsKey(key)) {
+      if (!key.isEmpty() && amount > 0 && !browserTouchPressTimes.containsKey(key)
+          && !brickTouchKeys.containsValue(key)) {
         if (handset.wholePadFeedback(key)) drawRocker(canvas, image, key, amount);
         else drawPressedKey(canvas, image, key, amount);
       }
@@ -8433,6 +8769,14 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
         float touchAmount = HandsetPressMotion.pressAmount(now - touch.getValue());
         if (handset.wholePadFeedback(touch.getKey())) drawRocker(canvas, image, touch.getKey(), touchAmount);
         else drawPressedKey(canvas, image, touch.getKey(), touchAmount);
+        if (now - touch.getValue() < HandsetPressMotion.PRESS_MILLIS) postInvalidateOnAnimation();
+      }
+      for (Map.Entry<Integer, Long> touch : brickTouchPressTimes.entrySet()) {
+        String touchKey = brickTouchKeys.get(touch.getKey());
+        if (touchKey == null) continue;
+        float touchAmount = HandsetPressMotion.pressAmount(now - touch.getValue());
+        if (handset.wholePadFeedback(touchKey)) drawRocker(canvas, image, touchKey, touchAmount);
+        else drawPressedKey(canvas, image, touchKey, touchAmount);
         if (now - touch.getValue() < HandsetPressMotion.PRESS_MILLIS) postInvalidateOnAnimation();
       }
       if ((holding && now - pressAt < HandsetPressMotion.PRESS_MILLIS)
@@ -8523,6 +8867,9 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
         handler.postDelayed(hold, PowerButton.HOLD_MILLIS);
       } else if (key.equals("MENU")) {
         handler.postDelayed(menuHold, TaskPolicy.MENU_HOLD_MILLIS);
+      } else if (powered && !booting && overlay == null && brickKey(key, true)) {
+        brickHeld = key;
+        fired = true;
       } else if (powered && !booting && overlay == null && runtimeKey(key, true)) {
         runtimeHeld = key;
         fired = true;
@@ -8543,6 +8890,11 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
 
     void cancelHold() {
       releaseBrowserTouches();
+      releaseBrickTouches();
+      if (!brickHeld.isEmpty()) {
+        brickKey(brickHeld, false);
+        brickHeld = "";
+      }
       if (!mediaHeld.isEmpty()) {
         if (mediaPanel != null) mediaPanel.handleKey(mediaHeld, false);
         mediaHeld = "";
@@ -8686,9 +9038,89 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       return true;
     }
 
+    private boolean canBeginBrickTouch(String key) {
+      return powered && !booting && overlay == null && !taskSwitcherOpen && brickGame != null
+          && !"POWER".equals(key) && brickKeyCode(key) != KeyEvent.KEYCODE_UNKNOWN;
+    }
+
+    private void beginBrickTouch(MotionEvent event, int index) {
+      String key = handset.keyAt((event.getX(index) - ox) / scale,
+          (event.getY(index) - oy) / scale);
+      int pointer = event.getPointerId(index);
+      if (!canBeginBrickTouch(key) || brickTouchKeys.containsKey(pointer)) return;
+      if (!brickKey(key, true, "touch:" + pointer)) return;
+      brickTouchKeys.put(pointer, key);
+      brickTouchPressTimes.put(pointer, SystemClock.uptimeMillis());
+      playKeySound(); keyHaptic(false); invalidate();
+    }
+
+    private void releaseBrickTouch(int pointer) {
+      String key = brickTouchKeys.remove(pointer);
+      Long started = brickTouchPressTimes.remove(pointer);
+      if (key == null) return;
+      brickKey(key, false, "touch:" + pointer);
+      pulse(key);
+      if (started != null)
+        releaseStrength = Math.max(.35f, HandsetPressMotion.pressAmount(releaseAt - started));
+    }
+
+    private void releaseBrickTouches() {
+      for (Integer pointer : new ArrayList<>(brickTouchKeys.keySet())) releaseBrickTouch(pointer);
+      brickTouchGesture = false;
+      brickEscapePointer = -1;
+    }
+
+    private boolean handleBrickTouch(MotionEvent event) {
+      int action = event.getActionMasked();
+      if (brickEscapePointer >= 0) {
+        int index = event.findPointerIndex(brickEscapePointer);
+        if (action == MotionEvent.ACTION_CANCEL || index < 0) cancelHold();
+        else if (action == MotionEvent.ACTION_MOVE
+            && !pressed.equals(handset.keyAt((event.getX(index) - ox) / scale,
+                (event.getY(index) - oy) / scale))) cancelHold();
+        else if ((action == MotionEvent.ACTION_POINTER_UP || action == MotionEvent.ACTION_UP)
+            && event.getPointerId(event.getActionIndex()) == brickEscapePointer) {
+          boolean valid = pressed.equals(handset.keyAt((event.getX(index) - ox) / scale,
+              (event.getY(index) - oy) / scale));
+          endHold(valid);
+        }
+        return true;
+      }
+      if (action == MotionEvent.ACTION_POINTER_DOWN) {
+        int index = event.getActionIndex();
+        float x = (event.getX(index) - ox) / scale, y = (event.getY(index) - oy) / scale;
+        String key = handset.keyAt(x, y);
+        if ("MENU".equals(key) || "POWER".equals(key)) {
+          int pointer = event.getPointerId(index);
+          cancelHold(); beginHold(key, x, y);
+          brickTouchGesture = true; brickEscapePointer = pointer;
+          return true;
+        }
+        if (canBeginBrickTouch(key)) beginBrickTouch(event, index);
+        else if (!key.isEmpty()) MainActivity.this.key(key);
+      } else if (action == MotionEvent.ACTION_MOVE) {
+        for (Integer pointer : new ArrayList<>(brickTouchKeys.keySet())) {
+          int index = event.findPointerIndex(pointer);
+          if (index < 0 || !brickTouchKeys.get(pointer).equals(handset.keyAt(
+              (event.getX(index) - ox) / scale, (event.getY(index) - oy) / scale)))
+            releaseBrickTouch(pointer);
+        }
+      } else if (action == MotionEvent.ACTION_POINTER_UP) {
+        releaseBrickTouch(event.getPointerId(event.getActionIndex()));
+      } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+        releaseBrickTouches();
+        if (action == MotionEvent.ACTION_UP) performClick();
+      }
+      return true;
+    }
+
     @Override
     public boolean onTouchEvent(android.view.MotionEvent e) {
       float x = (e.getX() - ox) / scale, y = (e.getY() - oy) / scale;
+      if (brickTouchGesture) return handleBrickTouch(e);
+      if (e.getActionMasked() == MotionEvent.ACTION_DOWN && canBeginBrickTouch(handset.keyAt(x, y))) {
+        cancelHold(); brickTouchGesture = true; beginBrickTouch(e, 0); return true;
+      }
       if (browserTouchGesture) return handleBrowserTouch(e);
       if (e.getActionMasked() == MotionEvent.ACTION_DOWN && canBeginBrowserTouch(handset.keyAt(x, y))) {
         cancelHold(); browserTouchGesture = true; beginBrowserTouch(e, 0); return true;

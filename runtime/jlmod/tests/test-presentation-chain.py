@@ -11,7 +11,8 @@ GRAPHICS = ROOT / 'src/java/javax/microedition/lcdui/graphics'
 JDK = Path(os.environ.get('JAVA_HOME', '/tmp/eka-jdk-forward-test/usr/lib/jvm/java-21-openjdk-arm64'))
 with tempfile.TemporaryDirectory(prefix='nokia-chain-test-') as folder:
     sources = [GRAPHICS / (name + '.java') for name in (
-        'PresentationPolicy', 'PresentationShaders', 'PresentationRenderPlan', 'PresentationPostProcessor')]
+        'PresentationPolicy', 'PresentationShaders', 'PresentationRenderPlan', 'PresentationPostProcessor',
+        'LcdColorMatrix', 'LcdColorUniforms')]
     sources += sorted((TESTS / 'presentation-stubs').rglob('*.java'))
     tests = ['PresentationPolicyTest', 'PresentationShadersTest', 'PresentationPostProcessorTest', 'PresentationChainTest']
     sources += [TESTS / (name + '.java') for name in tests]

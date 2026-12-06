@@ -26,7 +26,7 @@ public class LcdScreenFilterTest {
       assertEquals(LcdScreenFilter.defaults(), LcdScreenFilter.preset(invalid));
     }
     String[] choices = LcdScreenFilter.presetIds();
-    assertArrayEquals(new String[] {"off", "tft", "ips", "stn"}, choices);
+    assertArrayEquals(new String[] {"off", "tft", "ips", "stn", "glass", "green-lcd", "amber-lcd", "nokia-lcd"}, choices);
     choices[0] = "mutated";
     assertEquals("off", LcdScreenFilter.presetIds()[0]);
     for (String id : LcdScreenFilter.presetIds())

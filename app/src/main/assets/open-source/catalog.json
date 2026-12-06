@@ -136,6 +136,13 @@
       "sources": [{"title": "TinySoundFont 项目源码", "url": "https://github.com/schellingb/TinySoundFont"}]
     },
     {
+      "title": "砖块模拟器 · 用户提供 APK 移植",
+      "license": "未识别到开源许可；原权利人保留权利",
+      "description": "来自用户提供的 com.supersonic.brickgame 1.12（supersonicTeam, 2012）。移植原五款游戏规则与 LCD 画面，移除原机壳、广告和崩溃上传，按键和帮助由 Nokia Ultra 提供。原游戏代码、图片、声音与 DS-Digital 字体不纳入本项目 GPL 授权；未识别到原包的独立再分发授权。下方记录来源、哈希与适配范围。",
+      "documents": [{"title": "原版归属、移植范围与验证", "path": "brick-game/NOTICE-brick-game.md"}],
+      "sources": []
+    },
+    {
       "title": "素材来源与其他权利",
       "license": "各权利人保留；不统一归入开源许可",
       "description": "固件、机身图、商标、开机视频、音效和用户内容分别保留原权利。以下记录说明已核实的来源及许可范围，不构成额外的素材授权。",

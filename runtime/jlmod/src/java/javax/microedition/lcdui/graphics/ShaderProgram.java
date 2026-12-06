@@ -35,6 +35,7 @@ public class ShaderProgram {
 	private static final String VERTEX = "shaders/simple.vsh";
 	private static final String FRAGMENT = "shaders/simple.fsh";
 	private int programId;
+	private LcdColorUniforms lcdColor;
 
 	public int aTexCoord;
 	public int uTextureUnit;
@@ -84,7 +85,7 @@ public class ShaderProgram {
 
 	public int createProgram(String vertex, String fragment) {
 		int vertexId = loadShader(GL_VERTEX_SHADER, vertex);
-		int fragmentId = loadShader(GL_FRAGMENT_SHADER, fragment);
+		int fragmentId = loadShader(GL_FRAGMENT_SHADER, LcdColorMatrix.wrapFragment(fragment));
 
 		int program = glCreateProgram();     // create empty OpenGL ShaderProgram
 		glAttachShader(program, vertexId);   // add the vertex shader to program
@@ -122,10 +123,17 @@ public class ShaderProgram {
 		glDeleteShader(vertexId);
 		glDeleteShader(fragmentId);
 		programId = program > 0 ? program : 0;
+		lcdColor = programId == 0 ? null : new LcdColorUniforms(programId);
 		return program;
 	}
 
-	public void bind() { glUseProgram(programId); }
+	public void bind() { bind(LcdColorMatrix.IDENTITY); }
+
+	/** Host LCD color is applied after the selected legacy shader, once on final output. */
+	public void bind(LcdColorMatrix matrix) {
+		glUseProgram(programId);
+		if (lcdColor != null) lcdColor.bind(matrix);
+	}
 
 	public void release() {
 		if (programId != 0) glDeleteProgram(programId);

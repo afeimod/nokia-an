@@ -90,10 +90,10 @@ public class AndroidPlayer extends MediaPlayer {
 
 	@Override
 	public void reset() {
-		if (loaded) {
-			super.reset();
-			loaded = false;
-		}
+		// A failed prepare() also needs a native reset, even before loaded is true.
+		super.reset();
+		loaded = false;
+		timePos = 0;
 	}
 
 	private void load() {
@@ -104,10 +104,14 @@ public class AndroidPlayer extends MediaPlayer {
 				super.setVolume(leftVolume, rightVolume);
 				super.setLooping(looping);
 				super.seekTo(timePos);
+				loaded = true;
 			} catch (IOException e) {
-				e.printStackTrace();
+				super.reset();
+				throw new IllegalStateException("Unable to prepare audio source: " + e.getMessage(), e);
+			} catch (RuntimeException e) {
+				super.reset();
+				throw e;
 			}
-			loaded = true;
 		}
 	}
 }
