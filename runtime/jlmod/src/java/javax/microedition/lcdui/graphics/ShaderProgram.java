@@ -34,6 +34,7 @@ public class ShaderProgram {
 	private static final String TAG = ShaderProgram.class.getName();
 	private static final String VERTEX = "shaders/simple.vsh";
 	private static final String FRAGMENT = "shaders/simple.fsh";
+	private int programId;
 
 	public int aTexCoord;
 	public int uTextureUnit;
@@ -120,7 +121,15 @@ public class ShaderProgram {
 		}
 		glDeleteShader(vertexId);
 		glDeleteShader(fragmentId);
+		programId = program > 0 ? program : 0;
 		return program;
+	}
+
+	public void bind() { glUseProgram(programId); }
+
+	public void release() {
+		if (programId != 0) glDeleteProgram(programId);
+		programId = 0;
 	}
 
 	private static String toGles2Fragment(String source) {

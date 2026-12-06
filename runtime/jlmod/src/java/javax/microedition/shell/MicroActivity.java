@@ -1157,7 +1157,7 @@ public class MicroActivity extends AppCompatActivity {
 
 		TextView details = new TextView(this);
 		details.setText("扫描当前游戏资源包，并识别运行时解码的图片；Canvas 截图和双缓冲不会作为贴图导出。"
-				+ "\n高清替换保持游戏逻辑坐标，普通画布使用 2× 缓冲；部分扩展接口会回退到 1×。"
+				+ "\n高清替换保持游戏逻辑坐标；2D 缓冲按渲染倍率设置，部分直接帧缓冲 / 3D 接口保持 1×。"
 				+ "\n保存后请完全退出并重启游戏。"
 				+ "\n\n导出目录：\n" + TextureResources.getDumpPath()
 				+ "\n\n替换目录：\n" + TextureResources.getReplacementPath());

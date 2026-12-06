@@ -124,6 +124,12 @@ public class GameCanvas extends Canvas {
 		return keyStates;
 	}
 
+	@Override
+	public int getAppliedRenderScale() { return image.getPixelsPerUnit(); }
+
+	@Override
+	public String getRenderScaleFallbackReason() { return image.getRenderScaleFallbackReason(); }
+
 	public Graphics getGraphics() {
 		return image.getGraphics();
 	}

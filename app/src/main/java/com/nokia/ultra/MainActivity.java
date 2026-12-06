@@ -46,7 +46,18 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
   private volatile String nativeTaskId = "";
   private boolean nativeAttached;
   private Surface nativeSurface;
-  private TextureView nativeTexture;
+  private SisPresentationView nativeTexture;
+  // The session owns this view even while its foreground reference is parked in the task list.
+  private SisPresentationView nativePresentation;
+  private int nativeBufferWidth;
+  private int nativeBufferHeight;
+  private final Runnable nativeRenderBufferRefresh = new Runnable() {
+    @Override public void run() {
+      if (!nativeAttached || !nativeRunning || !resumed || nativeTexture == null) return;
+      updateNativeRenderBuffer();
+      handler.postDelayed(this, 250);
+    }
+  };
   private String runtimeHeld = "";
   private final LinkedHashSet<String> runtimePressedKeys = new LinkedHashSet<>();
   private volatile CountDownLatch nativePermission;
@@ -59,7 +70,9 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
   }
 
   private Shell shell;
-  private FrameLayout lcd, body, overlay;
+  private LcdViewportLayout lcd;
+  private LcdScreenFilter lcdScreenFilter = LcdScreenFilter.defaults();
+  private FrameLayout body, overlay;
   private final WeakHashMap<View, int[]> overlayPreferredSizes = new WeakHashMap<>();
   private View overlayLastFocus, browserLastFocus, pendingMediaMenuParent;
   private Runnable mediaMenuRoot, overlayMenuBack;
@@ -189,7 +202,9 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     com.github.eka2l1.emu.EmulatorLocation.setActivity(this);
     bindNativeHost();
     shell = new Shell();
-    lcd = new FrameLayout(this);
+    lcd = new LcdViewportLayout(this);
+    lcdScreenFilter = loadLcdScreenFilter();
+    lcd.setScreenFilter(lcdScreenFilter);
     lcd.setBackgroundColor(Color.BLACK);
     lcd.setClipToOutline(true);
     lcd.setOutlineProvider(
@@ -323,6 +338,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
 
   @Override
   public void onPause() {
+    saveLcdScreenFilter();
     resumed = false;
     if (lcdOrientationListener != null) lcdOrientationListener.disable();
     resetLcdAutoRotation();
@@ -868,7 +884,8 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
         callbacks.add(() -> confirmUninstallGame(selectedGame));
       }
       labels.add("游戏设置");
-      callbacks.add(() -> push(this::gameSettings));
+      callbacks.add(() -> push(selectedGame == null
+          ? this::gameSettings : () -> gameTypeSettings(selectedGame.key.startsWith("java:"))));
       labels.add("安装 SIS / Java");
       callbacks.add(() -> push(() -> fileRoots("")));
       labels.add("刷新游戏");
@@ -1367,9 +1384,15 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
         menu(
             action,
             new String[] {
-              "机身外观", "屏幕旋转", "按键震动", "主题模式", "主题字体", "主页设置", "通话背景", "情景模式", "显示", "日期和时间", "蓝牙",
-              "连接管理", "声音开关", "游戏设置", "默认电话", "使用向导"
+              "机身外观", "屏幕旋转", "LCD全局滤镜", "按键震动", "主题模式", "主题字体", "主页设置", "通话背景", "情景模式", "显示", "日期和时间", "蓝牙",
+              "连接管理", "声音开关", "游戏设置", "默认电话", "使用向导", "开源协议"
             });
+        break;
+      case "LCD全局滤镜":
+        lcdScreenFilterSettings();
+        break;
+      case "开源协议":
+        openSourceLicenses();
         break;
       case "游戏设置":
         gameSettings();
@@ -3952,6 +3975,163 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     } else push(() -> launch(key));
   }
 
+  private LcdScreenFilter loadLcdScreenFilter() {
+    SharedPreferences preferences = getPreferences(0);
+    LcdScreenFilter defaults = LcdScreenFilter.defaults();
+    try {
+      return LcdScreenFilter.normalize(
+          preferences.getBoolean("lcd-filter-enabled", defaults.enabled),
+          preferences.getString("lcd-filter-preset", defaults.preset),
+          preferences.getInt("lcd-filter-strength", defaults.strength),
+          preferences.getInt("lcd-filter-grid", defaults.pixelGrid),
+          preferences.getInt("lcd-filter-scanlines", defaults.scanlines),
+          preferences.getInt("lcd-filter-backlight", defaults.backlight),
+          preferences.getInt("lcd-filter-warmth", defaults.warmth),
+          preferences.getInt("lcd-filter-vignette", defaults.vignette),
+          preferences.getInt("lcd-filter-glare", defaults.glare),
+          preferences.getInt("lcd-filter-pitch", defaults.pitch));
+    } catch (ClassCastException e) {
+      return defaults;
+    }
+  }
+
+  private void saveLcdScreenFilter() {
+    getPreferences(0).edit()
+        .putBoolean("lcd-filter-enabled", lcdScreenFilter.enabled)
+        .putString("lcd-filter-preset", lcdScreenFilter.preset)
+        .putInt("lcd-filter-strength", lcdScreenFilter.strength)
+        .putInt("lcd-filter-grid", lcdScreenFilter.pixelGrid)
+        .putInt("lcd-filter-scanlines", lcdScreenFilter.scanlines)
+        .putInt("lcd-filter-backlight", lcdScreenFilter.backlight)
+        .putInt("lcd-filter-warmth", lcdScreenFilter.warmth)
+        .putInt("lcd-filter-vignette", lcdScreenFilter.vignette)
+        .putInt("lcd-filter-glare", lcdScreenFilter.glare)
+        .putInt("lcd-filter-pitch", lcdScreenFilter.pitch).apply();
+  }
+
+  private void setLcdScreenFilter(LcdScreenFilter filter, boolean save) {
+    lcdScreenFilter = filter;
+    lcd.setScreenFilter(filter);
+    if (save) saveLcdScreenFilter();
+  }
+
+  private String lcdFilterValue(LcdScreenFilter.Control control) {
+    int value = lcdScreenFilter.value(control);
+    if (control == LcdScreenFilter.Control.PITCH) return value + "×";
+    if (control == LcdScreenFilter.Control.WARMTH)
+      return value == 0 ? "中性" : (value < 0 ? "冷 " : "暖 ") + Math.abs(value);
+    return value + "%";
+  }
+
+  private void lcdScreenFilterSettings() {
+    List<DeviceServices.Row> rows = new ArrayList<>();
+    rows.add(new DeviceServices.Row("滤镜开关", lcdScreenFilter.enabled ? "已启用" : "已关闭", "enabled"));
+    rows.add(new DeviceServices.Row("屏幕风格",
+        LcdScreenFilter.presetLabel(lcdScreenFilter.preset), "preset"));
+    for (LcdScreenFilter.Control control : LcdScreenFilter.Control.values())
+      rows.add(new DeviceServices.Row(control.label, lcdFilterValue(control), control.name()));
+    rows.add(new DeviceServices.Row("预览与说明", "全 LCD 生效 · 参数自动保存", "preview"));
+    rows.add(new DeviceServices.Row("恢复默认", "关闭滤镜并还原参数", "reset"));
+    list("LCD全局滤镜", rows, row -> {
+      switch (row.key) {
+        case "enabled":
+          setLcdScreenFilter(lcdScreenFilter.withEnabled(!lcdScreenFilter.enabled), true);
+          lcdScreenFilterSettings();
+          break;
+        case "preset":
+          push(this::lcdScreenFilterPresets);
+          break;
+        case "preview":
+          push(() -> lcdScreenFilterControl(LcdScreenFilter.Control.STRENGTH));
+          break;
+        case "reset":
+          setLcdScreenFilter(LcdScreenFilter.defaults(), true);
+          lcdScreenFilterSettings();
+          break;
+        default:
+          LcdScreenFilter.Control control = LcdScreenFilter.Control.valueOf(row.key);
+          push(() -> lcdScreenFilterControl(control));
+      }
+    }, this::lcdScreenFilterSettings);
+    foot("选择", this::accept, "返回", this::back);
+  }
+
+  private void lcdScreenFilterPresets() {
+    List<DeviceServices.Row> rows = Arrays.asList(
+        new DeviceServices.Row("经典 TFT", "RGB 栅格、轻微纹理与背光", LcdScreenFilter.TFT),
+        new DeviceServices.Row("柔和 IPS", "轻纹理、柔和反光与边缘层次", LcdScreenFilter.IPS),
+        new DeviceServices.Row("复古 STN", "较粗纹理、暖色与雾感", LcdScreenFilter.STN));
+    list("LCD屏幕风格", rows, row -> {
+      setLcdScreenFilter(LcdScreenFilter.preset(row.key), true);
+      back();
+    }, this::lcdScreenFilterPresets);
+    foot("应用", this::accept, "返回", this::back);
+  }
+
+  private void lcdScreenFilterControl(LcdScreenFilter.Control control) {
+    base(control.label, () -> lcdScreenFilterControl(control));
+    ScrollView scroll = new ScrollView(this);
+    LinearLayout form = vertical();
+    form.setPadding(12, 8, 12, 8);
+    TextView valueLabel = label("", 23, fg);
+    form.addView(valueLabel, new LinearLayout.LayoutParams(-1, 32));
+    SeekBar slider = new SeekBar(this);
+    slider.setContentDescription(control.label);
+    slider.setMax(control.max - control.min);
+    slider.setProgress(lcdScreenFilter.value(control) - control.min);
+    form.addView(slider, new LinearLayout.LayoutParams(-1, 44));
+    TextView guide = label("拖动调节；左右键微调。左软键开关对比，调整即启用。", 16, fg);
+    form.addView(guide, new LinearLayout.LayoutParams(-1, -2));
+    TextView light = label("LCD  Aa 123  中文文字", 22, Color.BLACK);
+    light.setBackgroundColor(Color.WHITE);
+    form.addView(light, new LinearLayout.LayoutParams(-1, 38));
+    LinearLayout bars = new LinearLayout(this);
+    for (int color : new int[] {Color.RED, Color.GREEN, Color.BLUE, Color.CYAN,
+        Color.MAGENTA, Color.YELLOW, Color.GRAY, Color.WHITE}) {
+      View swatch = new View(this);
+      swatch.setBackgroundColor(color);
+      bars.addView(swatch, new LinearLayout.LayoutParams(0, 26, 1));
+    }
+    form.addView(bars, new LinearLayout.LayoutParams(-1, 26));
+    TextView dark = label("黑底层次  ░ ▒ ▓  Aa", 21, Color.WHITE);
+    dark.setBackgroundColor(Color.BLACK);
+    form.addView(dark, new LinearLayout.LayoutParams(-1, 36));
+    TextView scope = label("模拟像素栅格、背光与屏幕表面质感，覆盖菜单、网页、视频和游戏。参数自动保存；总强度 0% 为原画。", 15, fg);
+    form.addView(scope, new LinearLayout.LayoutParams(-1, -2));
+    scroll.addView(form);
+    body.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
+    slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+      public void onProgressChanged(SeekBar bar, int progress, boolean user) {
+        if (user) {
+          setLcdScreenFilter(lcdScreenFilter.withControl(control, progress + control.min)
+              .withEnabled(true), false);
+          updateLcdFilterControlLabel(control, valueLabel);
+        }
+      }
+      public void onStartTrackingTouch(SeekBar bar) {}
+      public void onStopTrackingTouch(SeekBar bar) { saveLcdScreenFilter(); }
+    });
+    pageDirection = direction -> {
+      if ("LEFT".equals(direction) || "RIGHT".equals(direction)) {
+        int step = control == LcdScreenFilter.Control.PITCH ? 1 : 5;
+        int value = control.normalize(lcdScreenFilter.value(control)
+            + ("LEFT".equals(direction) ? -step : step));
+        slider.setProgress(value - control.min);
+        setLcdScreenFilter(lcdScreenFilter.withControl(control, value).withEnabled(true), true);
+        updateLcdFilterControlLabel(control, valueLabel);
+      } else scrollReadingPage(body, direction);
+    };
+    updateLcdFilterControlLabel(control, valueLabel);
+  }
+
+  private void updateLcdFilterControlLabel(LcdScreenFilter.Control control, TextView label) {
+    label.setText(lcdFilterValue(control) + (lcdScreenFilter.enabled ? " · 已启用" : " · 已关闭"));
+    foot(lcdScreenFilter.enabled ? "关滤镜" : "启滤镜", () -> {
+      setLcdScreenFilter(lcdScreenFilter.withEnabled(!lcdScreenFilter.enabled), true);
+      updateLcdFilterControlLabel(control, label);
+    }, "返回", this::back);
+  }
+
   private int lcdContentWidth() {
     return LcdDisplayPolicy.width(lcdRotation);
   }
@@ -3996,7 +4176,6 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
   private void applyLcdGeometry() {
     if (lcd == null || shell == null || !(shell.scale > 0)) return;
     fitOverlayToLcd();
-    lcd.layout(0, 0, lcdContentWidth(), lcdContentHeight());
     float[] geometry =
         LcdDisplayPolicy.transform(
             lcdRotation,
@@ -4016,15 +4195,12 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
 
   private void restoreLcdGeometry() {
     if (shell == null || lcd == null) return;
+    lcd.setContentRotation(lcdRotation);
+    // Do not call layout() from resume/focus callbacks: it clears FORCE_LAYOUT before the
+    // window traversal can remeasure retained pages and game surfaces.
+    lcd.requestContentLayout();
     shell.requestLayout();
-    lcd.requestLayout();
-    shell.post(
-        () -> {
-          if (!isDestroyed()) {
-            applyLcdGeometry();
-            shell.invalidate();
-          }
-        });
+    shell.invalidate();
   }
 
   private void resetLcdAutoRotation() {
@@ -4094,15 +4270,183 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
   }
 
   private void gameSettings() {
-    GameFrameRateSettings settings = new GameFrameRateSettings(this);
+    GameGraphicsSettings graphics = new GameGraphicsSettings(this);
     list(
         "游戏设置",
         Arrays.asList(
-            new DeviceServices.Row("Java 游戏帧数限制", gameFrameRateLabel(settings.getJavaMode()), "java"),
-            new DeviceServices.Row("SIS 游戏帧数限制", gameFrameRateLabel(settings.getSisMode()), "sis")),
-        row -> push(() -> gameFrameRateOptions("java".equals(row.key))),
+            new DeviceServices.Row("Java 游戏设置", GameGraphicsPolicy.filterLabel(graphics.getFilter(true))
+                + " · " + GameGraphicsPolicy.upscaleLabel(graphics.getUpscale(true)), "java"),
+            new DeviceServices.Row("SIS 游戏设置", GameGraphicsPolicy.filterLabel(graphics.getFilter(false))
+                + " · " + GameGraphicsPolicy.upscaleLabel(graphics.getUpscale(false)), "sis")),
+        row -> push(() -> gameTypeSettings("java".equals(row.key))),
         this::gameSettings);
     foot("选择", this::accept, "返回", this::back);
+  }
+
+  private void gameTypeSettings(boolean javaGame) {
+    GameFrameRateSettings rates = new GameFrameRateSettings(this);
+    GameGraphicsSettings graphics = new GameGraphicsSettings(this);
+    list(
+        (javaGame ? "Java" : "SIS") + " 游戏设置",
+        Arrays.asList(
+            new DeviceServices.Row("帧数限制", gameFrameRateLabel(javaGame ? rates.getJavaMode() : rates.getSisMode()), "fps"),
+            new DeviceServices.Row("画面滤镜", GameGraphicsPolicy.filterLabel(graphics.getFilter(javaGame)), "filter"),
+            new DeviceServices.Row("复合滤镜", "组合预设与最多三层自定义叠加", "composite"),
+            new DeviceServices.Row("渲染分辨率倍率", GameGraphicsPolicy.upscaleLabel(graphics.getUpscale(javaGame)), "upscale"),
+            new DeviceServices.Row("当前运行状态", "查看实际渲染倍率、滤镜与兼容回退", "status"),
+            new DeviceServices.Row("分辨率与滤镜说明", "高倍率绘图、位图重建与复合滤镜", "help")),
+        row -> {
+          if ("fps".equals(row.key)) push(() -> gameFrameRateOptions(javaGame));
+          else if ("filter".equals(row.key)) push(() -> gameFilterOptions(javaGame));
+          else if ("composite".equals(row.key)) push(() -> gameCompositePresets(javaGame));
+          else if ("upscale".equals(row.key)) push(() -> gameUpscaleOptions(javaGame));
+          else if ("status".equals(row.key)) {
+            String status = javaGame ? javax.microedition.lcdui.Canvas.getRenderScaleStatus()
+                + "。" + javax.microedition.lcdui.Canvas.getPresentationStatus()
+                : nativePresentation == null ? "尚无运行中的 SIS 画面" : nativePresentation.getGraphicsStatus();
+            notice("当前运行状态", status);
+          }
+          else notice("分辨率与滤镜", "渲染分辨率倍率与像素滤镜分别设置：2× 表示绘图缓冲宽、高各为原来的 2 倍，像素数为 4 倍。"
+              + "游戏逻辑尺寸、字体布局、SIS 屏幕模式和画面比例不变。设置实时更新，返回游戏即可查看。"
+              + "HQX / xBR 的 2×、3×、4× 是独立的像素画重建滤镜，与绘图缓冲倍率分别设置。"
+              + "Java 高倍率同时为常用静态位图做边缘重建；动态位图、直接帧缓冲 / 3D 路径可能保留原始精度。"
+              + "SIS 的位图素材也可能保持原始细节，可配合 HQX / xBR 改善轮廓。"
+              + "复合滤镜最多三层，按箭头顺序执行，可先重建、再锐化或叠加屏幕纹理；重建倍率不会无限相乘。"
+              + "设备资源不足时会回退；CRT、扫描线、Dot 使用显示像素纹理。原图没有的细节不能凭倍率还原。");
+        },
+        () -> gameTypeSettings(javaGame));
+    foot("选择", this::accept, "返回", this::back);
+  }
+
+  private void gameFilterOptions(boolean javaGame) {
+    GameGraphicsSettings graphics = new GameGraphicsSettings(this);
+    String selected = graphics.getFilter(javaGame);
+    List<DeviceServices.Row> rows = new ArrayList<>();
+    rows.add(new DeviceServices.Row("复合滤镜", "组合预设 / 自定义最多三层", "composite"));
+    for (String filter : GameGraphicsPolicy.filters()) {
+      rows.add(new DeviceServices.Row(GameGraphicsPolicy.filterLabel(filter),
+          GameGraphicsPolicy.filterDescription(filter), filter));
+    }
+    list((javaGame ? "Java" : "SIS") + " 画面滤镜", rows,
+        row -> {
+          if ("composite".equals(row.key)) {
+            push(() -> gameCompositePresets(javaGame));
+            return;
+          }
+          graphics.setFilter(javaGame, row.key);
+          String result = applyLiveGameGraphics(javaGame);
+          gameFilterOptions(javaGame);
+          notice("滤镜设置已更新", row.title + "。" + result);
+        }, () -> gameFilterOptions(javaGame));
+    for (int n = 0; n < rows.size(); n++) if (rows.get(n).key.equals(selected)
+        || (selected.contains("+") && "composite".equals(rows.get(n).key))) select(n);
+    foot("应用", this::accept, "返回", this::back);
+  }
+
+  private void gameCompositePresets(boolean javaGame) {
+    GameGraphicsSettings graphics = new GameGraphicsSettings(this);
+    String selected = graphics.getFilter(javaGame);
+    List<DeviceServices.Row> rows = new ArrayList<>();
+    rows.add(new DeviceServices.Row("自定义组合", "选择一至三层，按顺序叠加", "custom"));
+    for (String preset : GameGraphicsPolicy.compositePresets())
+      rows.add(new DeviceServices.Row(GameGraphicsPolicy.filterLabel(preset),
+          GameGraphicsPolicy.filterDescription(preset), preset));
+    list((javaGame ? "Java" : "SIS") + " 复合滤镜", rows, row -> {
+      if ("custom".equals(row.key)) {
+        List<String> draft = new ArrayList<>(Arrays.asList(graphics.getFilter(javaGame).split("\\+")));
+        push(() -> gameCompositeEditor(javaGame, draft));
+        return;
+      }
+      graphics.setFilter(javaGame, row.key);
+      String result = applyLiveGameGraphics(javaGame);
+      gameCompositePresets(javaGame);
+      notice("复合滤镜已更新", row.title + "。" + result);
+    }, () -> gameCompositePresets(javaGame));
+    for (int n = 0; n < rows.size(); n++) if (rows.get(n).key.equals(selected)) select(n);
+    foot("选择", this::accept, "返回", this::back);
+  }
+
+  private void gameCompositeEditor(boolean javaGame, List<String> draft) {
+    String chain = android.text.TextUtils.join("+", draft);
+    List<DeviceServices.Row> rows = new ArrayList<>();
+    rows.add(new DeviceServices.Row("应用当前组合", GameGraphicsPolicy.filterLabel(chain), "apply"));
+    for (int n = 0; n < draft.size(); n++)
+      rows.add(new DeviceServices.Row("第 " + (n + 1) + " 层", GameGraphicsPolicy.filterLabel(draft.get(n)), "" + n));
+    if (draft.size() < 3)
+      rows.add(new DeviceServices.Row("添加第 " + (draft.size() + 1) + " 层", "最多三层，按列表顺序执行", "" + draft.size()));
+    rows.add(new DeviceServices.Row("组合说明", "建议先 HQX / xBR，再锐化或 CRT / Dot", "help"));
+    list("自定义复合滤镜", rows, row -> {
+      if ("apply".equals(row.key)) {
+        GameGraphicsSettings graphics = new GameGraphicsSettings(this);
+        graphics.setFilter(javaGame, android.text.TextUtils.join("+", draft));
+        String result = applyLiveGameGraphics(javaGame);
+        gameCompositeEditor(javaGame, draft);
+        notice("复合滤镜已更新", GameGraphicsPolicy.filterLabel(graphics.getFilter(javaGame)) + "。" + result);
+      } else if ("help".equals(row.key)) {
+        notice("组合顺序", "从第 1 层依次处理。通常先用 HQX / xBR 重建像素边缘，再锐化、平滑或叠加 CRT / Dot。"
+            + "首次使用扫描线、Dot 或 CRT 后，后续层固定按显示像素处理，以保持纹理细密。"
+            + "多层重建会增加开销，资源不足时会降低中间尺寸或回退滤镜，实际结果见“当前运行状态”。编辑后按“应用当前组合”保存。");
+      } else {
+        int index = Integer.parseInt(row.key);
+        push(() -> gameCompositeLayer(javaGame, draft, index));
+      }
+    }, () -> gameCompositeEditor(javaGame, draft));
+    foot("选择", this::accept, "返回", this::back);
+  }
+
+  private void gameCompositeLayer(boolean javaGame, List<String> draft, int index) {
+    List<DeviceServices.Row> rows = new ArrayList<>();
+    if (index < draft.size() && draft.size() > 1)
+      rows.add(new DeviceServices.Row("移除此层", "后面的滤镜依次前移", "remove"));
+    for (String filter : GameGraphicsPolicy.filters())
+      rows.add(new DeviceServices.Row(GameGraphicsPolicy.filterLabel(filter),
+          GameGraphicsPolicy.filterDescription(filter), filter));
+    list("选择第 " + (index + 1) + " 层", rows, row -> {
+      if ("remove".equals(row.key)) draft.remove(index);
+      else if (index < draft.size()) draft.set(index, row.key);
+      else draft.add(row.key);
+      back();
+    }, () -> gameCompositeLayer(javaGame, draft, index));
+    if (index < draft.size())
+      for (int n = 0; n < rows.size(); n++) if (rows.get(n).key.equals(draft.get(index))) select(n);
+    foot("选择", this::accept, "返回", this::back);
+  }
+
+  private void gameUpscaleOptions(boolean javaGame) {
+    GameGraphicsSettings graphics = new GameGraphicsSettings(this);
+    int selected = graphics.getUpscale(javaGame);
+    List<DeviceServices.Row> rows = Arrays.asList(
+        new DeviceServices.Row("1× 原生渲染", "原生绘图精度，HQX / xBR 滤镜仍可独立使用", "1"),
+        new DeviceServices.Row("2× 渲染分辨率", javaGame ? "高精度文字 / 图形 + 静态位图边缘重建，开销适中" : "绘图缓冲宽高各 2 倍；位图轮廓可叠加 HQX / xBR", "2"),
+        new DeviceServices.Row("3× 渲染分辨率", javaGame ? "高精度绘图 + 3× 位图重建，开销增加" : "绘图缓冲宽高各 3 倍；素材细节受原图限制", "3"),
+        new DeviceServices.Row("4× 渲染分辨率", javaGame ? "高精度绘图 + 位图边缘重建，像素数 16 倍，开销较高" : "绘图缓冲宽高各 4 倍，像素数 16 倍，开销较高", "4"));
+    list((javaGame ? "Java" : "SIS") + " 渲染分辨率", rows,
+        row -> {
+          graphics.setUpscale(javaGame, Integer.parseInt(row.key));
+          String result = applyLiveGameGraphics(javaGame);
+          gameUpscaleOptions(javaGame);
+          notice("渲染倍率已更新", row.title + "。" + result);
+        }, () -> gameUpscaleOptions(javaGame));
+    for (int n = 0; n < rows.size(); n++) if (Integer.toString(selected).equals(rows.get(n).key)) select(n);
+    foot("应用", this::accept, "返回", this::back);
+  }
+
+  /** Update retained runtime objects as well as the saved defaults; never relaunch a game. */
+  private String applyLiveGameGraphics(boolean javaGame) {
+    GameGraphicsSettings graphics = new GameGraphicsSettings(this);
+    if (javaGame) {
+      graphics.applyJava();
+      return javaRunning ? javax.microedition.lcdui.Canvas.getRenderScaleStatus()
+          + "。返回游戏后下一帧使用新设置。" : "已保存，新启动游戏时使用。";
+    }
+    if (nativePresentation != null) {
+      nativePresentation.updateGraphics(graphics.getFilter(false), graphics.getUpscale(false));
+    }
+    if (!nativeRunning || !nativeLaunchReady) return "已保存，新启动游戏时使用。";
+    boolean applied = eka.setRenderScale(graphics.getUpscale(false));
+    if (applied && nativeAttached) updateNativeRenderBuffer();
+    return applied ? "SIS 渲染请求已提交；返回游戏后使用新倍率，细节随重绘刷新，无需重启。"
+        : "滤镜设置已更新；当前 SIS 内核不支持独立渲染倍率，保留原倍率。";
   }
 
   private void gameFrameRateOptions(boolean javaGame) {
@@ -5283,22 +5627,19 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       return;
     }
     if (session.kind == TaskSession.Kind.SYMBIAN) {
-      if (!(retained instanceof TextureView) || !nativeRunning) {
+      if (!(retained instanceof SisPresentationView) || !nativeRunning) {
         finishTask(id);
         notice("游戏会话不可恢复", "原生运行时视图已结束；不会通过重启伪装成后台会话。");
         return;
       }
       runtimeBase(session.title(), () -> switchToTask(id));
       retainedTaskViews.remove(id);
-      nativeTexture = (TextureView) retained;
+      nativeTexture = (SisPresentationView) retained;
       activeTaskId = id;
       session.foreground();
       body.addView(nativeTexture, new FrameLayout.LayoutParams(-1, -1));
-      if (nativeTexture.isAvailable() && nativeSurface == null) {
-        SurfaceTexture surfaceTexture = nativeTexture.getSurfaceTexture();
-        if (surfaceTexture != null) nativeSurface = new Surface(surfaceTexture);
-        attachNativeSurface();
-      }
+      nativeSurface = nativeTexture.getInputSurface();
+      attachNativeSurface();
       updateBackdropPlayback();
       return;
     }
@@ -6263,13 +6604,13 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     bindNativeHost(taskId, sessionGeneration);
     registerTask(taskId, TaskSession.Kind.SYMBIAN, name, taskIcon(taskId, "SIS / Java"));
     updateBackdropPlayback();
-    final TextureView sessionTexture = new TextureView(this);
-    nativeTexture = sessionTexture;
-    sessionTexture.setSurfaceTextureListener(
-        new TextureView.SurfaceTextureListener() {
-          public void onSurfaceTextureAvailable(SurfaceTexture texture, int w, int h) {
+    GameGraphicsSettings graphics = new GameGraphicsSettings(this);
+    final SisPresentationView sessionTexture = new SisPresentationView(this,
+        graphics.getFilter(false), graphics.getUpscale(false),
+        new SisPresentationView.Listener() {
+          @Override public void onSurfaceReady(Surface surface) {
             if (!isCurrentNativeSession(taskId, sessionGeneration)) return;
-            nativeSurface = new Surface(texture);
+            nativeSurface = surface; // Borrowed from the presentation view; never release here.
             attachNativeSurface();
             TaskSession launching = taskSessions.get(taskId);
             if (launching == null || !launching.requestLaunch()) return;
@@ -6306,23 +6647,29 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
                 });
           }
 
-          public void onSurfaceTextureSizeChanged(SurfaceTexture texture, int w, int h) {
+          @Override public void onSurfaceSizeChanged() {
             if (isCurrentNativeSession(taskId, sessionGeneration)) attachNativeSurface();
           }
 
-          public boolean onSurfaceTextureDestroyed(SurfaceTexture texture) {
-            if (isCurrentNativeSession(taskId, sessionGeneration)) {
-              detachNativeSurface();
-              if (nativeSurface != null) {
-                nativeSurface.release();
-                nativeSurface = null;
-              }
-            }
-            return true;
+          @Override public void onSurfaceDestroyed() {
+            if (!isCurrentNativeSession(taskId, sessionGeneration)) return;
+            detachNativeSurface();
+            nativeSurface = null;
           }
 
-          public void onSurfaceTextureUpdated(SurfaceTexture texture) {}
+          @Override public void onRenderError(String message) {
+            android.util.Log.w("SisPresentation", message);
+            if (isCurrentNativeSession(taskId, sessionGeneration) && message.contains("using linear"))
+              notice("滤镜兼容提示", "当前设备无法启用所选滤镜，已回退为平滑滤镜。游戏继续运行。");
+          }
+
+          @Override public void onRenderFatal(String message) {
+            symbianLaunchFailed(taskId, sessionGeneration,
+                new IllegalStateException("SIS 画面输出初始化或恢复失败：" + message));
+          }
         });
+    nativeTexture = sessionTexture;
+    nativePresentation = sessionTexture;
     body.addView(sessionTexture, new FrameLayout.LayoutParams(-1, -1));
     foot("左软键", () -> tapRuntime("SOFT_LEFT"), "右软键", () -> tapRuntime("SOFT_RIGHT"));
     title.setOnClickListener(v -> runtimeExitMenu());
@@ -6339,19 +6686,48 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
   }
 
   private void attachNativeSurface() {
-    if (!nativeRunning || !nativeLaunchReady || !resumed || nativeSurface == null || nativeTexture == null) return;
-    detachNativeSurface();
+    if (!nativeRunning || !nativeLaunchReady || !resumed || nativeSurface == null || nativeTexture == null
+        || nativeTexture.getWidth() <= 0 || nativeTexture.getHeight() <= 0) return;
+    if (nativeAttached) {
+      updateNativeRenderBuffer();
+      handler.removeCallbacks(nativeRenderBufferRefresh);
+      handler.postDelayed(nativeRenderBufferRefresh, 250);
+      return;
+    }
+    eka.setRenderScale(new GameGraphicsSettings(this).getUpscale(false));
     com.github.eka2l1.emu.Emulator.setScreenParams(Color.BLACK, 100, 1, 2, "", 0, true);
-    float[] axes =
-        LcdDisplayPolicy.transform(lcdRotation, 0, 0, handset.lcdWidth, handset.lcdHeight);
-    int width = Math.max(1, Math.round(nativeTexture.getWidth() * axes[0]));
-    int height = Math.max(1, Math.round(nativeTexture.getHeight() * axes[1]));
-    nativeTexture.getSurfaceTexture().setDefaultBufferSize(width, height);
-    com.github.eka2l1.emu.Emulator.surfaceChanged(nativeSurface, width, height);
+    updateNativeRenderBuffer();
     nativeAttached = true;
+    handler.removeCallbacks(nativeRenderBufferRefresh);
+    handler.postDelayed(nativeRenderBufferRefresh, 250);
+  }
+
+  /** Preserve native detail before presentation; the TextureView keeps its own display size. */
+  private void updateNativeRenderBuffer() {
+    if (nativeSurface == null || nativeTexture == null) return;
+    float[] axes =
+        LcdDisplayPolicy.transform(lcdRotation, 0, 0,
+            handset.lcdWidth * shell.scale, handset.lcdHeight * shell.scale);
+    nativeTexture.setDisplayPixelScale(axes[0], axes[1]);
+    int[] size = eka.getRenderBufferSize();
+    // A busy native kernel defers this query; retain the known buffer rather than resizing it.
+    if (size == null && nativeBufferWidth > 0 && nativeBufferHeight > 0)
+      size = new int[] {nativeBufferWidth, nativeBufferHeight};
+    // First boot may not have a guest screen yet. Replace this bootstrap size as soon as the
+    // launcher publishes the actual current screen mode; never infer a native multiplier from it.
+    int width = size == null ? Math.max(1, Math.round(nativeTexture.getWidth() * axes[0])) : size[0];
+    int height = size == null ? Math.max(1, Math.round(nativeTexture.getHeight() * axes[1])) : size[1];
+    if (nativeAttached && width == nativeBufferWidth && height == nativeBufferHeight) return;
+    nativeTexture.setSourceSize(width, height);
+    com.github.eka2l1.emu.Emulator.surfaceChanged(nativeSurface, width, height);
+    nativeBufferWidth = width;
+    nativeBufferHeight = height;
   }
 
   private void detachNativeSurface() {
+    handler.removeCallbacks(nativeRenderBufferRefresh);
+    // Keep guest producer geometry through pause/reattach. A busy native query on resume
+    // must not replace a known guest-sized buffer with physical TextureView pixels.
     if (nativeAttached) {
       com.github.eka2l1.emu.Emulator.surfaceDestroyed();
       nativeAttached = false;
@@ -6359,15 +6735,17 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
   }
 
   private void closeNativeSession() {
+    detachNativeSurface();
+    nativeBufferWidth = nativeBufferHeight = 0;
     nativeLaunchReady = false;
     nativeRunning = false;
     nativeTaskId = "";
     final long closingGeneration = ++nativeSessionGeneration;
     nativeClosePending = true;
-    if (nativeSurface != null) {
-      nativeSurface.release();
-      nativeSurface = null;
-    }
+    nativeSurface = null;
+    SisPresentationView closingView = nativePresentation;
+    nativePresentation = null;
+    if (closingView != null) closingView.release();
     worker.execute(
         () -> {
           String failure = null;
@@ -6431,7 +6809,9 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
             int availableWidth = MeasureSpec.getSize(widthSpec),
                 availableHeight = MeasureSpec.getSize(heightSpec);
             float[] axes =
-                LcdDisplayPolicy.transform(lcdRotation, 0, 0, handset.lcdWidth, handset.lcdHeight);
+                LcdDisplayPolicy.transform(lcdRotation, 0, 0,
+            handset.lcdWidth * shell.scale, handset.lcdHeight * shell.scale);
+            javax.microedition.lcdui.Canvas.setHostPresentationPixelScale(axes[0], axes[1]);
             float ratio = (240f / 320f) * axes[1] / axes[0];
             int width = Math.min(availableWidth, Math.round(availableHeight * ratio));
             int height = Math.min(availableHeight, Math.round(availableWidth / ratio));
@@ -6445,6 +6825,10 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     setInlineGuestChromeVisible(false);
     try {
       new GameFrameRateSettings(this).applyJava();
+      new GameGraphicsSettings(this).applyJava();
+      float[] axes = LcdDisplayPolicy.transform(lcdRotation, 0, 0,
+            handset.lcdWidth * shell.scale, handset.lcdHeight * shell.scale);
+      javax.microedition.lcdui.Canvas.setHostPresentationPixelScale(axes[0], axes[1]);
       launchInlineMidlet(path, name, viewport);
     } catch (RuntimeException error) {
       onInlineRuntimeError(errorText(error), error);
@@ -6473,10 +6857,8 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
 
   private void runtimeExitMenu() {
     boolean javaGame = javaRunning;
-    GameFrameRateSettings settings = new GameFrameRateSettings(this);
-    String mode = javaGame ? settings.getJavaMode() : settings.getSisMode();
-    sheet("运行程序", new String[] {"继续", "帧数限制：" + gameFrameRateLabel(mode), "退出程序"},
-        new Runnable[] {() -> {}, () -> push(() -> gameFrameRateOptions(javaGame)), this::exitActiveRuntime});
+    sheet("运行程序", new String[] {"继续", "游戏设置", "退出程序"},
+        new Runnable[] {() -> {}, () -> push(() -> gameTypeSettings(javaGame)), this::exitActiveRuntime});
   }
 
   private void exitActiveRuntime() {
@@ -6777,6 +7159,95 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     } catch (Exception e) {
       result.setText("定位暂不可用。\n\n请确认设备定位已开启。\n" + e.getMessage());
     }
+  }
+
+  private void openSourceLicenses() {
+    try {
+      JSONArray components = new JSONObject(readBundledLicense("open-source/catalog.json"))
+          .getJSONArray("components");
+      List<DeviceServices.Row> rows = new ArrayList<>();
+      for (int i = 0; i < components.length(); i++) {
+        JSONObject component = components.getJSONObject(i);
+        rows.add(new DeviceServices.Row(component.getString("title"),
+            component.getString("license"), Integer.toString(i)));
+      }
+      list("开源协议", rows,
+          row -> {
+            JSONObject component = components.optJSONObject(Integer.parseInt(row.key));
+            if (component != null) push(() -> openSourceComponent(component));
+          }, this::openSourceLicenses);
+      foot("查看", this::accept, "返回", this::back);
+    } catch (IOException | JSONException e) {
+      notice("开源协议", "无法读取随包协议。" + errorText(e));
+    }
+  }
+
+  private void openSourceComponent(JSONObject component) {
+    try {
+      String name = component.getString("title");
+      List<DeviceServices.Row> rows = new ArrayList<>();
+      List<Runnable> actions = new ArrayList<>();
+      rows.add(new DeviceServices.Row("组件说明", component.getString("license"), "0"));
+      actions.add(() -> push(() -> licenseTextPage(name,
+          component.optString("description") + "\n\n" + component.optString("license"))));
+      JSONArray documents = component.getJSONArray("documents");
+      for (int i = 0; i < documents.length(); i++) {
+        JSONObject document = documents.getJSONObject(i);
+        String heading = document.getString("title"), path = document.getString("path");
+        rows.add(new DeviceServices.Row(heading, "离线阅读 · 协议 / 版权原文",
+            Integer.toString(actions.size())));
+        actions.add(() -> {
+          try {
+            String text = readBundledLicense(path);
+            if (path.endsWith(".html")) text = Html.fromHtml(text).toString();
+            String content = text;
+            push(() -> licenseTextPage(heading, content));
+          } catch (IOException e) {
+            notice("无法打开协议", errorText(e));
+          }
+        });
+      }
+      JSONArray sources = component.optJSONArray("sources");
+      if (sources != null) for (int i = 0; i < sources.length(); i++) {
+        JSONObject source = sources.getJSONObject(i);
+        String heading = source.getString("title"), url = source.getString("url");
+        if (!url.startsWith("https://") && !url.startsWith("http://"))
+          throw new IOException("Invalid license source URL");
+        rows.add(new DeviceServices.Row(heading, url, Integer.toString(actions.size())));
+        actions.add(() -> push(() -> webPage(url, false)));
+      }
+      list(name, rows, row -> actions.get(Integer.parseInt(row.key)).run(),
+          () -> openSourceComponent(component));
+      foot("查看", this::accept, "返回", this::back);
+    } catch (IOException | JSONException e) {
+      notice("开源协议", "组件资料无法读取。" + errorText(e));
+    }
+  }
+
+  private String readBundledLicense(String path) throws IOException {
+    try (Reader reader = new InputStreamReader(getAssets().open(path), "UTF-8")) {
+      StringBuilder text = new StringBuilder();
+      char[] buffer = new char[4096];
+      int count;
+      while ((count = reader.read(buffer)) != -1) {
+        if (text.length() + count > 1024 * 1024)
+          throw new IOException("License document exceeds reading limit");
+        text.append(buffer, 0, count);
+      }
+      return text.toString();
+    }
+  }
+
+  private void licenseTextPage(String name, String text) {
+    base(name, () -> licenseTextPage(name, text));
+    ScrollView scroll = new ScrollView(this);
+    TextView content = label(text, 16, fg);
+    content.setPadding(12, 10, 12, 12);
+    content.setGravity(Gravity.TOP);
+    content.setLineSpacing(2, 1.05f);
+    scroll.addView(content, new ScrollView.LayoutParams(-1, -2));
+    body.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
+    foot("翻页", () -> scroll.pageScroll(View.FOCUS_DOWN), "返回", this::back);
   }
 
   private void help() {
@@ -7913,10 +8384,12 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     @Override
     protected void onMeasure(int w, int h) {
       setMeasuredDimension(MeasureSpec.getSize(w), MeasureSpec.getSize(h));
-      if (lcd != null)
+      if (lcd != null) {
+        lcd.setContentRotation(lcdRotation);
         lcd.measure(
             MeasureSpec.makeMeasureSpec(lcdContentWidth(), MeasureSpec.EXACTLY),
             MeasureSpec.makeMeasureSpec(lcdContentHeight(), MeasureSpec.EXACTLY));
+      }
       if (handsetGuide != null)
         handsetGuide.measure(
             MeasureSpec.makeMeasureSpec(getMeasuredWidth(), MeasureSpec.EXACTLY),
@@ -7928,6 +8401,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       scale = Math.min(getWidth() / (float) handset.width, getHeight() / (float) handset.height);
       ox = (getWidth() - handset.width * scale) / 2;
       oy = (getHeight() - handset.height * scale) / 2;
+      lcd.layout(0, 0, lcd.getMeasuredWidth(), lcd.getMeasuredHeight());
       applyLcdGeometry();
       if (handsetGuide != null) {
         handsetGuide.updateGeometry(handset, scale, ox, oy);

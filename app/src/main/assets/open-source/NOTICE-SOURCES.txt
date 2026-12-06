@@ -1,0 +1,45 @@
+Bundled full-text sources
+
+Repository LICENSE / open-source/GPL-3.0.txt
+  Verbatim copy of runtime/eka/LICENSE (GNU GPL version 3, 29 June 2007).
+  Project original code: GPL-3.0-only. EKA2L1's own source headers: GPL-3.0-or-later.
+
+open-source/Apache-2.0.txt
+  Verbatim copy of runtime/jlmod/LICENSE (Apache License 2.0).
+
+open-source/JL-Mod-NOTICES.html
+  Verbatim copy of runtime/jlmod/src/assets/licenses.html; preserved upstream historical acknowledgments.
+
+licenses/HQX-LICENSE.txt, licenses/xBR-LICENSE.txt, licenses/PresentationShaders-NOTICE.txt
+  Original files from runtime/jlmod/src/assets/licenses/, merged into app assets by the JL-Mod library.
+
+open-source/LGPL-3.0.txt, open-source/MPL-2.0.txt
+  Verbatim license templates from /usr/share/common-licenses/LGPL-3 and MPL-2.0.
+  LGPL 3 incorporates GPL 3; the GPL full text is also bundled.
+
+open-source/EPL-1.0.txt
+  Complete generic Eclipse Public License v1.0 text preserved from LICENSE-junit.txt in the locally cached official JUnit 4.13.2 artifact, removing only its separate JUnit heading.
+  Used as the license template for the EPL-licensed M3G component. The template source JUnit 4.13.2 is a direct test dependency; separately, Gradle resolves JUnit 4.12 as a transitive runtime module, whose original notice is preserved in DEPENDENCY-NOTICES.txt. These two versions are not conflated.
+  Official EPL URL: https://www.eclipse.org/legal/epl-v10.html
+
+open-source/ASM-LICENSE.txt
+  Full ASM BSD 3-Clause text, including INRIA / France Telecom copyright, from:
+  https://asm.ow2.io/license.html
+  Retrieved 2026-12-06. ASM 9.6 cached POM confirms the same license URL.
+
+open-source/TinySoundFont-MIT.txt
+  Verbatim copy of runtime/jlmod/src/cpp/mmapi_tsf/TinySoundFont/LICENSE.
+  The separate upstream license retains its original 2017–2023 notice; source headers may have later years.
+
+open-source/RUNTIME-NOTICES.txt
+  Original copyright/license comment blocks from the named EKA2L1, M3G and Java M3D source files.
+
+open-source/DEPENDENCIES.txt, open-source/DEPENDENCY-NOTICES.txt
+  Resolved external modules from :app:debugRuntimeClasspath (not tests, compiler-only dependencies, or every version present in the cache).
+  tools/runtime-license-inventory.init.gradle exports exact module versions; tools/collect-runtime-licenses.py reads their cached POM metadata and copies original license/notice resources from the corresponding JAR/AAR archives.
+  Identical original texts are stored once with all source entries retained. Missing embedded notices are explicitly listed rather than assigned an invented license.
+  Native EKA dependencies, fonts and firmware assets are outside this Gradle-only inventory and retain their separate license/provenance records.
+
+browser/LICENSE_MIT, browser/LICENSE_APACHE, browser/LICENSE_Noto_OFL, browser/LICENSE_NotoSansSC_OFL
+  Existing original Ruffle and Noto license files. Version, file hashes and provenance remain in browser/THIRD_PARTY_NOTICES.txt, font-sources.json and anwind-reference.json.
+  These licenses do not extend to reference-project SimHei or unrelated assets.

@@ -66,6 +66,11 @@ public final class Emulator {
 
   static {
     System.loadLibrary("native-lib");
+    try {
+      System.loadLibrary("renderbridge");
+    } catch (UnsatisfiedLinkError unavailable) {
+      // Preserve the pre-bridge core behavior on old APKs or unsupported ABIs.
+    }
   }
 
   public static synchronized void initialize(Context app, String dir) {
@@ -582,6 +587,33 @@ public final class Emulator {
       String bgImgPath,
       float bgImgOpacity,
       boolean bgImgKeepAspect);
+
+  private static native boolean setRenderScaleNative(int scale);
+
+  private static native int[] getRenderBufferSizeNative();
+
+  /**
+   * Requests a native guest-relative render scale (1x..4x) without changing the guest screen mode
+   * or recreating the native session. Returns false when the loaded native library predates this
+   * API, EKA is not initialized, or the requested scale is unsupported.
+   */
+  public static boolean setRenderScale(int scale) {
+    if (scale < 1 || scale > 4) return false;
+    try {
+      return setRenderScaleNative(scale);
+    } catch (UnsatisfiedLinkError oldNativeLibrary) {
+      return false;
+    }
+  }
+
+  /** Returns current guest logical mode dimensions multiplied by its native render scale, or null. */
+  public static int[] getRenderBufferSize() {
+    try {
+      return getRenderBufferSizeNative();
+    } catch (UnsatisfiedLinkError oldNativeLibrary) {
+      return null;
+    }
+  }
 
   public static native boolean runTest(String testName);
 

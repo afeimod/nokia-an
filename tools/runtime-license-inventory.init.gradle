@@ -1,0 +1,16 @@
+// Export resolved module versions only: AGP projects have multiple artifact variants.
+// Run after a normal build has populated the dependency cache.
+gradle.projectsEvaluated {
+    gradle.rootProject.project(':app').tasks.register('exportRuntimeLicenseArtifacts') {
+        doLast {
+            def artifacts = gradle.rootProject.project(':app').configurations.debugRuntimeClasspath.incoming.resolutionResult.allComponents.findAll {
+                it.id instanceof org.gradle.api.artifacts.component.ModuleComponentIdentifier
+            }.collect { [coordinate: it.id.displayName] }.sort { it.coordinate }
+            def inventory = [cache: gradle.gradleUserHomeDir.absolutePath, artifacts: artifacts]
+            def output = new File(gradle.rootProject.buildDir, 'license-runtime-artifacts.json')
+            output.parentFile.mkdirs()
+            output.text = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(inventory))
+            println "Resolved ${artifacts.size()} runtime modules; inventory: ${output}"
+        }
+    }
+}

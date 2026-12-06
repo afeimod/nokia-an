@@ -1,0 +1,22 @@
+Third-party presentation shader notices
+========================================
+
+HQX
+---
+The HQ2x/HQ3x/HQ4x implementation is adapted from libretro/glsl-shaders,
+hqx/shader-files/hqx-pass1.glsl and hqx/shader-files/hqx-pass2.glsl, copyright
+(C) 2003 Maxim Stepin, (C) 2010 Cameron Zemek, and (C) 2014 Jules Blok.
+It is fused into one GLSL stage for this GLES2 API. The official lookup image
+resources hqx/resources/hq2x.png, hq3x.png, and hq4x.png are embedded as PNG
+bytes and decoded to RGBA8 at runtime. The upstream shaders state LGPL-2.1-or-later;
+the full license text is in HQX-LICENSE.txt.
+Source repository: https://github.com/libretro/glsl-shaders/tree/master/hqx
+
+xBR-lv2
+-------
+The xBR-lv2 fragment rule is adapted from libretro/glsl-shaders,
+xbr/shaders/xbr-lv2.glsl, copyright (C) 2011-2016 Hyllian.
+Its MIT permission notice and disclaimer are included in the generated shader
+source in PresentationShaders.java. The GLES2 adaptation uses the same lv2
+edge/corner rules and scale-specific subpixel geometry for factors 2, 3, and 4.
+Source repository: https://github.com/libretro/glsl-shaders/blob/master/xbr/shaders/xbr-lv2.glsl

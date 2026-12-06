@@ -1,0 +1,151 @@
+{
+  "schema": 1,
+  "components": [
+    {
+      "title": "项目协议与许可范围",
+      "license": "项目原创代码 GPL-3.0-only；第三方分别许可",
+      "description": "本页按组件保留各自原许可证。完整协议可以离线阅读；上游项目链接需要联网。代码协议不授予固件、商标或其他素材的额外权利。",
+      "documents": [
+        {"title": "Nokia Ultra · GPL 3.0 原文", "path": "open-source/GPL-3.0.txt"},
+        {"title": "许可范围与阅读说明", "path": "open-source/NOTICE.txt"},
+        {"title": "运行时原始版权与授权头", "path": "open-source/RUNTIME-NOTICES.txt"},
+        {"title": "协议原文来源记录", "path": "open-source/NOTICE-SOURCES.txt"}
+      ],
+      "sources": []
+    },
+    {
+      "title": "EKA2L1 · Symbian 运行时",
+      "license": "GNU GPL v3 或更高版本（or-later）",
+      "description": "EKA2L1 与贡献者的 Symbian 模拟运行时。随包运行时固定来自 afeimod/EKA2L1-Mod，提交 b2c393130083f133bd100f65f6142ed8d21e33c6。Nokia Ultra 对宿主、画面和按键集成进行了适配。上游链接用于标记来源；分发修改版仍须依实际许可提供完整对应源码等材料。运行时中的独立第三方依赖保留各自许可，GPL 不覆盖预置 Nokia 固件。",
+      "documents": [{"title": "GNU GPL 3.0 原文", "path": "open-source/GPL-3.0.txt"}],
+      "sources": [{"title": "固定版本的上游源码", "url": "https://github.com/afeimod/EKA2L1-Mod/tree/b2c393130083f133bd100f65f6142ed8d21e33c6"}]
+    },
+    {
+      "title": "JL-Mod / J2ME Loader",
+      "license": "Apache License 2.0；部分组件另有许可",
+      "description": "JL-Mod（0.87.1-jlmod）及 J2ME Loader 提供 Java ME 运行时。Nokia Ultra 适配了宿主生命周期、LCD、按键、位图重建和滤镜链。保留 J2ME Loader、JL-Mod 作者与贡献者的原始版权。下方上游第三方声明按原样保存，其中包含历史依赖记录，不等同于当前所有依赖的版本清单。",
+      "documents": [
+        {"title": "Apache 2.0 原文", "path": "open-source/Apache-2.0.txt"},
+        {"title": "JL-Mod 上游第三方声明", "path": "open-source/JL-Mod-NOTICES.html"}
+      ],
+      "sources": [
+        {"title": "JL-Mod 源码", "url": "https://github.com/woesss/JL-Mod"},
+        {"title": "J2ME Loader 源码", "url": "https://github.com/nikita36078/J2ME-Loader"}
+      ]
+    },
+    {
+      "title": "HQX 高清滤镜",
+      "license": "LGPL 2.1 或更高版本",
+      "description": "HQX 着色器改编自 libretro glsl-shaders。版权：Maxim Stepin（2003）、Cameron Zemek（2010）、Jules Blok（2014）。原始 LUT 查找表保留于运行时。协议采用 LGPL 2.1 或更高版本；下方声明记录本项目的适配方式与上游来源。",
+      "documents": [
+        {"title": "GNU LGPL 2.1 原文", "path": "licenses/HQX-LICENSE.txt"},
+        {"title": "HQX / xBR 版权与修改声明", "path": "licenses/PresentationShaders-NOTICE.txt"}
+      ],
+      "sources": [{"title": "HQX 上游着色器", "url": "https://github.com/libretro/glsl-shaders/tree/master/hqx"}]
+    },
+    {
+      "title": "xBR-lv2 高清滤镜",
+      "license": "MIT License",
+      "description": "Hyllian 的 xBR-lv2 着色器，Copyright (C) 2011–2016 Hyllian。应用对多级滤镜处理和坐标进行了适配，保留原始授权及版权声明。",
+      "documents": [
+        {"title": "xBR MIT 原文与版权", "path": "licenses/xBR-LICENSE.txt"},
+        {"title": "HQX / xBR 版权与修改声明", "path": "licenses/PresentationShaders-NOTICE.txt"}
+      ],
+      "sources": [{"title": "xBR-lv2 上游源码", "url": "https://github.com/libretro/glsl-shaders/blob/master/xbr/shaders/xbr-lv2.glsl"}]
+    },
+    {
+      "title": "Ruffle · Flash 播放器",
+      "license": "MIT OR Apache License 2.0",
+      "description": "Copyright (c) 2018 Ruffle LLC and Ruffle contributors。当前兼容播放器使用参考项目中的 Ruffle 0.4.1；Ruffle 0.8.0 作为历史资源仍保留在包内。具体提交、哈希与来源见原始第三方声明。MIT 与 Apache 2.0 是 Ruffle 提供的二选一许可，不是对参考项目其他代码、SimHei 字体或媒体资源的授权。",
+      "documents": [
+        {"title": "Ruffle MIT 原文与版权", "path": "browser/LICENSE_MIT"},
+        {"title": "Ruffle Apache 2.0 原文", "path": "browser/LICENSE_APACHE"},
+        {"title": "Ruffle 与字体原始来源声明", "path": "browser/THIRD_PARTY_NOTICES.txt"}
+      ],
+      "sources": [
+        {"title": "Ruffle 项目源码", "url": "https://github.com/ruffle-rs/ruffle"},
+        {"title": "参考资源固定版本", "url": "https://github.com/afeimod/AnwindWeb/tree/9a7b299ca767450f77130d06ea1f92a524cd10ef"}
+      ]
+    },
+    {
+      "title": "Noto 字体",
+      "license": "SIL Open Font License 1.1",
+      "description": "保留的 Noto Sans、Serif、Mono 与 Noto Sans SC 字体分别保留其作者和版权说明，适用 OFL 1.1。当前 Flash 兼容字体来自参考项目 SimHei，不能套用本条 Noto 字体协议；其未找到独立再分发许可的情况已在来源声明中保留。",
+      "documents": [
+        {"title": "Noto OFL 原文与版权", "path": "browser/LICENSE_Noto_OFL"},
+        {"title": "Noto Sans SC OFL 原文与版权", "path": "browser/LICENSE_NotoSansSC_OFL"},
+        {"title": "字体来源与许可范围", "path": "browser/THIRD_PARTY_NOTICES.txt"}
+      ],
+      "sources": [{"title": "Noto 字体项目", "url": "https://github.com/notofonts"}]
+    },
+    {
+      "title": "Android 与 Java 依赖",
+      "license": "Apache 2.0 等；以各依赖原文为准",
+      "description": "包括 AndroidX、CameraX、Material Components、Kotlin、Gson、ACRA、AmbilWarna、donations、PNGJ、RxJava/RxAndroid、Zip4j 等。运行时依赖清单和依赖包内的原始 LICENSE / NOTICE 分别保存，原始声明优先于此处概述。ASM、文件选择器、FFmpeg 与原生 3D/音频组件在独立条目说明。",
+      "documents": [
+        {"title": "Apache 2.0 原文", "path": "open-source/Apache-2.0.txt"},
+        {"title": "随包运行时依赖清单", "path": "open-source/DEPENDENCIES.txt"},
+        {"title": "依赖包原始许可与版权", "path": "open-source/DEPENDENCY-NOTICES.txt"},
+        {"title": "JL-Mod 上游第三方声明", "path": "open-source/JL-Mod-NOTICES.html"}
+      ],
+      "sources": []
+    },
+    {
+      "title": "NoNonsense-FilePicker",
+      "license": "Mozilla Public License 2.0",
+      "description": "JL-Mod 使用的文件选择器分支。原始上游版权和 MPL 2.0 保持有效；当前依赖坐标 com.github.woesss:filepicker:4.4.0。",
+      "documents": [
+        {"title": "MPL 2.0 原文", "path": "open-source/MPL-2.0.txt"},
+        {"title": "JL-Mod 上游第三方声明", "path": "open-source/JL-Mod-NOTICES.html"}
+      ],
+      "sources": [{"title": "文件选择器源码", "url": "https://github.com/woesss/filepicker"}]
+    },
+    {
+      "title": "ASM · Java 字节码工具",
+      "license": "BSD 3-Clause",
+      "description": "ASM 9.6 用于 Java 字节码处理。保留 ASM 项目原始版权、授权条件及免责声明。",
+      "documents": [{"title": "ASM BSD 原文与版权", "path": "open-source/ASM-LICENSE.txt"}],
+      "sources": [{"title": "ASM 官方项目", "url": "https://asm.ow2.io/"}]
+    },
+    {
+      "title": "MobileFFmpeg",
+      "license": "GNU LGPL v3",
+      "description": "JL-Mod 使用的 MobileFFmpeg v4.3.2-compact，FFmpeg 与其依赖保留原作者及各自许可证。上游声明将此组件列为 LGPL 3；该协议引用 GPL 3，因此两份原文一起提供。具体 native 构建选项和其他库的许可证以对应源码与构建记录为准。",
+      "documents": [
+        {"title": "GNU LGPL 3.0 原文", "path": "open-source/LGPL-3.0.txt"},
+        {"title": "GNU GPL 3.0 原文", "path": "open-source/GPL-3.0.txt"},
+        {"title": "JL-Mod 上游第三方声明", "path": "open-source/JL-Mod-NOTICES.html"}
+      ],
+      "sources": [{"title": "MobileFFmpeg 分支源码", "url": "https://github.com/nikita36078/mobile-ffmpeg"}]
+    },
+    {
+      "title": "M3G · Mobile 3D Graphics",
+      "license": "Eclipse Public License 1.0",
+      "description": "Nokia Corporation 的 M3G 参考实现及相关贡献者，原始 C/C++ 文件保留 Nokia 版权和 EPL 1.0 声明。本条只覆盖相应开源代码，不授予 Nokia 固件、录音或其他素材的许可。",
+      "documents": [
+        {"title": "EPL 1.0 原文", "path": "open-source/EPL-1.0.txt"},
+        {"title": "JL-Mod 上游第三方声明", "path": "open-source/JL-Mod-NOTICES.html"}
+      ],
+      "sources": [{"title": "JL-Mod M3G 源码", "url": "https://github.com/woesss/JL-Mod/tree/master/app/src/main/cpp/m3g"}]
+    },
+    {
+      "title": "TinySoundFont · MIDI 音源",
+      "license": "MIT License",
+      "description": "Copyright (C) 2017–2023 Bernhard Schelling。基于 Steve Folta 的 SFZero（2012）。用于 SoundFont 音频合成，原始 MIT 许可证和版权完整保留。",
+      "documents": [{"title": "TinySoundFont MIT 原文与版权", "path": "open-source/TinySoundFont-MIT.txt"}],
+      "sources": [{"title": "TinySoundFont 项目源码", "url": "https://github.com/schellingb/TinySoundFont"}]
+    },
+    {
+      "title": "素材来源与其他权利",
+      "license": "各权利人保留；不统一归入开源许可",
+      "description": "固件、机身图、商标、开机视频、音效和用户内容分别保留原权利。以下记录说明已核实的来源及许可范围，不构成额外的素材授权。",
+      "documents": [
+        {"title": "许可范围与素材说明", "path": "open-source/NOTICE.txt"},
+        {"title": "声音来源原始记录", "path": "sounds/SOURCES.md"},
+        {"title": "主题来源原始记录", "path": "shell-themes/SOURCES.md"},
+        {"title": "参考播放器与字体原始声明", "path": "browser/THIRD_PARTY_NOTICES.txt"}
+      ],
+      "sources": []
+    }
+  ]
+}

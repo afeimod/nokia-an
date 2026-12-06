@@ -54,6 +54,10 @@ import java.nio.ByteOrder;
 import java.nio.FloatBuffer;
 import java.nio.IntBuffer;
 import java.util.List;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Set;
+import java.util.WeakHashMap;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
@@ -65,10 +69,13 @@ import javax.microedition.lcdui.event.CanvasEvent;
 import javax.microedition.lcdui.event.Event;
 import javax.microedition.lcdui.event.EventFilter;
 import javax.microedition.lcdui.event.PointerEvent;
+import javax.microedition.lcdui.event.RunnableEvent;
 import javax.microedition.lcdui.graphics.CanvasView;
 import javax.microedition.lcdui.graphics.CanvasWrapper;
 import javax.microedition.lcdui.graphics.GlesView;
 import javax.microedition.lcdui.graphics.ShaderProgram;
+import javax.microedition.lcdui.graphics.PresentationPolicy;
+import javax.microedition.lcdui.graphics.PresentationPostProcessor;
 import javax.microedition.lcdui.keyboard.KeyMapper;
 import javax.microedition.lcdui.keyboard.VirtualKeyboard;
 import javax.microedition.lcdui.overlay.FpsCounter;
@@ -127,6 +134,12 @@ public abstract class Canvas extends Displayable {
 	private static volatile int fpsLimit;
 	// -1 follows the game's JL-Mod profile; 0 explicitly removes the host cap.
 	private static volatile int presentationFpsOverride = -1;
+	private static volatile PresentationPolicy presentationGraphicsOverride;
+	private static volatile float[] hostPresentationPixelScale = {1.0f, 1.0f};
+	// Weak references do not keep hidden or previous MIDlet canvases alive.
+	private static final Set<Canvas> liveCanvases = Collections.newSetFromMap(new WeakHashMap<Canvas, Boolean>());
+	private volatile PresentationPolicy presentationGraphics = presentationGraphicsOverride;
+	private volatile String appliedFilterStatus = "等待首帧";
 	private static boolean screenshotRawMode;
 
 	private final Object bufferLock = new Object();
@@ -140,18 +153,22 @@ public abstract class Canvas extends Displayable {
 	protected int maxHeight;
 	private LinearLayout layout;
 	private SurfaceView innerView;
+	// UI-thread owned. The Surface buffer can be physical-sized while the View stays logical.
+	private int fixedSurfaceWidth, fixedSurfaceHeight;
 	private Surface surface;
 	private GLRenderer renderer;
 	private int displayWidth;
 	private int displayHeight;
 	private boolean fullscreen;
-	private boolean visible;
+	private volatile boolean visible;
 	private boolean sizeChangedCalled;
 	// Rendering buffers belong to this Canvas, including their HD backing scale.
 	// A static buffer could retain a previous game's 1x/2x configuration.
-	private Image offscreen;
-	private Image offscreenCopy;
+	private volatile Image offscreen;
+	private volatile Image offscreenCopy;
 	private int onX, onY, onWidth, onHeight;
+	private int logicalLayoutHeight;
+	private float logicalSoftBarTextScale = 1.0f;
 	private final Handler presentationHandler = new Handler(Looper.getMainLooper());
 	private final PresentationFrameLimiter presentationLimiter = new PresentationFrameLimiter();
 	private boolean presentationPending;
@@ -186,7 +203,7 @@ public abstract class Canvas extends Displayable {
 	protected Canvas(boolean fullscreen) {
 		this.fullscreen = fullscreen;
 		super.softBar = softBar;
-		if (settings.graphicsMode == 1) {
+		if (presentationGraphics != null || settings.graphicsMode == 1) {
 			renderer = new GLRenderer();
 		}
 		if (parallelRedraw) {
@@ -195,6 +212,135 @@ public abstract class Canvas extends Displayable {
 		displayWidth = ContextHolder.getDisplayWidth();
 		displayHeight = ContextHolder.getDisplayHeight();
 		updateSize();
+		synchronized (liveCanvases) {
+			presentationGraphics = presentationGraphicsOverride;
+			liveCanvases.add(this);
+		}
+	}
+
+	/** Update real raster sampling and the separate presentation filter for live canvases. */
+	public static void setPresentationGraphicsOverride(String filter, int renderScale) {
+		RenderScalePolicy.validate(renderScale);
+		PresentationPolicy policy = filter == null ? null : new PresentationPolicy(filter, renderScale);
+		TextureResources.setRenderScale(renderScale);
+		presentationGraphicsOverride = policy;
+		ArrayList<Canvas> canvases;
+		synchronized (liveCanvases) { canvases = new ArrayList<>(liveCanvases); }
+		for (Canvas canvas : canvases) {
+			canvas.presentationGraphics = policy;
+			if (canvas.visible) Display.postEvent(RunnableEvent.getInstance(canvas::refreshPresentationSampling));
+		}
+	}
+
+	private void refreshPresentationSampling() {
+		// Same callback boundary as paint(), also safe in the optional immediate-event mode.
+		synchronized (paintEvent) {
+			synchronized (bufferLock) {
+				synchronized (Image.RENDER_LOCK) {
+					if (offscreen != null) offscreen.ensureRenderScale();
+					if (offscreenCopy != null) offscreenCopy.ensureRenderScale();
+					if (renderer != null && offscreenCopy != null && displayWidth > 0 && displayHeight > 0) {
+						float[] uv = textureLimits(offscreenCopy);
+						renderer.updateSize(2f * virtualScreen.left / displayWidth - 1f,
+								1f - 2f * virtualScreen.top / displayHeight,
+								2f * virtualScreen.right / displayWidth - 1f,
+								1f - 2f * virtualScreen.bottom / displayHeight, uv[1], uv[0]);
+					}
+				}
+			}
+			repaintInternal();
+		}
+		// A paused producer still presents the changed filter/backing immediately.
+		flushToScreen();
+	}
+
+	/** Host UI status, including the producer target rather than just the presentation copy. */
+	public static String getRenderScaleStatus() {
+		int requested = TextureResources.renderScale();
+		ArrayList<Canvas> canvases;
+		synchronized (liveCanvases) { canvases = new ArrayList<>(liveCanvases); }
+		for (Canvas canvas : canvases) {
+			if (!canvas.visible) continue;
+			int applied = canvas.getAppliedRenderScale();
+			String reason = canvas.getRenderScaleFallbackReason();
+			if ("legacy-bitmap-access".equals(reason))
+				return "请求 " + requested + "×；直接帧缓冲 / 3D 兼容路径保持 1×";
+			if ("legacy-source-1x".equals(reason))
+				return "请求 " + requested + "×；2D 缓冲 " + applied + "×，部分直接帧缓冲 / 3D 来源保持 1×";
+			if (reason != null)
+				return "请求 " + requested + "×；当前实际 " + applied + "×（缓冲分配限制）";
+			return "请求 " + requested + "×；当前 2D 渲染 " + applied + "×";
+		}
+		return "请求 " + requested + "×；将在游戏绘制时应用";
+	}
+
+	/** Last GL-thread result; reports actual fallback instead of just the saved choice. */
+	public static String getPresentationStatus() {
+		ArrayList<Canvas> canvases;
+		synchronized (liveCanvases) { canvases = new ArrayList<>(liveCanvases); }
+		for (Canvas canvas : canvases) {
+			if (canvas.visible) return canvas.appliedFilterStatus;
+		}
+		return "尚无运行中的 Java 画面";
+	}
+
+	public int getRequestedRenderScale() { return TextureResources.renderScale(); }
+
+	/** Canvas.paint target scale; GameCanvas/offscreen legacy sources can independently fall back. */
+	public int getAppliedRenderScale() {
+		synchronized (Image.RENDER_LOCK) {
+			return offscreen == null ? (offscreenCopy == null ? 1 : offscreenCopy.getPixelsPerUnit())
+					: offscreen.getPixelsPerUnit();
+		}
+	}
+
+	public String getRenderScaleFallbackReason() {
+		synchronized (Image.RENDER_LOCK) {
+			return offscreen == null ? null : offscreen.getRenderScaleFallbackReason();
+		}
+	}
+
+	/**
+	 * Host-local coordinate to final physical pixel scale. Set before host measurement
+	 * and launch. This is the final scale, including every ancestor transform, and never
+	 * changes guest dimensions. GL surfaces get a separate physical-sized output buffer.
+	 */
+	public static void setHostPresentationPixelScale(float sx, float sy) {
+		if (!(sx > 0) || !(sy > 0) || Float.isInfinite(sx) || Float.isInfinite(sy))
+			throw new IllegalArgumentException("Host pixel scales must be positive and finite");
+		float[] previous = hostPresentationPixelScale;
+		if (previous[0] == sx && previous[1] == sy) return;
+		hostPresentationPixelScale = new float[]{sx, sy};
+		ArrayList<Canvas> canvases;
+		synchronized (liveCanvases) { canvases = new ArrayList<>(liveCanvases); }
+		for (Canvas canvas : canvases) canvas.presentationHandler.post(() -> {
+			// Ancestor axes can change without a local View resize; refit the quad too.
+			if (canvas.hostViewportOverride && canvas.displayWidth > 0 && canvas.displayHeight > 0) {
+				synchronized (canvas.paintEvent) { canvas.updateSize(); }
+			}
+			canvas.updatePresentationSurfaceSize();
+		});
+	}
+
+	/** UI thread only: Surface pixels are independent of View/layout/input coordinates. */
+	private void updatePresentationSurfaceSize() {
+		if (!(innerView instanceof GLSurfaceView)) return;
+		if (!hostViewportOverride) {
+			if (fixedSurfaceWidth != 0 || fixedSurfaceHeight != 0) {
+				fixedSurfaceWidth = fixedSurfaceHeight = 0;
+				innerView.getHolder().setSizeFromLayout();
+			}
+			return;
+		}
+		int localWidth = innerView.getWidth(), localHeight = innerView.getHeight();
+		if (localWidth <= 0 || localHeight <= 0) return;
+		float[] scale = hostPresentationPixelScale;
+		int physicalWidth = Math.max(1, Math.round(localWidth * scale[0]));
+		int physicalHeight = Math.max(1, Math.round(localHeight * scale[1]));
+		if (physicalWidth == fixedSurfaceWidth && physicalHeight == fixedSurfaceHeight) return;
+		fixedSurfaceWidth = physicalWidth;
+		fixedSurfaceHeight = physicalHeight;
+		innerView.getHolder().setFixedSize(physicalWidth, physicalHeight);
 	}
 
 	/** Set before launching a MIDlet; never sleeps on its update/repaint thread. */
@@ -315,9 +461,11 @@ public abstract class Canvas extends Displayable {
 				synchronized (bufferLock) {
 					// Raw screenshots expose rendered pixels, not the logical MIDP grid.
 					// Do not crop a 2x framebuffer using its logical dimensions.
-					Rect source = offscreenCopy.getPhysicalBounds();
-					bitmap = Bitmap.createBitmap(offscreenCopy.getRenderBitmap(), source.left, source.top,
-							source.width(), source.height());
+					synchronized (Image.RENDER_LOCK) {
+						Rect source = offscreenCopy.getPhysicalBounds();
+						bitmap = Bitmap.createBitmap(offscreenCopy.getRenderBitmap(), source.left, source.top,
+								source.width(), source.height());
+					}
 				}
 			} else {
 				bitmap = Bitmap.createBitmap(onWidth, onHeight, Bitmap.Config.ARGB_8888);
@@ -471,6 +619,7 @@ public abstract class Canvas extends Displayable {
 		maxHeight = height;
 
 		// calculate the current height
+		if (presentationGraphics != null) softBar.textScale = logicalSoftBarTextScale;
 		softBar.resize();
 		float softBarHeight = softBar.bounds.height();
 		if (softBarHeight > 0) {
@@ -485,6 +634,28 @@ public abstract class Canvas extends Displayable {
 			onHeight -= softBarHeight;
 		}
 
+		logicalLayoutHeight = onHeight;
+		logicalSoftBarTextScale = softBar.textScale;
+		if (presentationGraphics != null) {
+			// Fit only after the existing guest/softbar size calculation. Changing the
+			// scale type earlier would change getHeight() for non-fullscreen MIDlets.
+			// This also replaces the hostViewportOverride stretch with a centered fit.
+			// Ancestors may stretch host-local LCD axes independently. Fit in final
+			// physical pixels, then return to local coordinates for rendering and input.
+			float[] pixelScale = hostPresentationPixelScale;
+			int[] fitted = PresentationPolicy.fitInHostPixels(width, height, Math.max(1, scaledDisplayWidth),
+					Math.max(1, scaledDisplayHeight - (int) Math.ceil(softBarHeight)),
+					hostViewportOverride ? pixelScale[0] : 1.0f,
+					hostViewportOverride ? pixelScale[1] : 1.0f);
+			int originX = skinLayer != null && skinLayer.hasDisplayFrame() ? (int) virtualScreen.left : padding;
+			int originY = skinLayer != null && skinLayer.hasDisplayFrame() ? (int) virtualScreen.top : padding;
+			onWidth = fitted[0]; onHeight = fitted[1];
+			onX = originX + (scaledDisplayWidth - onWidth) / 2;
+			onY = originY + (scaledDisplayHeight - onHeight - (int) Math.ceil(softBarHeight)) / 2;
+			softBar.bounds.set(onX, onY + onHeight, onX + onWidth, onY + onHeight + softBarHeight);
+			softBar.textScale = Math.min(softBar.textScale,
+					(float) onWidth / Math.max(1, Math.min(displayWidth, displayHeight)));
+		}
 		virtualScreen.set(onX, onY, onX + onWidth, onY + onHeight);
 
 		synchronized (bufferLock) {
@@ -500,7 +671,7 @@ public abstract class Canvas extends Displayable {
 			skinLayer.resize(virtualScreen, 0, 0, displayWidth, displayHeight);
 		}
 
-		if (settings.graphicsMode == 1) {
+		if (renderer != null) {
 			float gl = 2.0f * virtualScreen.left / displayWidth - 1.0f;
 			float gt = 1.0f - 2.0f * virtualScreen.top / displayHeight;
 			float gr = 2.0f * virtualScreen.right / displayWidth - 1.0f;
@@ -525,10 +696,11 @@ public abstract class Canvas extends Displayable {
 		hostLogicalContentHeight = 0;
 		if (enabled && height > 0 && maxHeight > 0) {
 			if (!fullscreen) hostLogicalContentHeight = height;
-			else if (onHeight > 0) hostLogicalContentHeight = Math.max(1, maxHeight
-					- (int) (canvasWrapper.getTextHeight() * softBar.textScale * height / onHeight));
+			else if (logicalLayoutHeight > 0) hostLogicalContentHeight = Math.max(1, maxHeight
+					- (int) (canvasWrapper.getTextHeight() * logicalSoftBarTextScale * height / logicalLayoutHeight));
 		}
 		hostViewportOverride = enabled;
+		presentationHandler.post(this::updatePresentationSurfaceSize);
 		if (displayWidth > 0 && displayHeight > 0 && checkSizeChanged()) {
 			Display.postEvent(CanvasEvent.getInstance(this, CanvasEvent.SIZE_CHANGED, width, height));
 		}
@@ -646,10 +818,12 @@ public abstract class Canvas extends Displayable {
 
 	/** Active UV extent; logical image bounds must never be used as texture pixels. */
 	static float[] textureLimits(Image image) {
-		Rect active = image.getPhysicalBounds();
-		Bitmap bitmap = image.getRenderBitmap();
-		return new float[]{(float) active.width() / bitmap.getWidth(),
-				(float) active.height() / bitmap.getHeight()};
+		synchronized (Image.RENDER_LOCK) {
+			Rect active = image.getPhysicalBounds();
+			Bitmap bitmap = image.getRenderBitmap();
+			return new float[]{(float) active.width() / bitmap.getWidth(),
+					(float) active.height() / bitmap.getHeight()};
+		}
 	}
 
 	/**
@@ -678,7 +852,9 @@ public abstract class Canvas extends Displayable {
 		if (layout == null) {
 			layout = (LinearLayout) super.getDisplayableView();
 			MicroActivity activity = ContextHolder.getActivity();
-			if (settings.graphicsMode == 1) {
+			if (renderer != null) {
+				// GLSurfaceView owns EGL teardown. Queued resource deletion can outlive
+				// this Surface and run after a replacement context has created new names.
 				GlesView glesView = new GlesView(activity);
 				glesView.setRenderer(renderer);
 				glesView.setRenderMode(GLSurfaceView.RENDERMODE_WHEN_DIRTY);
@@ -695,7 +871,12 @@ public abstract class Canvas extends Displayable {
 			ViewCallbacks callback = new ViewCallbacks(innerView);
 			viewCallbacks = callback;
 			innerView.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob) -> {
-				if (l != ol || t != ot || r != or || b != ob) { cancelPointerInput(); refreshControlLayout(); }
+				if (l != ol || t != ot || r != or || b != ob) {
+					cancelPointerInput();
+					if (renderer != null) callback.updateDisplaySize(r - l, b - t);
+					refreshControlLayout();
+				}
+				updatePresentationSurfaceSize();
 			});
 			innerView.getHolder().addCallback(callback);
 			innerView.setOnTouchListener(callback);
@@ -719,6 +900,7 @@ public abstract class Canvas extends Displayable {
 		super.clearDisplayableView();
 		layout = null;
 		innerView = null;
+		fixedSurfaceWidth = fixedSurfaceHeight = 0;
 	}
 
 	public void setFullScreenMode(boolean flag) {
@@ -922,48 +1104,120 @@ public abstract class Canvas extends Displayable {
 		private GLSurfaceView mView;
 		private final int[] bgTextureId = new int[1];
 		private ShaderProgram program;
-		private boolean isStarted;
+		private PresentationPostProcessor postProcessor;
+		private PresentationPolicy appliedPresentationGraphics;
+		// GL-thread owned; UI Surface callbacks must not disable a newly created context.
+		private boolean contextReady;
+		private int viewportWidth, viewportHeight;
 
 		@Override
 		public void onSurfaceCreated(GL10 gl, EGLConfig config) {
-			program = new ShaderProgram(settings.shader);
+			// A new EGL context invalidates every old name. Do not delete stale names
+			// in the new context, where the same integers may already refer to new objects.
+			postProcessor = null;
+			program = null;
+			bgTextureId[0] = 0;
+			appliedPresentationGraphics = presentationGraphics;
+			createPresentationResources(appliedPresentationGraphics);
 			int c = settings.screenBackgroundColor;
 			glClearColor((c >> 16 & 0xff) / 255.0f, (c >> 8 & 0xff) / 255.0f, (c & 0xff) / 255.0f, 1.0f);
 			glDisable(GL_BLEND);
 			glDisable(GL_DEPTH_TEST);
 			glDepthMask(false);
 			initTex();
-			Bitmap bitmap = offscreenCopy.getRenderBitmap();
-			program.loadVbo(vbo, bitmap.getWidth(), bitmap.getHeight());
-			if (settings.shader != null && settings.shader.values != null && program.uSetting >= 0) {
-				glUniform4fv(program.uSetting, 1, settings.shader.values, 0);
+			if (program != null) {
+				synchronized (bufferLock) {
+					Bitmap bitmap = offscreenCopy.getRenderBitmap();
+					synchronized (vbo) { program.loadVbo(vbo, bitmap.getWidth(), bitmap.getHeight()); }
+				}
+				if (settings.shader != null && settings.shader.values != null && program.uSetting >= 0) {
+					glUniform4fv(program.uSetting, 1, settings.shader.values, 0);
+				}
 			}
-			isStarted = true;
+			contextReady = true;
+		}
+
+		private void createPresentationResources(PresentationPolicy policy) {
+			if (policy != null) {
+				try { postProcessor = new PresentationPostProcessor(policy); }
+				catch (RuntimeException e) { Log.w(TAG, "Host postprocessing unavailable; using legacy GL", e); }
+			}
+			if (postProcessor == null) program = new ShaderProgram(settings.shader);
+		}
+
+		private void updatePresentationResources() {
+			PresentationPolicy policy = presentationGraphics;
+			if (policy == appliedPresentationGraphics) return;
+			if (postProcessor != null) { postProcessor.release(); postProcessor = null; }
+			if (program != null) { program.release(); program = null; }
+			appliedPresentationGraphics = policy;
+			createPresentationResources(policy);
 		}
 
 		@Override
 		public void onSurfaceChanged(GL10 gl, int width, int height) {
+			viewportWidth = width; viewportHeight = height;
 			glViewport(0, 0, width, height);
 			SkinLayer skinLayer = SkinLayer.getInstance();
 			int p = hostViewportOverride || skinLayer != null && skinLayer.hasDisplayFrame() ? 0 : settings.screenPadding;
 			glScissor(p, p, width - 2 * p, height - 2 * p);
-			if (program.uPixelDelta >= 0) {
+			if (program != null && program.uPixelDelta >= 0) {
 				glUniform2f(program.uPixelDelta, 1.0f / width, 1.0f / height);
 			}
 		}
 
 		@Override
 		public void onDrawFrame(GL10 gl) {
+			if (!contextReady || viewportWidth <= 0 || viewportHeight <= 0) return;
+			updatePresentationResources();
+			glBindFramebuffer(GL_FRAMEBUFFER, 0);
 			glDisable(GL_SCISSOR_TEST);
 			glClear(GL_COLOR_BUFFER_BIT);
-			glEnable(GL_SCISSOR_TEST);
+			glActiveTexture(GL_TEXTURE0);
+			glBindTexture(GL_TEXTURE_2D, bgTextureId[0]);
+			int bitmapWidth, bitmapHeight, activeWidth, activeHeight;
 			synchronized (bufferLock) {
-				GLUtils.texImage2D(GL_TEXTURE_2D, 0, offscreenCopy.getRenderBitmap(), 0);
+				synchronized (Image.RENDER_LOCK) {
+					Bitmap bitmap = offscreenCopy.getRenderBitmap();
+					bitmapWidth = bitmap.getWidth(); bitmapHeight = bitmap.getHeight();
+					Rect active = offscreenCopy.getPhysicalBounds();
+					activeWidth = active.width(); activeHeight = active.height();
+					GLUtils.texImage2D(GL_TEXTURE_2D, 0, bitmap, 0);
+				}
 			}
-			glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
-			if (fpsCounter != null) {
-				fpsCounter.increment();
+			synchronized (vbo) {
+				for (int i = 0; i < 4; i++) {
+					vbo.put(i * 4 + 2, i >= 2 ? (float) activeWidth / bitmapWidth : 0);
+					vbo.put(i * 4 + 3, (i & 1) != 0 ? (float) activeHeight / bitmapHeight : 0);
+				}
+				// updateSize() fills the buffer with relative puts; every consumer receives
+				// the complete 16-float quad with a normalized position and limit.
+				vbo.position(0);
+				vbo.limit(16);
+				if (postProcessor != null) {
+					// The EGL output buffer is physical-sized independently of the logical View.
+					postProcessor.setDisplayPixelScale(1f, 1f);
+					postProcessor.draw(bgTextureId[0], bitmapWidth, bitmapHeight,
+							activeWidth, activeHeight, vbo, viewportWidth, viewportHeight);
+					String fallback = postProcessor.getFallbackReason();
+					appliedFilterStatus = "实际滤镜：" + postProcessor.getAppliedFilterChain()
+							+ (fallback == null || fallback.isEmpty() ? "" : "；降级：" + fallback);
+				} else {
+					appliedFilterStatus = "兼容 GL 输出；所选滤镜未启用";
+					glEnable(GL_SCISSOR_TEST);
+					program.bind();
+					glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, settings.screenFilter ? GL_LINEAR : GL_NEAREST);
+					glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, settings.screenFilter ? GL_LINEAR : GL_NEAREST);
+					if (program.uTextureUnit >= 0) glUniform1i(program.uTextureUnit, 0);
+					if (program.uEkaTextureUnit >= 0) glUniform1i(program.uEkaTextureUnit, 0);
+					if (program.uPixelDelta >= 0) glUniform2f(program.uPixelDelta, 1f / viewportWidth, 1f / viewportHeight);
+					if (settings.shader != null && settings.shader.values != null && program.uSetting >= 0)
+						glUniform4fv(program.uSetting, 1, settings.shader.values, 0);
+					program.loadVbo(vbo, bitmapWidth, bitmapHeight);
+					glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+				}
 			}
+			if (fpsCounter != null) fpsCounter.increment();
 		}
 
 		private void initTex() {
@@ -974,8 +1228,10 @@ public abstract class Canvas extends Displayable {
 			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, settings.screenFilter ? GL_LINEAR : GL_NEAREST);
 			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
 			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-			if (program.uTextureUnit >= 0) glUniform1i(program.uTextureUnit, 0);
-			if (program.uEkaTextureUnit >= 0) glUniform1i(program.uEkaTextureUnit, 0);
+			if (program != null) {
+				if (program.uTextureUnit >= 0) glUniform1i(program.uTextureUnit, 0);
+				if (program.uEkaTextureUnit >= 0) glUniform1i(program.uEkaTextureUnit, 0);
+			}
 		}
 
 		public void updateSize(float gl, float gt, float gr, float gb, float th, float tw) {
@@ -986,15 +1242,10 @@ public abstract class Canvas extends Displayable {
 				vertex_bg.put(gl).put(gb).put(0.0f).put(th);// lb
 				vertex_bg.put(gr).put(gt).put(tw).put(0.0f);// rt
 				vertex_bg.put(gr).put(gb).put(tw).put(th);// rb
+				vertex_bg.rewind();
 			}
-			if (isStarted) {
-				mView.queueEvent(() -> {
-					Bitmap bitmap = offscreenCopy.getRenderBitmap();
-					synchronized (vbo) {
-						program.loadVbo(vbo, bitmap.getWidth(), bitmap.getHeight());
-					}
-				});
-			}
+			// Attribute pointers and shader dimensions are refreshed on the GL thread
+			// in onDrawFrame; no queued callback may outlive a destroyed EGL context.
 		}
 
 		public void requestRender() {
@@ -1006,7 +1257,9 @@ public abstract class Canvas extends Displayable {
 		}
 
 		public void stop() {
-			isStarted = false;
+			// onPause waits for EGL teardown, which frees all context-owned resources.
+			// Never enqueue deletion across a Surface/context boundary: object names can
+			// be reused by the next context before that callback is consumed.
 			mView.onPause();
 		}
 
@@ -1015,12 +1268,23 @@ public abstract class Canvas extends Displayable {
 		}
 
 		private Single<Bitmap> takeScreenShot() {
+			int[] cropSize = new int[2];
 			return Single.<int[]>create(emitter -> {
-						IntBuffer buf = IntBuffer.allocate(onWidth * onHeight);
 						mView.requestRender();
 						mView.queueEvent(() -> {
 							try {
-								glReadPixels(displayWidth - onWidth - onX, displayHeight - onHeight - onY, onWidth, onHeight, GL_RGBA, GL_UNSIGNED_BYTE, buf);
+								if (viewportWidth <= 0 || viewportHeight <= 0 || displayWidth <= 0 || displayHeight <= 0)
+									throw new IllegalStateException("No GL presentation surface");
+								float sx = (float) viewportWidth / displayWidth;
+								float sy = (float) viewportHeight / displayHeight;
+								int cropWidth = Math.max(1, Math.min(viewportWidth, Math.round(onWidth * sx)));
+								int cropHeight = Math.max(1, Math.min(viewportHeight, Math.round(onHeight * sy)));
+								int x = Math.max(0, Math.min(viewportWidth - cropWidth, Math.round(onX * sx)));
+								int y = Math.max(0, Math.min(viewportHeight - cropHeight,
+										viewportHeight - Math.round((onY + onHeight) * sy)));
+								cropSize[0] = cropWidth; cropSize[1] = cropHeight;
+								IntBuffer buf = IntBuffer.allocate(cropWidth * cropHeight);
+								glReadPixels(x, y, cropWidth, cropHeight, GL_RGBA, GL_UNSIGNED_BYTE, buf);
 								int error = glGetError();
 								if (error != GL_NO_ERROR) {
 									emitter.onError(new RuntimeException(GLU.gluErrorString(error)));
@@ -1039,7 +1303,8 @@ public abstract class Canvas extends Displayable {
 							int p = pixels[i];
 							pixels[i] = (p & 0xff00ff00) | ((p & 0xff0000) >> 16) | ((p & 0xff) << 16);
 						}
-						return Bitmap.createBitmap(pixels, onWidth * (onHeight - 1), -onWidth, onWidth, onHeight, Bitmap.Config.ARGB_8888);
+						return Bitmap.createBitmap(pixels, cropSize[0] * (cropSize[1] - 1), -cropSize[0],
+								cropSize[0], cropSize[1], Bitmap.Config.ARGB_8888);
 					});
 		}
 	}
@@ -1212,6 +1477,20 @@ public abstract class Canvas extends Displayable {
 
 		@Override
 		public void surfaceChanged(@NonNull SurfaceHolder holder, int format, int newWidth, int newHeight) {
+			// Fixed GL buffers report physical pixels here. Guest dimensions, softbar and
+			// pointer mapping must continue to use the local View size. The GLRenderer's
+			// separate callback retains newWidth/newHeight for its actual pixel viewport.
+			if (renderer != null) {
+				updateDisplaySize(mView.getWidth(), mView.getHeight());
+			} else {
+				updateDisplaySize(newWidth, newHeight);
+			}
+		}
+
+		private void updateDisplaySize(int newWidth, int newHeight) {
+			if (mView != innerView) return;
+			if (newWidth <= 0 || newHeight <= 0) return;
+			if (displayWidth == newWidth && displayHeight == newHeight && sizeChangedCalled) return;
 			cancelPointerInput();
 			if (displayWidth > displayHeight) {
 				if (newWidth < newHeight) {
@@ -1234,6 +1513,7 @@ public abstract class Canvas extends Displayable {
 
 		@Override
 		public void surfaceCreated(@NonNull SurfaceHolder holder) {
+			if (mView != innerView) return;
 			if (renderer != null) {
 				renderer.start();
 			}
@@ -1255,6 +1535,8 @@ public abstract class Canvas extends Displayable {
 
 		@Override
 		public void surfaceDestroyed(@NonNull SurfaceHolder holder) {
+			// A detached old View must not pause or clear its replacement's renderer.
+			if (mView != innerView) return;
 			cancelPointerInput();
 			if (renderer != null) {
 				renderer.stop();
@@ -1297,7 +1579,7 @@ public abstract class Canvas extends Displayable {
 	}
 
 	private void flushToScreen() {
-		if (settings.graphicsMode == 1) {
+		if (renderer != null) {
 			if (innerView != null) {
 				renderer.requestRender();
 			}

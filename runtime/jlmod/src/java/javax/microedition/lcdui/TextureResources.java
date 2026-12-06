@@ -34,6 +34,8 @@ public final class TextureResources {
     private static final int MAX_SCAN_IMAGES = 4096;
     private static final long MAX_SCAN_MILLIS = 60000;
     private static volatile Session activeSession = new Session(null, null, false, false);
+    // Raster sampling is independent of replacement PNGs and applies to live mutable targets.
+    private static volatile int requestedRenderScale = 1;
     // One decoder plus at most the latest pending session, even during rapid option/game changes.
     private static final ThreadPoolExecutor scanner = new ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS,
             new ArrayBlockingQueue<>(1), runnable -> {
@@ -145,7 +147,11 @@ public final class TextureResources {
 
     public static boolean isDumpEnabled() { return activeSession.dump; }
     public static boolean isReplaceEnabled() { return activeSession.replace; }
-    public static int renderScale() { return activeSession.replace ? 2 : 1; }
+    public static int renderScale() { return requestedRenderScale; }
+    public static void setRenderScale(int requested) {
+        RenderScalePolicy.validate(requested);
+        synchronized (Image.RENDER_LOCK) { requestedRenderScale = requested; }
+    }
     public static String getDumpPath() { return path("dump"); }
     public static String getReplacementPath() { return path("replacements"); }
     private static String path(String child) {

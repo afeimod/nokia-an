@@ -183,6 +183,27 @@ public final class EkaRuntime {
   }
 
   /**
+   * Requests an immediate, guest-relative 1x..4x native render scale for the live EKA session.
+   * The value is applied by EKA's native presentation path; it does not change the guest screen
+   * mode, logical input geometry, or retained session lifetime. Returns false when
+   * the core is not prepared or the loaded native library lacks the scale API.
+   */
+  public synchronized boolean setRenderScale(int scale) {
+    return scale >= 1 && scale <= 4 && prepared && Emulator.isInitialized()
+        && Emulator.setRenderScale(scale);
+  }
+
+  /**
+   * Current guest-mode render-buffer size in native pixels (logical screen mode * render scale),
+   * or null until EKA has produced a screen frame / when running an older native library.
+   */
+  public synchronized int[] getRenderBufferSize() {
+    if (!prepared || !Emulator.isInitialized()) return null;
+    int[] size = Emulator.getRenderBufferSize();
+    return size != null && size.length == 2 && size[0] > 0 && size[1] > 0 ? size : null;
+  }
+
+  /**
    * Refreshes a registry changed by this instance's SIS installer, only when the caller confirms
    * that no Symbian or Java game is running. Call on the serialized runtime worker before apps().
    *
