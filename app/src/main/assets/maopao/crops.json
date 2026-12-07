@@ -1,0 +1,543 @@
+{
+  "sources": {
+    "home": "82/82706a3a7c3659102314df341b76971549f7fe5301de8981437ea1933f3d4ef4",
+    "placeholder": "60/6058968647b3af161f3b2833b42523de441234d5d151e78375b90e14fcf391e7",
+    "tabs": "5e/5e6dab6104cdc2eac6b36bcbb5bdf21fb0894d41491f31d722c8adf1e67b0df9",
+    "download": "33/3313045529525eccfe73a79191f3dacb2faf3bd0fd4304264a388011ec7469c2",
+    "splash": "2b/2b3dcf3bc5ad759e0064c17be6d00faa3d96faa68bc4c367a420999d7a4df583"
+  },
+  "assets": [
+    {
+      "file": "appbox.png",
+      "source": "home",
+      "rect": [
+        62,
+        142,
+        211,
+        281
+      ],
+      "matte": "blue",
+      "size": [
+        149,
+        139
+      ]
+    },
+    {
+      "file": "pvz.png",
+      "source": "home",
+      "rect": [
+        262,
+        142,
+        408,
+        281
+      ],
+      "matte": "blue",
+      "size": [
+        146,
+        139
+      ]
+    },
+    {
+      "file": "kart.png",
+      "source": "home",
+      "rect": [
+        460,
+        142,
+        609,
+        281
+      ],
+      "matte": "blue",
+      "size": [
+        149,
+        139
+      ]
+    },
+    {
+      "file": "netgame.png",
+      "source": "home",
+      "rect": [
+        57,
+        379,
+        203,
+        518
+      ],
+      "matte": "blue",
+      "size": [
+        146,
+        139
+      ]
+    },
+    {
+      "file": "qq.png",
+      "source": "home",
+      "rect": [
+        273,
+        387,
+        406,
+        518
+      ],
+      "matte": "qq",
+      "size": [
+        133,
+        131
+      ]
+    },
+    {
+      "file": "gamepad.png",
+      "source": "home",
+      "rect": [
+        461,
+        384,
+        607,
+        516
+      ],
+      "matte": "blue",
+      "size": [
+        146,
+        132
+      ]
+    },
+    {
+      "file": "book.png",
+      "source": "home",
+      "rect": [
+        61,
+        620,
+        207,
+        754
+      ],
+      "matte": "blue",
+      "size": [
+        146,
+        134
+      ]
+    },
+    {
+      "file": "hunt.png",
+      "source": "home",
+      "rect": [
+        261,
+        620,
+        407,
+        754
+      ],
+      "matte": "blue",
+      "size": [
+        146,
+        134
+      ]
+    },
+    {
+      "file": "landlord.png",
+      "source": "home",
+      "rect": [
+        460,
+        620,
+        610,
+        754
+      ],
+      "matte": "blue",
+      "size": [
+        150,
+        134
+      ]
+    },
+    {
+      "file": "package.png",
+      "source": "placeholder",
+      "rect": [
+        59,
+        160,
+        226,
+        311
+      ],
+      "matte": "blue",
+      "size": [
+        167,
+        151
+      ]
+    },
+    {
+      "file": "music.png",
+      "source": "placeholder",
+      "rect": [
+        296,
+        161,
+        455,
+        310
+      ],
+      "matte": "blue",
+      "size": [
+        159,
+        149
+      ]
+    },
+    {
+      "file": "gamepad-alt.png",
+      "source": "placeholder",
+      "rect": [
+        296,
+        444,
+        457,
+        583
+      ],
+      "matte": "qq",
+      "size": [
+        161,
+        139
+      ]
+    },
+    {
+      "file": "downloads.png",
+      "source": "placeholder",
+      "rect": [
+        531,
+        716,
+        694,
+        868
+      ],
+      "matte": "blue",
+      "size": [
+        163,
+        152
+      ]
+    },
+    {
+      "file": "list-package.png",
+      "source": "tabs",
+      "rect": [
+        28,
+        235,
+        157,
+        313
+      ],
+      "matte": null,
+      "size": [
+        129,
+        78
+      ]
+    },
+    {
+      "file": "download-package.png",
+      "source": "download",
+      "rect": [
+        18,
+        348,
+        156,
+        489
+      ],
+      "matte": null,
+      "size": [
+        138,
+        141
+      ]
+    },
+    {
+      "file": "tab-star.png",
+      "source": "tabs",
+      "rect": [
+        60,
+        88,
+        121,
+        144
+      ],
+      "matte": "warm yellow/gold glyph alpha removes white/cyan tab panel",
+      "size": [
+        61,
+        56
+      ]
+    },
+    {
+      "file": "tab-new.png",
+      "source": "tabs",
+      "rect": [
+        251,
+        91,
+        315,
+        144
+      ],
+      "matte": "black",
+      "size": [
+        64,
+        53
+      ]
+    },
+    {
+      "file": "tab-category.png",
+      "source": "tabs",
+      "rect": [
+        446,
+        88,
+        512,
+        145
+      ],
+      "matte": "black",
+      "size": [
+        66,
+        57
+      ]
+    },
+    {
+      "file": "tab-mine.png",
+      "source": "tabs",
+      "rect": [
+        639,
+        88,
+        708,
+        145
+      ],
+      "matte": "black",
+      "size": [
+        69,
+        57
+      ]
+    },
+    {
+      "file": "clock.png",
+      "source": "placeholder",
+      "rect": [
+        289,
+        1006,
+        361,
+        1079
+      ],
+      "matte": "black",
+      "size": [
+        72,
+        73
+      ]
+    },
+    {
+      "file": "logo.png",
+      "source": "splash",
+      "rect": [
+        232,
+        160,
+        498,
+        321
+      ],
+      "matte": "black",
+      "size": [
+        266,
+        161
+      ]
+    },
+    {
+      "file": "splash-mark.png",
+      "source": "splash",
+      "rect": [
+        232,
+        160,
+        498,
+        424
+      ],
+      "matte": "black",
+      "size": [
+        266,
+        264
+      ]
+    },
+    {
+      "file": "header-logo.png",
+      "source": "placeholder",
+      "rect": [
+        0,
+        0,
+        88,
+        74
+      ],
+      "matte": "black",
+      "size": [
+        88,
+        74
+      ]
+    },
+    {
+      "file": "title.png",
+      "source": "placeholder",
+      "rect": [
+        89,
+        5,
+        505,
+        64
+      ],
+      "matte": "white glyph brightness",
+      "size": [
+        416,
+        59
+      ]
+    },
+    {
+      "file": "selection.png",
+      "source": "placeholder",
+      "rect": [
+        273,
+        418,
+        479,
+        662
+      ],
+      "matte": "transparent body, original home diagonal glass without QQ lettering",
+      "glass_source": "home",
+      "glass_rect": [
+        257,
+        515,
+        408,
+        558
+      ],
+      "size": [
+        206,
+        244
+      ]
+    },
+    {
+      "file": "tab-active.png",
+      "source": "tabs",
+      "rect": [
+        16,
+        82,
+        160,
+        214
+      ],
+      "matte": "clean interior sampled from original left strip",
+      "size": [
+        144,
+        132
+      ]
+    },
+    {
+      "file": "list-frame.png",
+      "source": "tabs",
+      "rect": [
+        0,
+        214,
+        736,
+        999
+      ],
+      "matte": "transparent center, all interior sides repeat clean first-row edge at source y264",
+      "size": [
+        736,
+        785
+      ]
+    },
+    {
+      "file": "row-active.png",
+      "source": "download",
+      "rect": [
+        0,
+        227,
+        736,
+        323
+      ],
+      "matte": "remove label and button with same-row clean sample",
+      "size": [
+        736,
+        96
+      ]
+    },
+    {
+      "file": "scroll-up.png",
+      "source": "tabs",
+      "rect": [
+        753,
+        232,
+        793,
+        271
+      ],
+      "matte": "black",
+      "size": [
+        40,
+        39
+      ]
+    },
+    {
+      "file": "scroll-down.png",
+      "source": "tabs",
+      "rect": [
+        753,
+        944,
+        793,
+        983
+      ],
+      "matte": "black",
+      "size": [
+        40,
+        39
+      ]
+    },
+    {
+      "file": "plus.png",
+      "source": "download",
+      "rect": [
+        16,
+        529,
+        73,
+        588
+      ],
+      "matte": null,
+      "size": [
+        57,
+        59
+      ]
+    },
+    {
+      "file": "minus.png",
+      "source": "download",
+      "rect": [
+        16,
+        245,
+        73,
+        301
+      ],
+      "matte": null,
+      "size": [
+        57,
+        56
+      ]
+    },
+    {
+      "file": "play.png",
+      "source": "download",
+      "rect": [
+        649,
+        359,
+        718,
+        427
+      ],
+      "matte": null,
+      "size": [
+        69,
+        68
+      ]
+    },
+    {
+      "file": "close.png",
+      "source": "download",
+      "rect": [
+        108,
+        455,
+        156,
+        505
+      ],
+      "matte": null,
+      "size": [
+        48,
+        50
+      ]
+    },
+    {
+      "file": "download-badge.png",
+      "source": "home",
+      "rect": [
+        365,
+        207,
+        408,
+        249
+      ],
+      "matte": null,
+      "size": [
+        43,
+        42
+      ]
+    }
+  ]
+}

@@ -37,6 +37,7 @@ import java.util.Set;
 import java.util.concurrent.CopyOnWriteArraySet;
 
 import javax.microedition.lcdui.ViewHandler;
+import javax.microedition.util.ContextHolder;
 
 public abstract class CompoundAdapter implements Adapter {
 	private static final String TAG = "CompoundAdapter";
@@ -99,6 +100,9 @@ public abstract class CompoundAdapter implements Adapter {
 			textview = (TextView) LayoutInflater.from(parent.getContext()).inflate(viewResourceID, parent, false);
 		}
 
+		// Rows may be inflated or recycled after the Screen's initial style pass.
+		// Apply LCD font metrics before sizing an optional image span.
+		ContextHolder.getActivity().prepareInlineAdapterView(textview);
 		CompoundItem item = getItem(position);
 
 		if (item.getImage() != null) {

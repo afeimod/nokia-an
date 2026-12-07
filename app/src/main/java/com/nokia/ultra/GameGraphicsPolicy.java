@@ -25,12 +25,12 @@ public final class GameGraphicsPolicy {
     try {
       return PresentationPolicy.normalizeFilterChain(value);
     } catch (IllegalArgumentException invalid) {
-      return "linear";
+      return "nearest";
     }
   }
 
   public static int normalizeUpscale(int value) {
-    return value >= 1 && value <= 4 ? value : 1;
+    return value >= 1 && value <= 4 ? value : 2;
   }
 
   /** Pixel-art reconstruction has its own factor, independent of raster resolution. */

@@ -41,161 +41,149 @@ import androidx.appcompat.widget.AppCompatEditText;
 import javax.microedition.lcdui.event.SimpleEvent;
 
 class TextFieldImpl {
-	private EditText textview;
+	private volatile EditText textview;
+	private volatile String text = "";
+	private volatile int maxSize;
+	private volatile int constraints;
+	private volatile int caret;
+	// UI-thread owned; programmatic changes must not be reported as user ItemState changes.
+	private boolean applying;
+	private int appliedMaxSize = -1, appliedConstraints = -1;
 
-	private String text;
-	private int maxSize;
-	private int constraints;
-
-	private final SimpleEvent msgSetText = new SimpleEvent() {
-		@Override
-		public void process() {
-			EditText editText = textview;
-			if (editText != null) {
-				editText.setText(text);
-			}
-		}
+	private final SimpleEvent msgApply = new SimpleEvent() {
+		@Override public void process() { applyToView(); }
 	};
 
-	void setString(String text) {
-		if (text != null && text.length() > maxSize) {
-			throw new IllegalArgumentException("text length exceeds max size");
-		}
-
-		if (text != null) {
-			this.text = text;
-		} else {
-			this.text = "";
-		}
-
-		if (textview != null) {
-			ViewHandler.postEvent(msgSetText);
-		}
+	private void postApply() {
+		if (textview != null) ViewHandler.postEvent(msgApply);
 	}
 
-	void insert(String src, int pos) {
-		String tmp = new StringBuilder(text).insert(pos, src).toString();
-		setString(tmp);
+	synchronized void setString(String value) {
+		value = value == null ? "" : value;
+		if (value.length() > maxSize) throw new IllegalArgumentException("text length exceeds max size");
+		text = value;
+		caret = Math.min(caret, value.length());
+		postApply();
 	}
 
-	String getString() {
-		return text;
+	synchronized void insert(String src, int pos) {
+		if (src == null) throw new NullPointerException("src");
+		// MIDP clamps insertion offsets to the existing text bounds.
+		int position = Math.max(0, Math.min(pos, text.length()));
+		setString(new StringBuilder(text).insert(position, src).toString());
 	}
 
-	int size() {
-		return text.length();
+	String getString() { return text; }
+	int size() { return text.length(); }
+
+	synchronized int setMaxSize(int value) {
+		if (value <= 0) throw new IllegalArgumentException("max size must be > 0");
+		maxSize = value;
+		if (text.length() > value) text = text.substring(0, value);
+		caret = Math.min(caret, text.length());
+		postApply();
+		return value;
 	}
 
-	int setMaxSize(int maxSize) {
-		if (maxSize <= 0) {
-			throw new IllegalArgumentException("max size must be > 0");
-		}
+	int getMaxSize() { return maxSize; }
 
-		this.maxSize = maxSize;
-
-		if (textview != null) {
-			textview.setFilters(new InputFilter[]{new InputFilter.LengthFilter(maxSize)});
-		}
-
-		return maxSize;
+	void setConstraints(int value) {
+		int kind = value & TextField.CONSTRAINT_MASK;
+		if (kind < TextField.ANY || kind > TextField.DECIMAL)
+			throw new IllegalArgumentException("invalid text constraints");
+		constraints = value;
+		postApply();
 	}
 
-	int getMaxSize() {
-		return maxSize;
-	}
-
-	void setConstraints(int constraints) {
-		this.constraints = constraints;
-
-		if (textview != null) {
-			int inputType = switch (constraints & TextField.CONSTRAINT_MASK) {
-				case TextField.EMAILADDR -> TYPE_CLASS_TEXT | TYPE_TEXT_VARIATION_EMAIL_ADDRESS;
-				case TextField.NUMERIC -> TYPE_CLASS_NUMBER | TYPE_NUMBER_FLAG_SIGNED;
-				case TextField.PHONENUMBER -> TYPE_CLASS_PHONE;
-				case TextField.URL -> TYPE_CLASS_TEXT | TYPE_TEXT_VARIATION_URI;
-				case TextField.DECIMAL -> TYPE_CLASS_NUMBER | TYPE_NUMBER_FLAG_SIGNED | TYPE_NUMBER_FLAG_DECIMAL;
-				default -> TYPE_CLASS_TEXT;
-			};
-
-
-			if ((constraints & TextField.NON_PREDICTIVE) != 0 ||
-					(constraints & TextField.SENSITIVE) != 0 ||
-					(constraints & TextField.PASSWORD) != 0) {
-				inputType |= TYPE_TEXT_FLAG_NO_SUGGESTIONS;
-			}
-
-			if ((constraints & TextField.INITIAL_CAPS_WORD) != 0) {
-				inputType |= TYPE_TEXT_FLAG_CAP_WORDS;
-			}
-
-			if ((constraints & TextField.INITIAL_CAPS_SENTENCE) != 0) {
-				inputType |= TYPE_TEXT_FLAG_CAP_SENTENCES;
-			}
-
-			textview.setInputType(inputType);
-			textview.setSingleLine(true);
-			textview.setMaxLines(50);
-			textview.setHorizontallyScrolling(false);
-			textview.setEnabled((constraints & TextField.UNEDITABLE) == 0);
-
-			if ((constraints & TextField.PASSWORD) != 0) {
-				textview.setTransformationMethod(new PasswordTransformationMethod());
-			}
-		}
-	}
-
-	int getConstraints() {
-		return constraints;
-	}
+	int getConstraints() { return constraints; }
 
 	int getChars(char[] data) {
-		text.getChars(0, text.length(), data, 0);
-		return text.length();
+		String value = text;
+		value.getChars(0, value.length(), data, 0);
+		return value.length();
 	}
 
-	int getCaretPosition() {
-		if (textview != null) {
-			return textview.getSelectionEnd();
-		} else {
-			return 0;
-		}
+	int getCaretPosition() { return caret; }
+
+	synchronized void delete(int offset, int length) {
+		if (offset < 0 || length < 0 || offset > text.length() - length)
+			throw new StringIndexOutOfBoundsException();
+		setString(new StringBuilder(text).delete(offset, offset + length).toString());
 	}
 
-	void delete(int offset, int length) {
-		String tmp = new StringBuilder(text).delete(offset, offset + length).toString();
-		setString(tmp);
+	private void applyToView() {
+		EditText editor = textview;
+		if (editor == null) return;
+		String value;
+		int limit, flags;
+		synchronized (this) { value = text; limit = maxSize; flags = constraints; }
+		int selection = Math.max(0, Math.min(caret, value.length()));
+		applying = true;
+		try {
+			if (appliedMaxSize != limit) {
+				editor.setFilters(new InputFilter[]{new InputFilter.LengthFilter(limit)});
+				appliedMaxSize = limit;
+			}
+			if (appliedConstraints != flags) {
+				int inputType = switch (flags & TextField.CONSTRAINT_MASK) {
+					case TextField.EMAILADDR -> TYPE_CLASS_TEXT | TYPE_TEXT_VARIATION_EMAIL_ADDRESS;
+					case TextField.NUMERIC -> TYPE_CLASS_NUMBER | TYPE_NUMBER_FLAG_SIGNED;
+					case TextField.PHONENUMBER -> TYPE_CLASS_PHONE;
+					case TextField.URL -> TYPE_CLASS_TEXT | TYPE_TEXT_VARIATION_URI;
+					case TextField.DECIMAL -> TYPE_CLASS_NUMBER | TYPE_NUMBER_FLAG_SIGNED | TYPE_NUMBER_FLAG_DECIMAL;
+					default -> TYPE_CLASS_TEXT;
+				};
+				if ((flags & (TextField.NON_PREDICTIVE | TextField.SENSITIVE | TextField.PASSWORD)) != 0)
+					inputType |= TYPE_TEXT_FLAG_NO_SUGGESTIONS;
+				if ((flags & TextField.PASSWORD) != 0) inputType |=
+						(flags & TextField.CONSTRAINT_MASK) == TextField.NUMERIC
+								? android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD
+								: android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD;
+				if ((flags & TextField.INITIAL_CAPS_WORD) != 0) inputType |= TYPE_TEXT_FLAG_CAP_WORDS;
+				if ((flags & TextField.INITIAL_CAPS_SENTENCE) != 0) inputType |= TYPE_TEXT_FLAG_CAP_SENTENCES;
+				editor.setInputType(inputType);
+				editor.setSingleLine(true);
+				editor.setMaxLines(50);
+				editor.setHorizontallyScrolling(false);
+				editor.setEnabled((flags & TextField.UNEDITABLE) == 0);
+				editor.setTransformationMethod((flags & TextField.PASSWORD) != 0
+						? PasswordTransformationMethod.getInstance() : null);
+				appliedConstraints = flags;
+			}
+			if (!value.contentEquals(editor.getText())) editor.setText(value);
+			if (editor.getSelectionEnd() != Math.min(selection, editor.length()))
+				editor.setSelection(Math.min(selection, editor.length()));
+		} finally { applying = false; }
 	}
 
 	EditText getView(Context context, Item item) {
 		if (textview == null) {
-			textview = new AppCompatEditText(context);
-
-			setMaxSize(maxSize);
-			setConstraints(constraints);
-			textview.setText(text);
-
-			textview.addTextChangedListener(new TextWatcher() {
-				@Override
-				public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+			EditText editor = new AppCompatEditText(context) {
+				@Override protected void onSelectionChanged(int start, int end) {
+					super.onSelectionChanged(start, end);
+					if (textview == this && !applying) caret = Math.max(0, end);
 				}
-
-				@Override
-				public void onTextChanged(CharSequence s, int start, int before, int count) {
-				}
-
-				@Override
-				public void afterTextChanged(Editable s) {
-					text = s.toString();
-					if (item != null) {
-						item.postStateChanged();
+			};
+			textview = editor;
+			appliedMaxSize = appliedConstraints = -1;
+			applyToView();
+			editor.addTextChangedListener(new TextWatcher() {
+				@Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+				@Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+				@Override public void afterTextChanged(Editable s) {
+					if (textview != editor || applying) return;
+					synchronized (TextFieldImpl.this) {
+						text = s.toString();
+						caret = Math.max(0, Math.min(editor.getSelectionEnd(), text.length()));
 					}
+					if (item != null) item.postStateChanged();
 				}
 			});
+			javax.microedition.shell.MicroActivity host = javax.microedition.util.ContextHolder.getActivity();
+			if (host != null) host.prepareInlineTextInput(editor);
 		}
 		return textview;
 	}
 
-	void clearScreenView() {
-		textview = null;
-	}
+	void clearScreenView() { textview = null; }
 }

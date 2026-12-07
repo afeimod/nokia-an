@@ -22,6 +22,7 @@ import android.view.ContextMenu;
 import android.view.Gravity;
 import android.view.MenuItem;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.ViewGroup.LayoutParams;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -66,7 +67,9 @@ public abstract class Item {
 
 	private int layoutMode = LAYOUT_DEFAULT;
 	private String label;
-	private Screen owner;
+	private volatile Screen owner;
+	// UI-thread owner of the cached wrapper, distinct from the latest model owner.
+	private Screen viewOwner;
 	private LinearLayout layout;
 	private View contentView;
 	private TextView labelView;
@@ -215,7 +218,9 @@ public abstract class Item {
 		ViewHandler.postEvent(new SimpleEvent() {
 			@Override
 			public void process() {
-				clearItemView();
+				// A Form may already have built its current model before this callback.
+				// Do not discard a new editor/cache that belongs to the latest owner.
+				if (layout == null || viewOwner != Item.this.owner) clearItemView();
 			}
 		});
 	}
@@ -234,7 +239,9 @@ public abstract class Item {
 	 * @return LinearLayout with a label in the first row and some content in the second row
 	 */
 	View getItemView() {
+		if (layout != null && viewOwner != owner) clearItemView();
 		if (layout == null) {
+			viewOwner = owner;
 			Context context = ContextHolder.getActivity();
 
 			layout = new LinearLayout(context);
@@ -253,6 +260,7 @@ public abstract class Item {
 			layout.addView(contentView, getLayoutParams());
 
 			msgSetContextMenuListener.run();
+			ContextHolder.getActivity().prepareInlineScreenView(layout);
 		}
 
 		return layout;
@@ -307,7 +315,11 @@ public abstract class Item {
 	}
 
 	void clearItemView() {
+		// Dropping only the cache leaves an orphan wrapper/editor in the old Form.
+		if (layout != null && layout.getParent() instanceof ViewGroup)
+			((ViewGroup) layout.getParent()).removeView(layout);
 		layout = null;
+		viewOwner = null;
 		labelView = null;
 		contentView = null;
 

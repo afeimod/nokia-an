@@ -26,6 +26,8 @@ public final class CanvasSurfaceLifecycle {
     private final Renderer renderer = new Renderer();
     private final Object surfaceLock = new Object();
     private Object surface;
+    private long surfaceGeneration;
+    void requestSourceFramePresentation() {}
     private Overlay overlay;
     private FpsCounter fpsCounter;
     private final SoftBar softBar = new SoftBar();

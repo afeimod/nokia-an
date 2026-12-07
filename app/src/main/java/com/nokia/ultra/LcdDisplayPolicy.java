@@ -4,13 +4,13 @@ package com.nokia.ultra;
 public final class LcdDisplayPolicy {
   public static final int PORTRAIT_WIDTH = 352;
   public static final int PORTRAIT_HEIGHT = 416;
+  public static final String DEFAULT_MODE = "portrait";
 
   private LcdDisplayPolicy() {}
 
   public static String normalizeMode(String mode) {
-    return "portrait".equals(mode) || "landscape".equals(mode) || "landscape-reverse".equals(mode)
-        ? mode
-        : "auto";
+    return "auto".equals(mode) || "portrait".equals(mode) || "landscape".equals(mode)
+        || "landscape-reverse".equals(mode) ? mode : DEFAULT_MODE;
   }
 
   public static int sensorRotation(int orientation, int previous) {

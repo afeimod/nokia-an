@@ -29,11 +29,8 @@ public class Connection implements MessageConnection, ConnectionImplementation {
 
 	private static final int MAX_PORT = 65535;
 
-	private MessageListener listener;
-	private String name;
 	private String address;
-	private boolean noMessages;
-	private boolean closed;
+	private volatile boolean closed;
 
 	@Override
 	public javax.microedition.io.Connection openConnection(String name, int mode, boolean timeouts) throws IOException {
@@ -53,8 +50,8 @@ public class Connection implements MessageConnection, ConnectionImplementation {
 		if (port.length() > 0) {
 			validatePort(port);
 		}
-		this.name = name;
 		this.address = address;
+		closed = false;
 		return this;
 	}
 
@@ -75,17 +72,9 @@ public class Connection implements MessageConnection, ConnectionImplementation {
 
 	@Override
 	public Message receive() throws IOException, InterruptedIOException {
-		while (noMessages && !closed) {
-			try {
-				Thread.sleep(60000);
-			} catch (InterruptedException e) {
-				e.printStackTrace();
-			}
-		}
-		MessageImpl message = new MessageImpl(MessageConnection.TEXT_MESSAGE, address);
-		message.setPayloadText("sms");
-		noMessages = true;
-		return message;
+		// There is no SMS transport in this runtime. Never invent an incoming
+		// payment message or park the MIDlet event thread in a minute-long sleep.
+		throw new IOException(closed ? "SMS connection is closed" : "SMS receive is unavailable");
 	}
 
 	@Override
@@ -93,15 +82,13 @@ public class Connection implements MessageConnection, ConnectionImplementation {
 		if (message == null) {
 			throw new NullPointerException();
 		}
-		if (listener != null) {
-			Connection connection = (Connection) openConnection(name, 0, false);
-			listener.notifyIncomingMessage(connection);
-		}
+		throw new IOException(closed ? "SMS connection is closed" : "SMS send is unavailable");
 	}
 
 	@Override
 	public void setMessageListener(MessageListener listener) throws IOException {
-		this.listener = listener;
+		if (closed) throw new IOException("SMS connection is closed");
+		// No native SMS transport exists, so no incoming-message callback can fire.
 	}
 
 	@Override

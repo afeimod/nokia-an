@@ -1,0 +1,101 @@
+{
+  "format": "pinyin apostrophe syllables<TAB>text<TAB>frequency; UTF-8",
+  "entries": 109562,
+  "characters": 26713,
+  "character_readings": 34169,
+  "syllables": 420,
+  "phrases": 75391,
+  "bytes": 2403114,
+  "sha256": "fc335f5af055954ccb41db4d0a2f1f1509a78a39e60a731aa34e84e1fbd71e38",
+  "character_repertoire": "U+3400..U+9FFF plus U+3007 (BMP common and extension A)",
+  "common_frequency_word_limit": 40000,
+  "sources": [
+    {
+      "project": "pinyin-data",
+      "repository": "https://github.com/mozillazg/pinyin-data",
+      "commit": "056e333e26926c3f532519264ec32a6c71aafed2",
+      "path": "pinyin.txt",
+      "url": "https://raw.githubusercontent.com/mozillazg/pinyin-data/056e333e26926c3f532519264ec32a6c71aafed2/pinyin.txt",
+      "sha256": "57f110a03bf8f67a445fc3be2f61dad87bef172f2e9a73ebc3519a2e938d6d0f",
+      "bytes": 985560,
+      "license": "MIT"
+    },
+    {
+      "project": "pinyin-data",
+      "repository": "https://github.com/mozillazg/pinyin-data",
+      "commit": "056e333e26926c3f532519264ec32a6c71aafed2",
+      "path": "LICENSE",
+      "url": "https://raw.githubusercontent.com/mozillazg/pinyin-data/056e333e26926c3f532519264ec32a6c71aafed2/LICENSE",
+      "sha256": "9c048697be2502a16e8bcb282d5d465a07295b2def0ffb05a269c5d39dbe1586",
+      "bytes": 1076,
+      "license": "MIT"
+    },
+    {
+      "project": "pinyin-data",
+      "repository": "https://github.com/mozillazg/pinyin-data",
+      "commit": "056e333e26926c3f532519264ec32a6c71aafed2",
+      "path": "README.md",
+      "url": "https://raw.githubusercontent.com/mozillazg/pinyin-data/056e333e26926c3f532519264ec32a6c71aafed2/README.md",
+      "sha256": "864b2e4f9e4dbdb01bfa32892b78c25bd982eb45fa6faf1d6c701be3d3f707d3",
+      "bytes": 4956,
+      "license": "MIT"
+    },
+    {
+      "project": "phrase-pinyin-data",
+      "repository": "https://github.com/mozillazg/phrase-pinyin-data",
+      "commit": "99b9fa87503f6598c94dd7c083c170b71675410b",
+      "path": "pinyin.txt",
+      "url": "https://raw.githubusercontent.com/mozillazg/phrase-pinyin-data/99b9fa87503f6598c94dd7c083c170b71675410b/pinyin.txt",
+      "sha256": "8dc18f4d07772759d8a96ca3a0882d5aa8b5db012fe654c71ed5e48a6a457aa8",
+      "bytes": 1257452,
+      "license": "MIT"
+    },
+    {
+      "project": "phrase-pinyin-data",
+      "repository": "https://github.com/mozillazg/phrase-pinyin-data",
+      "commit": "99b9fa87503f6598c94dd7c083c170b71675410b",
+      "path": "LICENSE",
+      "url": "https://raw.githubusercontent.com/mozillazg/phrase-pinyin-data/99b9fa87503f6598c94dd7c083c170b71675410b/LICENSE",
+      "sha256": "89ac55df747e4776088c3e77531ef61b973a1a59dd8e6a4548a58996da9a4f70",
+      "bytes": 1066,
+      "license": "MIT"
+    },
+    {
+      "project": "phrase-pinyin-data",
+      "repository": "https://github.com/mozillazg/phrase-pinyin-data",
+      "commit": "99b9fa87503f6598c94dd7c083c170b71675410b",
+      "path": "README.md",
+      "url": "https://raw.githubusercontent.com/mozillazg/phrase-pinyin-data/99b9fa87503f6598c94dd7c083c170b71675410b/README.md",
+      "sha256": "79e9b1a13e6948af49c055a75a792df7844429bb8de3d38c75f383886e100654",
+      "bytes": 2565,
+      "license": "MIT"
+    },
+    {
+      "project": "jieba",
+      "repository": "https://github.com/fxsjy/jieba",
+      "commit": "67fa2e36e72f69d9134b8a1037b83fbb070b9775",
+      "path": "jieba/dict.txt",
+      "url": "https://raw.githubusercontent.com/fxsjy/jieba/67fa2e36e72f69d9134b8a1037b83fbb070b9775/jieba/dict.txt",
+      "sha256": "7197c3211ddd98962b036cdf40324d1ea2bfaa12bd028e68faa70111a88e12a8",
+      "bytes": 5071852,
+      "license": "MIT"
+    },
+    {
+      "project": "jieba",
+      "repository": "https://github.com/fxsjy/jieba",
+      "commit": "67fa2e36e72f69d9134b8a1037b83fbb070b9775",
+      "path": "LICENSE",
+      "url": "https://raw.githubusercontent.com/fxsjy/jieba/67fa2e36e72f69d9134b8a1037b83fbb070b9775/LICENSE",
+      "sha256": "18ba0984839f85853b29fadaf992f7dba8fd0ca0fbeae34de2b8735222dc7a37",
+      "bytes": 1075,
+      "license": "MIT"
+    }
+  ],
+  "transformations": [
+    "strip tone marks; ü/u: -> v",
+    "preserve all character readings",
+    "add common jieba words using phrase overrides or primary character readings",
+    "rank by jieba frequency, GB2312 character priority, and product vocabulary",
+    "BMP repertoire; phrases length 2..6; deduplicate spelling+text"
+  ]
+}

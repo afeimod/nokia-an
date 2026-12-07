@@ -80,12 +80,18 @@ public final class SisPackageRegistry {
    */
   public static Plan inspect(File ekaRoot, int appUid, String[] removablePackages)
       throws IOException {
-    if (ekaRoot == null || appUid == 0) throw failure("Missing EKA root or app UID");
+    if (ekaRoot == null) throw failure("Missing EKA root");
+    return inspectDrives(new File(ekaRoot, "data/drives"), appUid, removablePackages);
+  }
+
+  /** Inspects a device's real C:/D:/E: parent, including an isolated RH-29 drive family. */
+  public static Plan inspectDrives(File deviceDrives, int appUid, String[] removablePackages)
+      throws IOException {
+    if (deviceDrives == null || appUid == 0) throw failure("Missing device drives or app UID");
     List<Package> candidates = parsePackageList(removablePackages);
     if (candidates.isEmpty()) throw failure("No removable SIS packages");
-    File root = ekaRoot.getCanonicalFile();
-    if (!root.isDirectory()) throw failure("EKA root is unavailable");
-    File drives = inside(root, new File(root, "data/drives"));
+    File drives = deviceDrives.getCanonicalFile();
+    if (!drives.isDirectory()) throw failure("Device drives are unavailable");
     File registryRoot = inside(drives, new File(drives, "c/sys/install/sisregistry"));
     // Only the registry's fixed two levels are enumerated. Never search drive trees for apps.
     // Non-removable entries must also participate in ambiguity and shared-data checks.

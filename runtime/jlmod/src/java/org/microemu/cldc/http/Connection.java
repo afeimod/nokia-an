@@ -59,6 +59,11 @@ public class Connection implements HttpConnection, ConnectionImplementation {
 			throw new IOException(ex.toString());
 		}
 		cn = url.openConnection();
+		// Defunct login/store endpoints must not leave a MIDlet waiting indefinitely.
+		// HTTPS inherits this path. A timeout is an IOException, never a successful login.
+		cn.setConnectTimeout(15000);
+		cn.setReadTimeout(30000);
+		connected = false;
 		// Add encoding info to the header
 		cn.setRequestProperty("Accept-Encoding", "identity");
 		// J2ME do not follow redirects. Test this url
@@ -379,6 +384,8 @@ public class Connection implements HttpConnection, ConnectionImplementation {
 				((HttpURLConnection) cn).getRequestMethod().equals(HttpConnection.GET)) {
 			if (cnOut == null) {
 				cnOut = cn.getURL().openConnection();
+				cnOut.setConnectTimeout(cn.getConnectTimeout());
+				cnOut.setReadTimeout(cn.getReadTimeout());
 				cnOut.setDoOutput(true);
 				((HttpURLConnection) cnOut).setRequestMethod(HttpConnection.POST);
 			}

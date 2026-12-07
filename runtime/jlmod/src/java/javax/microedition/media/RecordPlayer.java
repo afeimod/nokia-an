@@ -51,6 +51,23 @@ public class RecordPlayer extends BasePlayer implements RecordControl {
 	}
 
 	@Override
+	public synchronized void close() {
+		MediaRecorder retiring = recorder;
+		if (retiring == null) return;
+		recorder = null;
+		try { retiring.release(); }
+		finally {
+			state = RECORD_CLOSED;
+			if (outputFile != null) { outputFile.delete(); outputFile = null; }
+			if (stream != null) {
+				try { stream.close(); } catch (IOException ignored) {}
+				stream = null;
+			}
+			RuntimeAudio.released(this);
+		}
+	}
+
+	@Override
 	public Control getControl(String controlType) {
 		if (!controlType.contains(".")) {
 			controlType = "javax.microedition.media.control." + controlType;

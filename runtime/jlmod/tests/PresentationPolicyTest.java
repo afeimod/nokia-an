@@ -12,6 +12,13 @@ public final class PresentationPolicyTest {
 		catch (IllegalArgumentException expected) { checks++; }
 	}
 	public static void main(String[] args) {
+		check("nearest".equals(PresentationPolicy.normalizeFilter(null)));
+		check("nearest".equals(PresentationPolicy.normalizeFilter("unknown")));
+		for (boolean stretch : new boolean[]{false, true}) {
+			int[] extent = PresentationPolicy.layoutInHostPixels(240, 320, 800, 400, .5f, 2f, stretch);
+			check(extent[0] == 800);
+			check(extent[1] == (stretch ? 400 : 266));
+		}
 		String[] filters = {"nearest", "linear", "sharp", "crt"};
 		for (int filter = 0; filter < filters.length; filter++) {
 			for (int scale = 1; scale <= 4; scale++) {

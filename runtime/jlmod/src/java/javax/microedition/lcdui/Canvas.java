@@ -62,6 +62,7 @@ import java.util.WeakHashMap;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import javax.microedition.khronos.egl.EGLConfig;
 import javax.microedition.khronos.opengles.GL10;
@@ -137,6 +138,7 @@ public abstract class Canvas extends Displayable {
 	// -1 follows the game's JL-Mod profile; 0 explicitly removes the host cap.
 	private static volatile int presentationFpsOverride = -1;
 	private static volatile PresentationPolicy presentationGraphicsOverride;
+	private static volatile boolean presentationStretch;
 	private static volatile LcdColorMatrix hostLcdColorMatrix = LcdColorMatrix.IDENTITY;
 	private static volatile float[] hostPresentationPixelScale = {1.0f, 1.0f};
 	// Weak references do not keep hidden or previous MIDlet canvases alive.
@@ -147,6 +149,10 @@ public abstract class Canvas extends Displayable {
 
 	private final Object bufferLock = new Object();
 	private final Object surfaceLock = new Object();
+	// Never acquired by UI lifecycle callbacks; native Surface waits stay off their lock.
+	private final Object softwareDrawLock = new Object();
+	private final AtomicBoolean sourceFramePending = new AtomicBoolean();
+	private volatile boolean sourceFrameRequested;
 	private final PaintEvent paintEvent = new PaintEvent();
 	private final SoftBar softBar = new SoftBar();
 	private final CanvasWrapper canvasWrapper = new CanvasWrapper(settings.screenFilter);
@@ -159,10 +165,11 @@ public abstract class Canvas extends Displayable {
 	protected int width, height;
 	protected int maxHeight;
 	private LinearLayout layout;
-	private SurfaceView innerView;
+	private volatile SurfaceView innerView;
 	// UI-thread owned. The Surface buffer can be physical-sized while the View stays logical.
 	private int fixedSurfaceWidth, fixedSurfaceHeight;
-	private Surface surface;
+	private volatile Surface surface;
+	private volatile long surfaceGeneration;
 	private GLRenderer renderer;
 	private int displayWidth;
 	private int displayHeight;
@@ -263,6 +270,21 @@ public abstract class Canvas extends Displayable {
 		}
 	}
 
+	/** Host display mode; guest dimensions, raster scale and profile remain unchanged. */
+	public static void setPresentationStretch(boolean stretch) {
+		if (presentationStretch == stretch) return;
+		presentationStretch = stretch;
+		ArrayList<Canvas> canvases;
+		synchronized (liveCanvases) { canvases = new ArrayList<>(liveCanvases); }
+		for (Canvas canvas : canvases) canvas.presentationHandler.post(() -> {
+			canvas.cancelPointerInput();
+			// The host settings page detaches the game. Recompute retained geometry
+			// even while hidden: a same-size Surface reattach does not updateSize().
+			if (canvas.displayWidth > 0 && canvas.displayHeight > 0) canvas.updateSize();
+			if (canvas.visible) canvas.flushToScreen();
+		});
+	}
+
 	private void refreshPresentationSampling() {
 		// Same callback boundary as paint(), also safe in the optional immediate-event mode.
 		synchronized (paintEvent) {
@@ -347,7 +369,10 @@ public abstract class Canvas extends Displayable {
 		for (Canvas canvas : canvases) canvas.presentationHandler.post(() -> {
 			// Ancestor axes can change without a local View resize; refit the quad too.
 			if (canvas.hostViewportOverride && canvas.displayWidth > 0 && canvas.displayHeight > 0) {
-				synchronized (canvas.paintEvent) { canvas.updateSize(); }
+				canvas.cancelPointerInput();
+				// updateSize only publishes geometry and updates the presentation copy under
+				// bufferLock. paintEvent is held across guest paint(), so the UI must not take it.
+				canvas.updateSize();
 			}
 			canvas.updatePresentationSurfaceSize();
 		});
@@ -676,17 +701,18 @@ public abstract class Canvas extends Displayable {
 
 		logicalLayoutHeight = onHeight;
 		logicalSoftBarTextScale = softBar.textScale;
-		if (presentationGraphics != null) {
+		// Host geometry is independent of whether a display filter is enabled.
+		if (presentationGraphics != null || hostViewportOverride) {
 			// Fit only after the existing guest/softbar size calculation. Changing the
 			// scale type earlier would change getHeight() for non-fullscreen MIDlets.
-			// This also replaces the hostViewportOverride stretch with a centered fit.
+			// Apply the host fit/stretch choice only to presentation, after guest sizing.
 			// Ancestors may stretch host-local LCD axes independently. Fit in final
 			// physical pixels, then return to local coordinates for rendering and input.
 			float[] pixelScale = hostPresentationPixelScale;
-			int[] fitted = PresentationPolicy.fitInHostPixels(width, height, Math.max(1, scaledDisplayWidth),
+			int[] fitted = PresentationPolicy.layoutInHostPixels(width, height, Math.max(1, scaledDisplayWidth),
 					Math.max(1, scaledDisplayHeight - (int) Math.ceil(softBarHeight)),
 					hostViewportOverride ? pixelScale[0] : 1.0f,
-					hostViewportOverride ? pixelScale[1] : 1.0f);
+					hostViewportOverride ? pixelScale[1] : 1.0f, presentationStretch);
 			int originX = skinLayer != null && skinLayer.hasDisplayFrame() ? (int) virtualScreen.left : padding;
 			int originY = skinLayer != null && skinLayer.hasDisplayFrame() ? (int) virtualScreen.top : padding;
 			onWidth = fitted[0]; onHeight = fitted[1];
@@ -794,8 +820,14 @@ public abstract class Canvas extends Displayable {
 		return viewCallbacks != null && routePointerEvent(source, event);
 	}
 
-	/** Pair every MIDlet press when canceling, even if the pointer moved outside. */
-	public synchronized void cancelPointerInput() {
+	/** Pair every MIDlet press when canceling. Pointer ownership is Android UI-thread owned. */
+	public void cancelPointerInput() {
+		// A MIDlet is allowed to synchronize on its Canvas in paint/key callbacks.
+		// Never acquire that guest-owned monitor while dispatching a MotionEvent.
+		if (Looper.myLooper() != Looper.getMainLooper()) {
+			presentationHandler.post(this::cancelPointerInput);
+			return;
+		}
 		for (Map.Entry<Integer, ActivePointer> entry : activePointers.entrySet()) {
 			ActivePointer pointer = entry.getValue();
 			if (pointer.owner == POINTER_GAME) PointerEvent.sendReleased(this, entry.getKey(), pointer.x, pointer.y);
@@ -804,7 +836,7 @@ public abstract class Canvas extends Displayable {
 		if (overlay != null) overlay.cancel();
 	}
 
-	private synchronized boolean routePointerEvent(View source, MotionEvent event) {
+	private boolean routePointerEvent(View source, MotionEvent event) {
 		if (innerView == null) return false;
 		int action = event.getActionMasked();
 		OverlayView controls = ContextHolder.getActivity().getControlsOverlay();
@@ -928,6 +960,23 @@ public abstract class Canvas extends Displayable {
 		return layout;
 	}
 
+	/** UI-thread presentation restore after an inline host editor/menu closes. */
+	public void resumeHostPresentation() {
+		MicroActivity activity = ContextHolder.getActivity();
+		if (innerView == null || activity == null || activity.getCurrent() != this) return;
+		// Display.setCurrent marks a Canvas invisible before the UI transition. If
+		// A -> TextBox -> A was coalesced, its Surface never left the window and no
+		// surfaceCreated/SHOW_NOTIFY will arrive to restore this repaint gate.
+		// No hide/show callback is needed because that Screen was never presented.
+		Surface target = surface;
+		if (target != null && target.isValid()) visible = true;
+		if (!innerView.hasFocus()) innerView.requestFocus();
+		innerView.postInvalidate();
+		// Present the completed source even if the guest queue/paint is still busy.
+		requestSourceFramePresentation();
+		repaint(); // queues guest paint; never calls it on the UI thread
+	}
+
 	@Override
 	public void clearDisplayableView() {
 		synchronized (presentationLimiter) {
@@ -1046,43 +1095,49 @@ public abstract class Canvas extends Displayable {
 
 	@SuppressLint("NewApi")
 	private boolean repaintScreen() {
-		Surface surface = this.surface;
-		if (surface == null || !surface.isValid()) {
+		if (Looper.myLooper() == Looper.getMainLooper()) {
+			requestSourceFramePresentation();
 			return true;
 		}
-		try {
-			synchronized (surfaceLock) {
+		Surface surface = this.surface;
+		SurfaceView view = innerView;
+		long generation = surfaceGeneration;
+		if (surface == null || !surface.isValid()) return true;
+		// Serialize native Surface calls without holding the UI lifecycle lock.
+		synchronized (softwareDrawLock) {
+			if (surface != this.surface || view != innerView || generation != surfaceGeneration) return true;
+			try {
 				android.graphics.Canvas canvas = settings.graphicsMode == 3 ?
 						surface.lockHardwareCanvas() : surface.lockCanvas(null);
-				if (canvas == null) {
-					return true;
-				}
-				int lcdLayer = -1;
+				if (canvas == null) return true;
 				try {
-					lcdLayer = beginLcdContentLayer(canvas);
-					CanvasWrapper g = this.canvasWrapper;
-					g.bind(canvas);
-					g.clear(settings.screenBackgroundColor | Color.BLACK);
-					SkinLayer skinLayer = SkinLayer.getInstance();
-					int p = hostViewportOverride || skinLayer != null && skinLayer.hasDisplayFrame() ? 0 : settings.screenPadding;
-					canvas.clipRect(p, p, displayWidth - p, displayHeight - p);
-					synchronized (bufferLock) {
-						g.drawImage(offscreenCopy, virtualScreen);
+					synchronized (surfaceLock) {
+						if (surface != this.surface || view != innerView || generation != surfaceGeneration) return true;
+						int lcdLayer = -1;
+						try {
+							lcdLayer = beginLcdContentLayer(canvas);
+							CanvasWrapper g = this.canvasWrapper;
+							g.bind(canvas);
+							g.clear(settings.screenBackgroundColor | Color.BLACK);
+							SkinLayer skinLayer = SkinLayer.getInstance();
+							int p = hostViewportOverride || skinLayer != null && skinLayer.hasDisplayFrame() ? 0 : settings.screenPadding;
+							canvas.clipRect(p, p, displayWidth - p, displayHeight - p);
+							synchronized (bufferLock) {
+								g.drawImage(offscreenCopy, virtualScreen);
+							}
+						} finally {
+							if (lcdLayer >= 0) canvas.restoreToCount(lcdLayer);
+						}
 					}
 				} finally {
-					try {
-						if (lcdLayer >= 0) canvas.restoreToCount(lcdLayer);
-					} finally {
-						surface.unlockCanvasAndPost(canvas);
-					}
+					// Posting can also wait for a native buffer; UI destruction must not wait on our monitor.
+					surface.unlockCanvasAndPost(canvas);
 				}
+				if (fpsCounter != null) fpsCounter.increment();
+				if (parallelRedraw) uiHandler.removeMessages(0);
+			} catch (Exception e) {
+				Log.w(TAG, "repaintScreen: " + e);
 			}
-			if (fpsCounter != null) {
-				fpsCounter.increment();
-			}
-			if (parallelRedraw) uiHandler.removeMessages(0);
-		} catch (Exception e) {
-			Log.w(TAG, "repaintScreen: " + e);
 		}
 		return true;
 	}
@@ -1169,6 +1224,7 @@ public abstract class Canvas extends Displayable {
 		// GL-thread owned; UI Surface callbacks must not disable a newly created context.
 		private boolean contextReady;
 		private int viewportWidth, viewportHeight;
+		private int sourceTextureWidth, sourceTextureHeight;
 
 		@Override
 		public void onSurfaceCreated(GL10 gl, EGLConfig config) {
@@ -1177,6 +1233,7 @@ public abstract class Canvas extends Displayable {
 			postProcessor = null;
 			program = null;
 			bgTextureId[0] = 0;
+			sourceTextureWidth = sourceTextureHeight = 0;
 			appliedPresentationGraphics = presentationGraphics;
 			createPresentationResources(appliedPresentationGraphics);
 			int c = settings.screenBackgroundColor;
@@ -1246,7 +1303,14 @@ public abstract class Canvas extends Displayable {
 					bitmapWidth = bitmap.getWidth(); bitmapHeight = bitmap.getHeight();
 					Rect active = offscreenCopy.getPhysicalBounds();
 					activeWidth = active.width(); activeHeight = active.height();
-					GLUtils.texImage2D(GL_TEXTURE_2D, 0, bitmap, 0);
+					if (bitmapWidth != sourceTextureWidth || bitmapHeight != sourceTextureHeight) {
+						GLUtils.texImage2D(GL_TEXTURE_2D, 0, bitmap, 0);
+						sourceTextureWidth = bitmapWidth;
+						sourceTextureHeight = bitmapHeight;
+					} else {
+						// Reuse storage; the complete ARGB_8888 source still uploads every frame.
+						GLUtils.texSubImage2D(GL_TEXTURE_2D, 0, 0, 0, bitmap);
+					}
 				}
 			}
 			synchronized (vbo) {
@@ -1542,6 +1606,7 @@ public abstract class Canvas extends Displayable {
 
 		@Override
 		public void surfaceChanged(@NonNull SurfaceHolder holder, int format, int newWidth, int newHeight) {
+			if (mView != innerView) return;
 			// Fixed GL buffers report physical pixels here. Guest dimensions, softbar and
 			// pointer mapping must continue to use the local View size. The GLRenderer's
 			// separate callback retains newWidth/newHeight for its actual pixel viewport.
@@ -1550,6 +1615,7 @@ public abstract class Canvas extends Displayable {
 			} else {
 				updateDisplaySize(newWidth, newHeight);
 			}
+			requestSourceFramePresentation();
 		}
 
 		private void updateDisplaySize(int newWidth, int newHeight) {
@@ -1582,7 +1648,9 @@ public abstract class Canvas extends Displayable {
 			if (renderer != null) {
 				renderer.start();
 			}
+			surfaceGeneration++;
 			surface = holder.getSurface();
+			requestSourceFramePresentation();
 			Display.postEvent(CanvasEvent.getInstance(Canvas.this, CanvasEvent.SHOW_NOTIFY));
 			repaintInternal();
 			if (settings.showFps) {
@@ -1607,6 +1675,7 @@ public abstract class Canvas extends Displayable {
 				renderer.stop();
 			}
 			synchronized (surfaceLock) {
+				surfaceGeneration++;
 				surface = null;
 			}
 			Display.postEvent(CanvasEvent.getInstance(Canvas.this, CanvasEvent.HIDE_NOTIFY));
@@ -1625,6 +1694,37 @@ public abstract class Canvas extends Displayable {
 			}
 		}
 
+	}
+
+	/** Re-present offscreenCopy without waiting for guest paint or input callbacks. */
+	private void requestSourceFramePresentation() {
+		SurfaceView view = innerView;
+		if (view == null) return;
+		if (renderer != null || settings.graphicsMode == 2) {
+			flushToScreen();
+			return;
+		}
+		Surface target = surface;
+		long generation = surfaceGeneration;
+		if (target == null || !target.isValid()) return;
+		sourceFrameRequested = true;
+		if (!sourceFramePending.compareAndSet(false, true)) return;
+		// Software lockCanvas (including parallelRedraw) must never run on the UI.
+		Schedulers.io().scheduleDirect(() -> {
+			sourceFrameRequested = false;
+			try {
+				if (innerView == view && surface == target && surfaceGeneration == generation) {
+					repaintScreen();
+				}
+			} finally {
+				sourceFramePending.set(false);
+				// A replacement may arrive while the old native Surface call is pending.
+				// Retry its latest source instead of losing the coalesced restore request.
+				if (sourceFrameRequested || innerView != view || surface != target || surfaceGeneration != generation) {
+					requestSourceFramePresentation();
+				}
+			}
+		});
 	}
 
 	private void requestFlushToScreen() {

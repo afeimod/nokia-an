@@ -32,6 +32,7 @@ import java.util.concurrent.Executors;
 import javax.microedition.amms.control.PanControl;
 import javax.microedition.amms.control.audioeffect.EqualizerControl;
 import javax.microedition.media.BasePlayer;
+import javax.microedition.media.RuntimeAudio;
 import javax.microedition.media.Control;
 import javax.microedition.media.InternalEqualizer;
 import javax.microedition.media.InternalMetaData;
@@ -48,6 +49,7 @@ import ru.woesss.j2me.mmapi.control.MIDIControlImpl;
 import ru.woesss.j2me.mmapi.protocol.device.DeviceMetaData;
 
 class SynthPlayer extends BasePlayer implements VolumeControl, PanControl, ToneControl {
+	private final long audioSession = RuntimeAudio.currentSession();
 	private static final String TAG = SynthPlayer.class.getSimpleName();
 
 	private final ExecutorService callbackExecutor = Executors.newSingleThreadExecutor(r -> {
@@ -63,7 +65,7 @@ class SynthPlayer extends BasePlayer implements VolumeControl, PanControl, ToneC
 	private final Library library;
 
 	private Map<String, Control> controls;
-	private int state = UNREALIZED;
+	private volatile int state = UNREALIZED;
 	private int volume = 100;
 	private boolean mute;
 	private int pan;
@@ -82,7 +84,7 @@ class SynthPlayer extends BasePlayer implements VolumeControl, PanControl, ToneC
 	}
 
 	@Override
-	public void realize() throws MediaException {
+	public synchronized void realize() throws MediaException {
 		checkClosed();
 
 		if (state == UNREALIZED) {
@@ -103,7 +105,7 @@ class SynthPlayer extends BasePlayer implements VolumeControl, PanControl, ToneC
 	}
 
 	@Override
-	public void prefetch() throws MediaException {
+	public synchronized void prefetch() throws MediaException {
 		checkClosed();
 
 		if (state == UNREALIZED) {
@@ -122,7 +124,7 @@ class SynthPlayer extends BasePlayer implements VolumeControl, PanControl, ToneC
 	}
 
 	@Override
-	public void start() throws MediaException {
+	public synchronized void start() throws MediaException {
 		prefetch();
 
 		if (state == PREFETCHED) {
@@ -134,7 +136,7 @@ class SynthPlayer extends BasePlayer implements VolumeControl, PanControl, ToneC
 	}
 
 	@Override
-	public void stop() throws MediaException {
+	public synchronized void stop() throws MediaException {
 		checkClosed();
 		if (state == STARTED) {
 			library.pause(handle);
@@ -145,7 +147,7 @@ class SynthPlayer extends BasePlayer implements VolumeControl, PanControl, ToneC
 	}
 
 	@Override
-	public void deallocate() {
+	public synchronized void deallocate() {
 		try {
 			stop();
 		} catch (MediaException e) {
@@ -159,14 +161,19 @@ class SynthPlayer extends BasePlayer implements VolumeControl, PanControl, ToneC
 	}
 
 	@Override
-	public void close() {
-		if (state != CLOSED) {
-			state = CLOSED;
-			library.close(handle);
+	public synchronized void close() {
+		if (state == CLOSED) return;
+		state = CLOSED;
+		try { library.close(handle); }
+		finally {
+			try { dataSource.disconnect(); }
+			finally {
+				RuntimeAudio.released(this);
+				postEvent(PlayerListener.CLOSED, null);
+				listeners.clear();
+				callbackExecutor.shutdown();
+			}
 		}
-
-		dataSource.disconnect();
-		postEvent(PlayerListener.CLOSED, null);
 	}
 
 	@Override
@@ -322,6 +329,15 @@ class SynthPlayer extends BasePlayer implements VolumeControl, PanControl, ToneC
 	/** @noinspection unused */
 	@Keep // call from native
 	private void postEvent(int type, long time) {
+		if (state == CLOSED) return;
+		// Oboe may be draining a callback while close()/pause() holds this player's
+		// lifecycle monitor. Never make its native audio callback wait for that monitor.
+		try { callbackExecutor.execute(() -> handleNativeEvent(type, time)); }
+		catch (java.util.concurrent.RejectedExecutionException closed) { }
+	}
+
+	private synchronized void handleNativeEvent(int type, long time) {
+		if (state == CLOSED) return;
 		switch (type) {
 			case 1 -> { // restart
 				postEvent(PlayerListener.END_OF_MEDIA, time);
@@ -341,7 +357,13 @@ class SynthPlayer extends BasePlayer implements VolumeControl, PanControl, ToneC
 	private synchronized void postEvent(String event, Object eventData) {
 		for (PlayerListener listener : listeners) {
 			// Callbacks should be async
-			callbackExecutor.execute(() -> listener.playerUpdate(this, event, eventData));
+			long session = audioSession;
+			callbackExecutor.execute(() -> {
+				if (state == CLOSED && !PlayerListener.CLOSED.equals(event)) return;
+				Long previous = RuntimeAudio.enter(session);
+				try { listener.playerUpdate(this, event, eventData); }
+				finally { RuntimeAudio.restore(previous); }
+			});
 		}
 	}
 

@@ -18,11 +18,13 @@
 package javax.microedition.lcdui.event;
 
 import android.util.Log;
+import javax.microedition.media.RuntimeAudio;
 
 /**
  * The base class for all events.
  */
 public abstract class Event implements Runnable {
+	long audioSession = RuntimeAudio.currentSession();
 	/**
 	 * Event handling.
 	 * This is where you need to perform the required actions.
@@ -42,11 +44,13 @@ public abstract class Event implements Runnable {
 	 */
 	@Override
 	public void run() {
+		Long previousAudio = RuntimeAudio.enter(audioSession);
 		try {
 			process();
 		} catch (Exception e) {
 			Log.e(getClass().getName(), "process: ", e);
 		} finally {
+			RuntimeAudio.restore(previousAudio);
 			leaveQueue();
 			recycle();
 		}

@@ -42,7 +42,7 @@ public final class PresentationPolicy {
 
 	/** Preferences may recover invalid or obsolete data without weakening constructor validation. */
 	public static String normalizeFilter(String value) {
-		try { return normalizeFilterChain(value); } catch (IllegalArgumentException e) { return "linear"; }
+		try { return normalizeFilterChain(value); } catch (IllegalArgumentException e) { return "nearest"; }
 	}
 
 	public String[] filters() { return stages.clone(); }
@@ -105,6 +105,14 @@ public final class PresentationPolicy {
 		if (w > maxTextureSize || h > maxTextureSize || w > MAX_INTERMEDIATE_PIXELS / h)
 			return new int[]{0, 0};
 		return new int[]{(int) w, (int) h};
+	}
+
+	/** Presentation extent only: stretch never changes the guest's logical raster. */
+	public static int[] layoutInHostPixels(int width, int height, int availableWidth,
+			int availableHeight, float sx, float sy, boolean stretch) {
+		int[] fit = fitInHostPixels(width, height, availableWidth, availableHeight, sx, sy);
+		return stretch && fit[0] > 0 && fit[1] > 0
+				? new int[]{availableWidth, availableHeight} : fit;
 	}
 
 	/** Fit in final pixel space of a nonuniformly transformed host LCD. */

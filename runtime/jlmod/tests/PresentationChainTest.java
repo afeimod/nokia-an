@@ -45,8 +45,16 @@ public final class PresentationChainTest {
     }
     check(oes==(external?1:0),"OES pass count");
     check((long)plan.slotWidths[0]*plan.slotHeights[0]+(long)plan.slotWidths[1]*plan.slotHeights[1]<=PresentationPolicy.MAX_INTERMEDIATE_PIXELS,"combined budget");
-    int allocations=GLES20.allocationCalls;draw(pp,external);
+    int allocations=GLES20.allocationCalls; int queries=GLES20.attribQueries+GLES20.uniformQueries;draw(pp,external);
     check(GLES20.allocationCalls==allocations,"stable dimensions reuse buffers");
+    check(GLES20.attribQueries+GLES20.uniformQueries==queries,"no per-frame location queries");
+    if(external) {
+      int passes=GLES20.draws.size();
+      pp.drawExternal(42,8,12,MATRIX,7,9,64,96,false);
+      check(GLES20.draws.size()==passes+1,"retained chain redraws output only "+key);
+      check(GLES20.draws.get(passes).framebuffer==0,"retained chain still presents output");
+      check(GLES20.allocationCalls==allocations,"retained cache needs no added textures");
+    }
     release(pp);
   }
   static void maskPhase() {
@@ -78,7 +86,7 @@ public final class PresentationChainTest {
     check(PresentationPolicy.normalizeFilterChain(" HQ2X + Dot + CRT ").equals("hq2x+dot+crt"),"canonical normalization");
     for(String invalid:new String[]{"","dot+","+dot","dot++crt","dot+crt+linear+sharp","invalid"}) {
       check(!PresentationPolicy.isValidFilterChain(invalid),"reject invalid "+invalid);
-      check(PresentationPolicy.normalizeFilter(invalid).equals("linear"),"preference recovery");
+      check(PresentationPolicy.normalizeFilter(invalid).equals("nearest"),"preference recovery");
     }
     check(!PresentationPolicy.isValidFilterChain(null),"null invalid");
     PresentationPolicy policy=new PresentationPolicy("sharp+hq2x+xbr4x",3);

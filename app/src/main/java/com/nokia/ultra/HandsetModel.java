@@ -17,6 +17,13 @@ public final class HandsetModel {
       new HandsetModel("5320", "Nokia 5320 XpressMusic", "nokia-5320-body.png", 836, 1880,
           122, 181, 592, 780, n5320Geometry());
 
+  public static final HandsetModel N82 =
+      new HandsetModel("n82", "Nokia N82", "nokia-n82-body.png", 705, 1579,
+          72, 173, 561, 748, n82Geometry());
+  public static final HandsetModel NGAGE_QD =
+      new HandsetModel("ngage-qd", "Nokia N-Gage QD", "nokia-ngage-qd-body.png", 1648, 954,
+          563, 164, 525, 593, qdGeometry());
+
   public final String id;
   public final String label;
   public final String assetName;
@@ -44,7 +51,7 @@ public final class HandsetModel {
 
   /** Stable picker order; callers own the returned array. */
   public static HandsetModel[] all() {
-    return new HandsetModel[] {ULTRA, N79, N5730, N5320};
+    return new HandsetModel[] {ULTRA, N79, N5730, N5320, N82, NGAGE_QD};
   }
 
   /** Unknown or absent preference values retain the original model. */
@@ -55,8 +62,18 @@ public final class HandsetModel {
     if (normalized.equals("n79") || normalized.equals("79")) return N79;
     if (normalized.equals("n5730") || normalized.equals("5730")) return N5730;
     if (normalized.equals("n5320") || normalized.equals("5320")) return N5320;
+    if (normalized.equals("n82") || normalized.equals("82")) return N82;
+    String compact = normalized.replaceAll("[ _-]", "");
+    if (compact.equals("ngageqd") || compact.equals("ngage") || compact.equals("qd"))
+      return NGAGE_QD;
     return ULTRA;
   }
+
+  /** Body orientation and guest LCD orientation are deliberately independent. */
+  public boolean isLandscapeBody() { return width > height; }
+
+  /** S60v1 QD profile; all existing handset profiles retain their current behavior. */
+  public boolean isQd() { return this == NGAGE_QD; }
 
   /** Return a logical key, or the empty string for body/LCD pixels. */
   public String keyAt(float x, float y) {
@@ -65,17 +82,18 @@ public final class HandsetModel {
         || x < 0 || y < 0 || x >= width || y >= height) return "";
     if (x >= lcdLeft && x <= lcdLeft + lcdWidth
         && y >= lcdTop && y <= lcdTop + lcdHeight) return "";
-    if (inside(x, y, geometry.ok)) return "OK";
-    if (inside(x, y, geometry.pad)) {
+    if (inside(x, y, geometry.ok) && (!geometry.circularPad || insideEllipse(x, y, geometry.ok)))
+      return "OK";
+    if (insidePad(x, y)) {
       float dx = x - centerX(geometry.ok);
       float dy = y - centerY(geometry.ok);
       return Math.abs(dx) > Math.abs(dy)
           ? (dx < 0 ? "LEFT" : "RIGHT") : (dy < 0 ? "UP" : "DOWN");
     }
     for (Region region : geometry.controls) {
-      if (inside(x, y, region.bounds)) return region.key;
+      if (region.contains(x, y)) return region.key;
     }
-    for (int row = 0; row < 4; row++) {
+    for (int row = 0; geometry.rows.length == 5 && row < 4; row++) {
       for (int col = 0; col < 3; col++) {
         // Shared grid edges belong to the following row/column, without overlapping hit areas.
         if (x >= geometry.columns[col] && x < geometry.columns[col + 1]
@@ -90,21 +108,20 @@ public final class HandsetModel {
   /**
    * Local key/guide rectangle [left, top, right, bottom]. Direction rectangles deliberately
    * remain separate from OK and each other. Use feedbackBounds for physical press animation.
-   * x selects the physical segment of split MENU keys. Every call returns a fresh array.
+   * x/y select the physical segment of repeated MENU, soft-key or confirm targets.
+   * Every call returns a fresh array.
    */
   public float[] keyBounds(String key, float x, float y) {
     if (key == null || key.isEmpty()) return emptyBounds();
     if (geometry == null) return ultraBounds(key, x);
+    // QD's separate check-mark confirm key shares OK with the rocker center.
+    Region selected = controlRegion(key, x, y, false);
+    if (selected != null) return copy(selected.bounds);
     if (key.equals("OK")) return copy(geometry.ok);
     if (isDirection(key)) return directionBounds(key);
-    Region fallback = null;
-    for (Region region : geometry.controls) {
-      if (!region.key.equals(key)) continue;
-      if (inside(x, y, region.bounds)) return copy(region.bounds);
-      if (fallback == null) fallback = region;
-    }
-    if (fallback != null) return copy(fallback.bounds);
-    if (key.length() == 1) {
+    selected = controlRegion(key, x, y, true);
+    if (selected != null) return copy(selected.bounds);
+    if (key.length() == 1 && geometry.columns.length == 4) {
       int i = "123456789*0#".indexOf(key);
       if (i >= 0) {
         int row = i / 3, col = i % 3;
@@ -118,6 +135,50 @@ public final class HandsetModel {
   /** Physical rocker outer edge for every direction; center OK presses remain independent. */
   public float[] feedbackBounds(String key, float x, float y) {
     return wholePadFeedback(key) ? copy(geometry.pad) : keyBounds(key, x, y);
+  }
+
+  /**
+   * Optional clockwise physical-key polygon in source pixels. Empty means use a round rectangle.
+   * Hit testing and artwork clipping share the same polygon, including the QD's slanted keys.
+   */
+  public float[] feedbackOutline(String key, float x, float y) {
+    if (geometry == null || key == null || wholePadFeedback(key)) return new float[0];
+    Region region = controlRegion(key, x, y, false);
+    if (region == null && !"OK".equals(key)) region = controlRegion(key, x, y, true);
+    if (region == null && "OK".equals(key) && geometry.circularPad) {
+      float[] circle = new float[32];
+      for (int i = 0; i < 16; i++) {
+        double angle = i * Math.PI / 8;
+        circle[i * 2] = centerX(geometry.ok) + (float) Math.cos(angle)
+            * (geometry.ok[2] - geometry.ok[0]) / 2;
+        circle[i * 2 + 1] = centerY(geometry.ok) + (float) Math.sin(angle)
+            * (geometry.ok[3] - geometry.ok[1]) / 2;
+      }
+      return circle;
+    }
+    return region == null || region.outline == null ? new float[0] : region.outline.clone();
+  }
+
+  private Region controlRegion(String key, float x, float y, boolean fallback) {
+    Region first = null;
+    for (Region region : geometry.controls) {
+      if (!region.key.equals(key)) continue;
+      if (region.contains(x, y)) return region;
+      if (first == null) first = region;
+    }
+    return fallback ? first : null;
+  }
+
+  private boolean insidePad(float x, float y) {
+    if (!inside(x, y, geometry.pad)) return false;
+    if (!geometry.circularPad) return true;
+    return insideEllipse(x, y, geometry.pad);
+  }
+
+  private static boolean insideEllipse(float x, float y, float[] bounds) {
+    float dx = (x - centerX(bounds)) / ((bounds[2] - bounds[0]) / 2);
+    float dy = (y - centerY(bounds)) / ((bounds[3] - bounds[1]) / 2);
+    return dx * dx + dy * dy <= 1;
   }
 
   /** Corner radius of the physical rocker, in original asset pixels. */
@@ -201,26 +262,124 @@ public final class HandsetModel {
         });
   }
 
+  private static Geometry n82Geometry() {
+    // Native 705x1579 attachment pixels. LCD excludes the thin black bevel;
+    // keypad labels and the narrow metal gaps deliberately remain inert.
+    return new Geometry(
+        rect(239, 1054, 464, 1263), rect(286, 1092, 417, 1222), 55,
+        new float[0], new float[0], new Region[] {
+          region("SOFT_LEFT", 87, 1075, 237, 1155),
+          region("MENU", 87, 1159, 237, 1240),
+          region("SOFT_RIGHT", 466, 1075, 617, 1136),
+          region("MEDIA", 494, 1140, 589, 1178),
+          region("CLEAR", 466, 1183, 617, 1240),
+          polygon("CALL", 15, 1012, 84, 1073, 84, 1240, 15, 1292),
+          polygon("POWER", 620, 1073, 690, 1012, 690, 1292, 620, 1240),
+          region("1", 109, 1304, 215, 1338),
+          region("2", 298, 1304, 405, 1338),
+          region("3", 490, 1305, 594, 1338),
+          region("4", 109, 1373, 215, 1407),
+          region("5", 298, 1373, 405, 1407),
+          region("6", 490, 1374, 594, 1407),
+          region("7", 109, 1443, 215, 1477),
+          region("8", 298, 1443, 405, 1477),
+          region("9", 490, 1444, 594, 1477),
+          region("*", 109, 1510, 215, 1543),
+          region("0", 298, 1510, 405, 1543),
+          region("#", 490, 1510, 594, 1543)
+        });
+  }
+
+  private static Geometry qdGeometry() {
+    return new Geometry(
+        rect(187, 235, 457, 495), rect(287, 332, 356, 400), 135,
+        new float[0], new float[0], new Region[] {
+          // Soft-key bars sit beside the call/end keys. The unmarked paddle below
+          // the rocker is also a left soft-key target in this artwork.
+          polygon("SOFT_LEFT", 378, 708, 432, 697, 481, 744, 437, 764),
+          polygon("SOFT_LEFT", 238, 500, 369, 500, 389, 574, 269, 586),
+          polygon("SOFT_RIGHT", 1207, 707, 1331, 711, 1328, 752, 1202, 750),
+          polygon("MENU", 281, 604, 385, 592, 428, 678, 365, 694, 322, 662),
+          polygon("CALL", 286, 738, 357, 714, 423, 770, 375, 793),
+          polygon("POWER", 1323, 765, 1380, 722, 1484, 737, 1440, 774, 1354, 800),
+          polygon("CLEAR", 1246, 164, 1265, 143, 1430, 207, 1352, 222),
+          polygon("EDIT", 1201, 207, 1226, 179, 1327, 224, 1253, 243),
+          // The separate silver check-mark key duplicates center-confirm.
+          polygon("OK", 451, 477, 477, 485, 496, 509, 499, 534,
+              480, 560, 451, 570, 424, 561, 407, 536, 408, 509, 426, 487),
+          polygon("1", 1202, 262, 1254, 248, 1305, 351, 1205, 364),
+          polygon("2", 1279, 251, 1346, 238, 1418, 340, 1320, 353),
+          polygon("3", 1371, 236, 1434, 221, 1528, 329, 1435, 342),
+          polygon("4", 1204, 381, 1309, 369, 1322, 466, 1205, 469),
+          polygon("5", 1325, 369, 1423, 357, 1448, 460, 1336, 465),
+          polygon("6", 1441, 358, 1533, 347, 1570, 455, 1460, 462),
+          polygon("7", 1204, 482, 1323, 479, 1306, 575, 1201, 569),
+          polygon("8", 1340, 480, 1451, 477, 1435, 580, 1328, 575),
+          polygon("9", 1466, 479, 1572, 477, 1552, 587, 1450, 581),
+          polygon("*", 1201, 586, 1307, 592, 1264, 682, 1191, 668),
+          polygon("0", 1324, 597, 1431, 599, 1388, 704, 1283, 681),
+          polygon("#", 1450, 602, 1540, 605, 1467, 714, 1397, 698)
+        }, true);
+  }
+
   private static final class Geometry {
     final float[] pad, ok, columns, rows;
     final float padRadius;
     final Region[] controls;
+    final boolean circularPad;
 
     Geometry(float[] pad, float[] ok, float padRadius, float[] columns, float[] rows,
         Region[] controls) {
+      this(pad, ok, padRadius, columns, rows, controls, false);
+    }
+
+    Geometry(float[] pad, float[] ok, float padRadius, float[] columns, float[] rows,
+        Region[] controls, boolean circularPad) {
       this.pad = pad;
       this.ok = ok;
       this.padRadius = padRadius;
       this.columns = columns;
       this.rows = rows;
       this.controls = controls;
+      this.circularPad = circularPad;
     }
   }
 
   private static final class Region {
     final String key;
-    final float[] bounds;
-    Region(String key, float[] bounds) { this.key = key; this.bounds = bounds; }
+    final float[] bounds, outline;
+    Region(String key, float[] bounds) { this(key, bounds, null); }
+    Region(String key, float[] bounds, float[] outline) {
+      this.key = key;
+      this.bounds = bounds;
+      this.outline = outline;
+    }
+    boolean contains(float x, float y) {
+      if (!inside(x, y, bounds)) return false;
+      if (outline == null) return true;
+      // Every calibrated key is convex. Include its boundary without letting
+      // the empty corners of the axis-aligned bounding box become touch targets.
+      float sign = 0;
+      for (int i = 0; i < outline.length; i += 2) {
+        int j = (i + 2) % outline.length;
+        float cross = (outline[j] - outline[i]) * (y - outline[i + 1])
+            - (outline[j + 1] - outline[i + 1]) * (x - outline[i]);
+        if (Math.abs(cross) < .001f) continue;
+        if (sign != 0 && (cross > 0) != (sign > 0)) return false;
+        sign = cross;
+      }
+      return true;
+    }
+  }
+
+  private static Region polygon(String key, float... outline) {
+    float left = Float.POSITIVE_INFINITY, top = left;
+    float right = Float.NEGATIVE_INFINITY, bottom = right;
+    for (int i = 0; i < outline.length; i += 2) {
+      left = Math.min(left, outline[i]); top = Math.min(top, outline[i + 1]);
+      right = Math.max(right, outline[i]); bottom = Math.max(bottom, outline[i + 1]);
+    }
+    return new Region(key, rect(left, top, right, bottom), outline);
   }
 
   private static Region region(String key, float left, float top, float right, float bottom) {

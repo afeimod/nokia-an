@@ -102,6 +102,39 @@ public final class EkaRuntimeTest {
     assertZipRejected("C:/outside");
   }
 
+  @Test
+  public void qdRegistrationInventoryDetectsCopiesAndIgnoresSaveContent() throws Exception {
+    File root = java.nio.file.Files.createTempDirectory("qd-inventory").toFile();
+    File apps = new File(root, "sYsTeM/aPpS");
+    assertTrue(apps.mkdirs());
+    java.util.List<String> initial = EkaRuntime.qdRegistrationSnapshot(root);
+    File game = new File(apps, "Game");
+    assertTrue(game.mkdir());
+    File app = new File(game, "Game.APP");
+    java.nio.file.Files.write(app.toPath(), new byte[] {1});
+    java.util.List<String> copied = EkaRuntime.qdRegistrationSnapshot(root);
+    assertNotEquals(initial, copied);
+    File save = new File(game, "save.dat");
+    java.nio.file.Files.write(save.toPath(), new byte[] {9});
+    assertEquals(copied, EkaRuntime.qdRegistrationSnapshot(root));
+    java.nio.file.Files.write(app.toPath(), new byte[] {1, 2});
+    assertNotEquals(copied, EkaRuntime.qdRegistrationSnapshot(root));
+    File alias = new File(apps, "Linked");
+    java.nio.file.Files.createSymbolicLink(alias.toPath(), game.toPath());
+    try {
+      EkaRuntime.qdRegistrationSnapshot(root);
+      fail("Followed linked QD application directory");
+    } catch (IOException expected) { }
+    assertTrue(alias.delete());
+    assertTrue(app.delete());
+    assertTrue(save.delete());
+    assertTrue(game.delete());
+    assertEquals(initial, EkaRuntime.qdRegistrationSnapshot(root));
+    assertTrue(apps.delete());
+    assertTrue(apps.getParentFile().delete());
+    assertTrue(root.delete());
+  }
+
   private static void assertZipRejected(String name) throws Exception {
     try {
       EkaRuntime.validateZipEntry(name);

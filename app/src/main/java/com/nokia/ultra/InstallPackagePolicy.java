@@ -22,7 +22,9 @@ public final class InstallPackagePolicy {
   public static final long MAX_ARCHIVE_BYTES = 1024L * 1024L * 1024L;
   public static final long MAX_ENTRY_BYTES = 256L * 1024L * 1024L;
   public static final int MAX_ARCHIVE_ENTRIES = 30000;
+  /** Games shell and standalone guest importer are separate registered applications. */
   public static final int NGAGE_CLIENT_UID = 0x20003b78;
+  public static final int NGAGE_INSTALLER_UID = 0x20007b38;
 
   public enum Kind { SIS, NGAGE_CARD, NGAGE2 }
 
@@ -61,13 +63,14 @@ public final class InstallPackagePolicy {
 
   public static Plan prepare(File source, File stagingParent, Progress progress) throws IOException {
     if (source == null || !source.exists()) throw new IOException("安装文件不存在");
-    source = source.getCanonicalFile();
+    source = SafeStoragePaths.normalize(source);
     if (source.isDirectory()) {
       validateDirectory(source, source, new long[] {0, 0}, 0);
-      List<File> cards = new ArrayList<>();
+      File card = NgageCardInstaller.recognize(source);
+      if (card != null) return new Plan(Kind.NGAGE_CARD, card, null);
       List<File> packages = new ArrayList<>();
-      collect(source, source, cards, packages, new int[] {0}, 0);
-      return select(cards, packages, null);
+      collect(source, source, packages, new int[] {0}, 0);
+      return select(packages, null);
     }
     if (!source.isFile() || source.length() == 0) throw new IOException("安装文件为空或不可读取");
     String lower = source.getName().toLowerCase(Locale.ROOT);
@@ -78,32 +81,33 @@ public final class InstallPackagePolicy {
       return new Plan(kind, source, null);
     }
     if (source.length() > MAX_ARCHIVE_BYTES) throw new IOException("安装 ZIP 大小超过 1 GB 限制");
+    stagingParent = SafeStoragePaths.normalize(stagingParent);
     ensureDirectory(stagingParent);
     File owned = new File(stagingParent, ".eka-install-" + UUID.randomUUID());
     if (!owned.mkdir()) throw new IOException("无法创建独立安装暂存目录");
     try {
       extract(source, owned, progress);
-      List<File> cards = new ArrayList<>();
+      File card = NgageCardInstaller.recognize(owned);
+      if (card != null) return new Plan(Kind.NGAGE_CARD, card, owned);
       List<File> packages = new ArrayList<>();
-      collect(owned, owned, cards, packages, new int[] {0}, 0);
-      return select(cards, packages, owned);
+      collect(owned, owned, packages, new int[] {0}, 0);
+      return select(packages, owned);
     } catch (IOException | RuntimeException error) {
       if (!deleteTree(owned)) error.addSuppressed(new IOException("无法清理安装暂存目录：" + owned));
       throw error;
     }
   }
 
-  private static Plan select(List<File> cards, List<File> packages, File owned) throws IOException {
-    if (cards.size() == 1 && packages.isEmpty()) return new Plan(Kind.NGAGE_CARD, cards.get(0), owned);
-    if (cards.isEmpty() && packages.size() == 1) {
+  private static Plan select(List<File> packages, File owned) throws IOException {
+    if (packages.size() == 1) {
       File payload = packages.get(0);
       if (payload.length() == 0 || payload.length() > MAX_ENTRY_BYTES)
         throw new IOException("安装包为空或大小超过 256 MB 限制");
       return new Plan(fileKind(payload.getName().toLowerCase(Locale.ROOT)), payload, owned);
     }
-    if (cards.isEmpty() && packages.isEmpty())
-      throw new IOException("未找到 SIS/SISX、.n-gage 或一代 N-Gage 的 system/apps 目录");
-    throw new IOException("包含多个安装包或卡带目录，请每次选择一个游戏，避免部分安装");
+    if (packages.isEmpty())
+      throw new IOException("未找到 SIS/SISX、.n-gage 或一代 N-Gage 的 System 或 apps 目录");
+    throw new IOException("包含多个 SIS/N-Gage2 安装包，请每次选择一个安装包，避免部分安装");
   }
 
   private static Kind fileKind(String lower) {
@@ -112,23 +116,16 @@ public final class InstallPackagePolicy {
     return null;
   }
 
-  private static void collect(File base, File directory, List<File> cards, List<File> packages,
+  private static void collect(File base, File directory, List<File> packages,
       int[] count, int depth) throws IOException {
     if (depth > 64) throw new IOException("安装目录层级超过限制");
     File[] children = directory.listFiles();
     if (children == null) throw new IOException("无法读取安装目录：" + directory);
     for (File child : children) {
       if (++count[0] > MAX_ARCHIVE_ENTRIES) throw new IOException("安装目录文件数量超过限制");
-      requireContained(base, child);
-      if (!child.getAbsoluteFile().equals(child.getCanonicalFile()))
-        throw new IOException("安装目录包含符号链接：" + child.getName());
+      SafeStoragePaths.child(base, child);
       if (child.isDirectory()) {
-        if (child.getName().equalsIgnoreCase("system") && hasAppsDirectory(child)) {
-          cards.add(directory);
-          // The card's internal resources/SIS files belong to this card, not extra installers.
-          continue;
-        }
-        collect(base, child, cards, packages, count, depth + 1);
+        collect(base, child, packages, count, depth + 1);
       } else if (child.isFile() && fileKind(child.getName().toLowerCase(Locale.ROOT)) != null) {
         packages.add(child);
       }
@@ -142,9 +139,7 @@ public final class InstallPackagePolicy {
     if (children == null) throw new IOException("无法读取安装目录：" + directory);
     for (File child : children) {
       if (++counts[0] > MAX_ARCHIVE_ENTRIES) throw new IOException("安装目录文件数量超过限制");
-      requireContained(base, child);
-      if (!child.getAbsoluteFile().equals(child.getCanonicalFile()))
-        throw new IOException("安装目录包含符号链接：" + child.getName());
+      SafeStoragePaths.child(base, child);
       if (child.isDirectory()) validateDirectory(base, child, counts, depth + 1);
       else if (child.isFile()) {
         counts[1] += child.length();
@@ -152,14 +147,6 @@ public final class InstallPackagePolicy {
           throw new IOException("安装目录大小超过限制");
       } else throw new IOException("安装目录包含非常规文件");
     }
-  }
-
-  private static boolean hasAppsDirectory(File system) throws IOException {
-    File[] children = system.listFiles();
-    if (children == null) throw new IOException("无法读取 N-Gage system 目录");
-    for (File child : children)
-      if (child.isDirectory() && child.getName().equalsIgnoreCase("apps")) return true;
-    return false;
   }
 
   private static void extract(File archive, File destination, Progress progress) throws IOException {
@@ -241,6 +228,8 @@ public final class InstallPackagePolicy {
 
   /** Atomically publishes a pending N-Gage2 container, preserving an existing same-named import. */
   public static File importNgage2(File source, File driveE) throws IOException {
+    source = SafeStoragePaths.normalize(source);
+    driveE = SafeStoragePaths.normalize(driveE);
     if (!source.isFile() || source.length() == 0 || source.length() > MAX_ENTRY_BYTES)
       throw new IOException("N-Gage2 安装包为空、不可读取或超过大小限制");
     if (!source.getName().toLowerCase(Locale.ROOT).endsWith(".n-gage"))
@@ -256,7 +245,7 @@ public final class InstallPackagePolicy {
       destination = child;
       foundDirectory = true;
     }
-    requireContained(driveE, destination);
+    SafeStoragePaths.child(driveE, destination);
     ensureDirectory(destination);
     File target = new File(destination, source.getName());
     requireContained(destination, target);
@@ -293,8 +282,7 @@ public final class InstallPackagePolicy {
   }
 
   private static void requireContained(File base, File target) throws IOException {
-    if (!target.getCanonicalPath().startsWith(base.getCanonicalPath() + File.separator))
-      throw new IOException("安装路径越界：" + target.getName());
+    SafeStoragePaths.child(base, target);
   }
 
   private static boolean deleteTree(File file) {

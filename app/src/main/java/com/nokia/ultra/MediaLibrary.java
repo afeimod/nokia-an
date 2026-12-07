@@ -253,6 +253,77 @@ final class MediaLibrary {
     progress.update(discovered.size() >= LIMIT ? "已达到 3000 首上限" : "扫描完成", files, directories);
   }
 
+  static final class ImportResult {
+    final int added, duplicates;
+    final MediaImportScanner.Result scan;
+
+    ImportResult(int added, int duplicates, MediaImportScanner.Result scan) {
+      this.added = added;
+      this.duplicates = duplicates;
+      this.scan = scan;
+    }
+  }
+
+  ImportResult importSelection(
+      MediaImportScanner.Item selected,
+      boolean folder,
+      boolean video,
+      MediaImportScanner.Source source,
+      Progress progress) {
+    MediaImportScanner.Result scanned;
+    if (folder) {
+      scanned = MediaImportScanner.scan(selected, video, source, progress::update);
+    } else {
+      scanned = new MediaImportScanner.Result();
+      scanned.files = 1;
+      if (MediaImportScanner.matches(selected.mime, video)) scanned.items.add(selected);
+    }
+    synchronized (this) {
+      LinkedHashMap<String, Entry> merged = new LinkedHashMap<>();
+      int categorySize = 0;
+      for (Entry old : all()) {
+        merged.put(mediaIdentity(old.key), old);
+        if (old.isVideo() == video) categorySize++;
+      }
+      int added = 0, duplicates = 0;
+      for (MediaImportScanner.Item item : scanned.items) {
+        String identity = mediaIdentity(item.key);
+        if (merged.containsKey(identity)) {
+          Entry old = merged.get(identity);
+          if (!old.manual)
+            merged.put(identity, new Entry(old.title, old.key, old.mime, old.artist, old.album, true));
+          duplicates++;
+          continue;
+        }
+        if (categorySize >= LIMIT) {
+          scanned.limited = true;
+          break;
+        }
+        merged.put(identity, new Entry(item.title, item.key, item.mime, "", "", true));
+        added++;
+        categorySize++;
+      }
+      save(new ArrayList<>(merged.values()));
+      return new ImportResult(added, duplicates, scanned);
+    }
+  }
+
+  /** Documents from overlapping grants and local aliases represent one library item. */
+  static String mediaIdentity(String key) {
+    try {
+      if (key.startsWith("content:")) {
+        Uri uri = Uri.parse(key);
+        if (uri.getPathSegments().contains("document"))
+          return "document:" + uri.getAuthority() + ":" + DocumentsContract.getDocumentId(uri);
+        return key;
+      }
+      File file = key.startsWith("file:") ? new File(Uri.parse(key).getPath()) : new File(key);
+      return file.getCanonicalPath();
+    } catch (IOException | IllegalArgumentException ignored) {
+      return key;
+    }
+  }
+
   private void scanMediaStore(boolean video, LinkedHashMap<String, Entry> result) {
     String permission =
         Build.VERSION.SDK_INT >= 33

@@ -32,15 +32,34 @@ import android.view.Surface;
 import androidx.annotation.RequiresApi;
 import androidx.documentfile.provider.DocumentFile;
 import java.util.*;
+import java.util.concurrent.Executor;
+import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.atomic.AtomicLong;
 
 /** JNI adapter ported from EKA2L1; application UI stays inside the Nokia LCD. */
 public final class Emulator {
   public interface Host {
+    /** Legacy guest-editor presentation callback; it must not open a keyboard automatically. */
     void input(String value, int max);
+
+    /**
+     * Present the guest's text editor first. Clicking its field may request host text entry;
+     * saving that keyboard only updates the field. Call submitInput only when the guest editor
+     * itself is completed, and check the request identity again on the native-session worker.
+     */
+    default void showGuestInput(long requestId, String value, int max) {
+      input(value, max);
+    }
 
     void question(long id, String text, String yes, String no);
 
     void dismissInput();
+
+    /** Dismiss only the editor for this request; a newer guest editor may already be visible. */
+    default void dismissGuestInput(long requestId) {
+      dismissInput();
+    }
 
     void dismissQuestion(long id);
 
@@ -52,8 +71,17 @@ public final class Emulator {
   }
 
   private static Context context;
-  public static Host host;
+  public static volatile Host host;
+  private static final AtomicLong inputDialogGeneration = new AtomicLong();
+  // Native may request text while holding the guest kernel lock. Even without an Activity, its
+  // completion must run after that callback returns rather than re-entering the same lock.
+  private static volatile Executor inputCompletionExecutor = Executors.newSingleThreadExecutor(task -> {
+    Thread thread = new Thread(task, "SIS-orphaned-input");
+    thread.setDaemon(true);
+    return thread;
+  });
   private static boolean initialized;
+  private static String initializedDirectory;
   private static WifiManager.MulticastLock multicastLock;
   private static final int STORAGE_ERROR_SUCCESS = 0, STORAGE_ERROR_UNKNOWN = -1;
   private static final String[] columns = {
@@ -75,10 +103,48 @@ public final class Emulator {
 
   public static synchronized void initialize(Context app, String dir) {
     context = app.getApplicationContext();
-    if (initialized) return;
-    setDirectory(dir + "/");
-    if (!startNative(0)) throw new IllegalStateException("5320 内核初始化失败");
+    String directory = new java.io.File(dir).getAbsolutePath();
+    if (initialized) {
+      if (!directory.equals(initializedDirectory))
+        throw new IllegalStateException("EKA 原生内核已绑定另一数据目录；请在同一根目录使用设备切换接口");
+      return;
+    }
+    setDirectory(directory + "/");
+    if (!startNative(0)) throw new IllegalStateException("EKA 内核初始化失败");
+    initializedDirectory = directory;
     initialized = true;
+  }
+
+  /**
+   * Boot by firmware identity, never by a hard-coded device-list index. Call only on the shared
+   * session worker after closing/detaching the old guest. Upstream's temporary=true branch calls
+   * system::set_device (real boot); false only persists config/device-manager selection. Both are
+   * needed because getCurrentDevice returns conf.device, not the temporary running-device index.
+   */
+  public static synchronized void selectFirmware(String firmwareCode) {
+    if (!initialized) throw new IllegalStateException("EKA 尚未初始化");
+    String[] codes = getDeviceFirmwareCodes();
+    int selected = -1;
+    if (codes != null) for (int i = 0; i < codes.length; i++)
+      if (firmwareCode.equalsIgnoreCase(codes[i])) {
+        if (selected >= 0) throw new IllegalStateException("EKA 设备固件代码重复：" + firmwareCode);
+        selected = i;
+      }
+    if (selected < 0)
+      throw new IllegalStateException("EKA 尚未加载设备 " + firmwareCode + "；请重启应用读取新增固件元数据");
+    if (getCurrentDevice() != selected) {
+      invalidatePendingInput();
+      setCurrentDevice(selected, true);
+      setCurrentDevice(selected, false);
+      if (getCurrentDevice() != selected) throw new IllegalStateException("EKA 设备选择失败：" + firmwareCode);
+    }
+  }
+
+  public static synchronized boolean isFirmwareSelected(String code) {
+    if (!initialized) return false;
+    String[] codes = getDeviceFirmwareCodes();
+    int current = getCurrentDevice();
+    return codes != null && current >= 0 && current < codes.length && code.equalsIgnoreCase(codes[current]);
   }
 
   public static boolean isInitialized() {
@@ -113,13 +179,44 @@ public final class Emulator {
     else if (multicastLock.isHeld()) multicastLock.release();
   }
 
+  /** Use the host's native-session worker so fallback completion is ordered with close/reset. */
+  public static void setInputCompletionExecutor(Executor executor) {
+    if (executor == null) throw new NullPointerException("executor");
+    inputCompletionExecutor = executor;
+  }
+
+  /** Invalidate pending no-host text completion before closing or replacing a native session. */
+  public static void invalidatePendingInput() {
+    inputDialogGeneration.incrementAndGet();
+  }
+
+  /** Valid on UI and session-worker threads; native close/new requests invalidate older editors. */
+  public static boolean isInputRequestCurrent(long requestId) {
+    return requestId > 0 && inputDialogGeneration.get() == requestId;
+  }
+
+  /** JNI requests a guest editor, not an immediate host-keyboard invocation. */
   public static void showInputDialog(String text, int max) {
-    if (host != null) host.input(text, max);
-    else submitInput("");
+    long request = inputDialogGeneration.incrementAndGet();
+    Host owner = host;
+    if (owner != null) {
+      owner.showGuestInput(request, text, max);
+    } else {
+      try {
+        inputCompletionExecutor.execute(() -> {
+          if (inputDialogGeneration.get() == request && host == null) submitInput("");
+        });
+      } catch (RejectedExecutionException shuttingDown) {
+        // Activity teardown already owns native close. Never re-enter JNI on the guest thread
+        // merely because its serialized worker has stopped accepting requests.
+      }
+    }
   }
 
   public static void closeInputDialog() {
-    if (host != null) host.dismissInput();
+    long request = inputDialogGeneration.getAndIncrement();
+    Host owner = host;
+    if (owner != null) owner.dismissGuestInput(request);
   }
 
   public static void showQuestionDialog(long id, String text, String yes, String no) {
@@ -132,7 +229,9 @@ public final class Emulator {
   }
 
   public static void exitInstance() {
-    if (host != null) host.exited();
+    invalidatePendingInput();
+    Host owner = host;
+    if (owner != null) owner.exited();
   }
 
   public static void prepareAudioRecord() {

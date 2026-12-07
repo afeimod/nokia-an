@@ -13,7 +13,7 @@ public class GameGraphicsSettingsTest {
     SharedPreferences.Editor editor = (SharedPreferences.Editor) Proxy.newProxyInstance(
         getClass().getClassLoader(), new Class<?>[] {SharedPreferences.Editor.class},
         (proxy, method, args) -> {
-          if ("putString".equals(method.getName()) || "putInt".equals(method.getName())) {
+          if ("putString".equals(method.getName()) || "putInt".equals(method.getName()) || "putBoolean".equals(method.getName())) {
             values.put((String) args[0], args[1]);
             return proxy;
           }
@@ -32,16 +32,26 @@ public class GameGraphicsSettingsTest {
             Object value = values.get(args[0]);
             return value == null ? args[1] : (Integer) value;
           }
+          if ("getBoolean".equals(method.getName())) {
+            Object value = values.get(args[0]);
+            return value == null ? args[1] : (Boolean) value;
+          }
           throw new AssertionError(method.getName());
         });
   }
 
-  @Test public void defaultsPreserveOriginalPresentation() {
-    GameGraphicsSettings settings = new GameGraphicsSettings(preferences(new HashMap<>()));
+  @Test public void defaultsUseNearestAndTwoTimesRasterWithoutPersisting() {
+    Map<String, Object> values = new HashMap<>();
+    GameGraphicsSettings settings = new GameGraphicsSettings(preferences(values));
     for (boolean javaGame : new boolean[] {false, true}) {
-      assertEquals("linear", settings.getFilter(javaGame));
-      assertEquals(1, settings.getUpscale(javaGame));
+      assertEquals("nearest", settings.getFilter(javaGame));
+      assertEquals(2, settings.getUpscale(javaGame));
+      assertFalse(settings.isStretch(javaGame));
     }
+    assertEquals("nearest", settings.getMrpFilter());
+    assertEquals(2, settings.getMrpUpscale());
+    assertFalse(settings.isMrpStretch());
+    assertTrue(values.isEmpty());
   }
 
   @Test public void enginesAndEffectsPersistIndependently() {
@@ -70,14 +80,14 @@ public class GameGraphicsSettingsTest {
     values.put("sis_upscale", "4");
     values.put("sis_filter", "unsupported");
     values.put("java_upscale", Integer.MAX_VALUE);
-    assertEquals("linear", settings.getFilter(true));
-    assertEquals("linear", settings.getFilter(false));
-    assertEquals(1, settings.getUpscale(true));
-    assertEquals(1, settings.getUpscale(false));
+    assertEquals("nearest", settings.getFilter(true));
+    assertEquals("nearest", settings.getFilter(false));
+    assertEquals(2, settings.getUpscale(true));
+    assertEquals(2, settings.getUpscale(false));
     settings.setFilter(true, null);
     settings.setUpscale(false, -1);
-    assertEquals("linear", settings.getFilter(true));
-    assertEquals(1, settings.getUpscale(false));
+    assertEquals("nearest", settings.getFilter(true));
+    assertEquals(2, settings.getUpscale(false));
   }
 
   @Test public void pixelFilterFactorsAreIndependentFromRasterResolution() {
@@ -90,7 +100,7 @@ public class GameGraphicsSettingsTest {
         settings.setUpscale(true, 3);
         assertEquals(factor, GameGraphicsPolicy.filterScale(settings.getFilter(true)));
         assertEquals(3, settings.getUpscale(true));
-        assertEquals(1, settings.getUpscale(false));
+        assertEquals(2, settings.getUpscale(false));
         assertFalse(GameGraphicsPolicy.filterDescription(filter).isEmpty());
       }
     }
@@ -111,7 +121,7 @@ public class GameGraphicsSettingsTest {
     assertEquals("hq2x+sharp+crt", restored.getFilter(true));
     assertEquals("linear+dot", restored.getFilter(false));
     assertEquals(4, restored.getUpscale(true));
-    assertEquals(1, restored.getUpscale(false));
+    assertEquals(2, restored.getUpscale(false));
     assertEquals(2, GameGraphicsPolicy.filterScale(restored.getFilter(true)));
     assertEquals("HQX 2× → 清晰锐化 → CRT 细栅格", GameGraphicsPolicy.filterLabel(restored.getFilter(true)));
     assertEquals(4, GameGraphicsPolicy.filterScale("hq2x+xbr4x"));
@@ -124,7 +134,7 @@ public class GameGraphicsSettingsTest {
     for (String invalid : new String[] {"", "hq2x+", "+dot", "sharp++crt", "hq2x+unknown",
         "hq2x+sharp+dot+crt", "nearest,crt"}) {
       settings.setFilter(true, invalid);
-      assertEquals(invalid, "linear", settings.getFilter(true));
+      assertEquals(invalid, "nearest", settings.getFilter(true));
     }
     for (String preset : GameGraphicsPolicy.compositePresets()) {
       settings.setFilter(true, preset);
@@ -133,17 +143,77 @@ public class GameGraphicsSettingsTest {
     }
   }
 
+  @Test public void mrpSettingsRemainIndependentAndRecoverMalformedValues() {
+    Map<String, Object> values = new HashMap<>();
+    GameGraphicsSettings settings = new GameGraphicsSettings(preferences(values));
+    assertEquals("nearest", settings.getMrpFilter());
+    assertEquals(2, settings.getMrpUpscale());
+    settings.setFilter(true, "sharp");
+    settings.setUpscale(true, 2);
+    settings.setFilter(false, "crt");
+    settings.setUpscale(false, 3);
+    for (String filter : GameGraphicsPolicy.filters()) {
+      settings.setMrpFilter(filter);
+      assertEquals(filter, settings.getMrpFilter());
+      for (int scale = 1; scale <= 4; scale++) {
+        settings.setMrpUpscale(scale);
+        assertEquals(scale, settings.getMrpUpscale());
+      }
+      assertEquals("sharp", settings.getFilter(true));
+      assertEquals(2, settings.getUpscale(true));
+      assertEquals("crt", settings.getFilter(false));
+      assertEquals(3, settings.getUpscale(false));
+    }
+    settings.setMrpFilter("hq2x+sharp+crt");
+    assertEquals("hq2x+sharp+crt", settings.getMrpFilter());
+    values.put("mrp_filter", 42);
+    values.put("mrp_upscale", "4");
+    assertEquals("nearest", settings.getMrpFilter());
+    assertEquals(2, settings.getMrpUpscale());
+    settings.setMrpFilter("hq2x+unknown");
+    settings.setMrpUpscale(999);
+    assertEquals("nearest", settings.getMrpFilter());
+    assertEquals(2, settings.getMrpUpscale());
+  }
+
+  @Test public void savedLegacyChoicesSurviveWithoutMigrationOrWrites() {
+    Map<String, Object> values = new HashMap<>();
+    values.put("java_filter", "linear"); values.put("java_upscale", 1);
+    values.put("sis_filter", "sharp"); values.put("sis_upscale", 4);
+    values.put("mrp_filter", "crt"); values.put("mrp_upscale", 3);
+    Map<String, Object> original = new HashMap<>(values);
+    GameGraphicsSettings settings = new GameGraphicsSettings(preferences(values));
+    assertEquals("linear", settings.getFilter(true)); assertEquals(1, settings.getUpscale(true));
+    assertEquals("sharp", settings.getFilter(false)); assertEquals(4, settings.getUpscale(false));
+    assertEquals("crt", settings.getMrpFilter()); assertEquals(3, settings.getMrpUpscale());
+    assertEquals(original, values);
+  }
+
+  @Test public void stretchChoicesRestoreIndependentlyAndMalformedValuesFit() {
+    Map<String, Object> values = new HashMap<>();
+    SharedPreferences prefs = preferences(values);
+    GameGraphicsSettings settings = new GameGraphicsSettings(prefs);
+    settings.setStretch(true, true); settings.setMrpStretch(true);
+    GameGraphicsSettings restored = new GameGraphicsSettings(prefs);
+    assertTrue(restored.isStretch(true)); assertFalse(restored.isStretch(false));
+    assertTrue(restored.isMrpStretch());
+    restored.setMrpStretch(false);
+    assertTrue(restored.isStretch(true)); assertFalse(restored.isMrpStretch());
+    values.put("java_stretch", "true"); values.put("mrp_stretch", 1);
+    assertFalse(restored.isStretch(true)); assertFalse(restored.isMrpStretch());
+  }
+
   @Test public void allVisibleChoicesRoundTripWithoutChangingOtherEngine() {
     GameGraphicsSettings settings = new GameGraphicsSettings(preferences(new HashMap<>()));
     for (String filter : GameGraphicsPolicy.filters()) {
       settings.setFilter(true, filter);
       assertEquals(filter, settings.getFilter(true));
-      assertEquals("linear", settings.getFilter(false));
+      assertEquals("nearest", settings.getFilter(false));
       assertFalse(GameGraphicsPolicy.filterLabel(filter).isEmpty());
       for (int scale = 1; scale <= 4; scale++) {
         settings.setUpscale(true, scale);
         assertEquals(scale, settings.getUpscale(true));
-        assertEquals(1, settings.getUpscale(false));
+        assertEquals(2, settings.getUpscale(false));
         assertFalse(GameGraphicsPolicy.upscaleLabel(scale).isEmpty());
       }
     }

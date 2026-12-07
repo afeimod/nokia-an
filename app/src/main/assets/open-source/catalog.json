@@ -34,6 +34,41 @@
       ]
     },
     {
+      "title": "MRPBox / Mythroad · MRP 运行时",
+      "license": "GPL 3.0；Unicorn 为 GPL 2.0 / LGPL 2.1；stb_image 双许可",
+      "description": "冒泡社区使用 MrsEWE44/mrpbox-android-open 的真实 ARM MRP 运行引擎，固定提交 6315fea7cf997ffdef41844656a68f6c50151f7e。Nokia Ultra 适配了内屏画面、机身按键、触摸、安装目录、暂停恢复和可重复退出启动。当前禁用上游不安全的异步网络接口，联网应用不受支持。Unicorn、stb_image 和字体资源保留各自来源与许可范围；本条不授予用户导入的 MRP 游戏任何额外权利。",
+      "documents": [
+        {"title": "MRP 来源、修改与运行限制", "path": "mrp/NOTICE.txt"},
+        {"title": "MRPBox GPL 3.0 原文", "path": "mrp/licenses/MRPBox-GPL-3.0.txt"},
+        {"title": "Unicorn 许可范围原文", "path": "mrp/licenses/Unicorn-COPYING.txt"},
+        {"title": "Unicorn LGPL 2.1 原文", "path": "mrp/licenses/Unicorn-COPYING-LGPL-2.1.txt"},
+        {"title": "Unicorn 作者记录", "path": "mrp/licenses/Unicorn-AUTHORS.txt"},
+        {"title": "stb_image 原始许可", "path": "mrp/licenses/stb_image-LICENSE.txt"},
+        {"title": "运行资源来源与校验记录", "path": "mrp/ASSETS.json"}
+      ],
+      "sources": [
+        {"title": "固定版本 MRPBox 源码", "url": "https://github.com/MrsEWE44/mrpbox-android-open/tree/6315fea7cf997ffdef41844656a68f6c50151f7e"},
+        {"title": "Unicorn 引擎源码", "url": "https://github.com/unicorn-engine/unicorn"}
+      ]
+    },
+    {
+      "title": "离线拼音词库 · pinyin-data / phrase-pinyin-data / jieba",
+      "license": "MIT License（三个上游分别保留原文）",
+      "description": "内屏中文输入采用离线拼音候选。字音、词语读音和词频分别来自固定版本 pinyin-data、phrase-pinyin-data 与 jieba，经过去声调、ü/v 归一化、词频排序和去重生成。后台一次加载，无联网输入请求。完整来源、版本、哈希和转换范围随包保存。",
+      "documents": [
+        {"title": "离线拼音来源与生成说明", "path": "pinyin/NOTICE.md"},
+        {"title": "词库固定版本与校验记录", "path": "pinyin/SOURCES.json"},
+        {"title": "pinyin-data MIT 原文", "path": "pinyin/licenses/pinyin-data-MIT.txt"},
+        {"title": "phrase-pinyin-data MIT 原文", "path": "pinyin/licenses/phrase-pinyin-data-MIT.txt"},
+        {"title": "jieba MIT 原文", "path": "pinyin/licenses/jieba-MIT.txt"}
+      ],
+      "sources": [
+        {"title": "pinyin-data 固定源码", "url": "https://github.com/mozillazg/pinyin-data/tree/056e333e26926c3f532519264ec32a6c71aafed2"},
+        {"title": "phrase-pinyin-data 固定源码", "url": "https://github.com/mozillazg/phrase-pinyin-data/tree/99b9fa87503f6598c94dd7c083c170b71675410b"},
+        {"title": "jieba 固定源码", "url": "https://github.com/fxsjy/jieba/tree/67fa2e36e72f69d9134b8a1037b83fbb070b9775"}
+      ]
+    },
+    {
       "title": "HQX 高清滤镜",
       "license": "LGPL 2.1 或更高版本",
       "description": "HQX 着色器改编自 libretro glsl-shaders。版权：Maxim Stepin（2003）、Cameron Zemek（2010）、Jules Blok（2014）。原始 LUT 查找表保留于运行时。协议采用 LGPL 2.1 或更高版本；下方声明记录本项目的适配方式与上游来源。",

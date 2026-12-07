@@ -167,6 +167,9 @@ public abstract class Displayable {
 	/** Snapshot for an inline host that owns command presentation. */
 	public Command[] getHostCommands() { return commands.toArray(new Command[0]); }
 
+	/** A host completion action must not mistake a command without a listener for a submit. */
+	public boolean hasHostCommandListener() { return listener != null; }
+
 	public void fireCommandAction(Command c) {
 		if (listener != null) {
 			Display.postEvent(CommandActionEvent.getInstance(listener, c, this));

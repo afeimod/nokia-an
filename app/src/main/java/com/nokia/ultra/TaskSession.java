@@ -5,7 +5,8 @@ final class TaskSession {
   enum Kind {
     BROWSER,
     SYMBIAN,
-    JAVA
+    JAVA,
+    SHELL
   }
 
   enum State {

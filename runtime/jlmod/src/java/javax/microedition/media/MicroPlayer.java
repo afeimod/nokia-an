@@ -45,12 +45,13 @@ import ru.woesss.j2me.mmapi.protocol.device.DeviceMetaData;
 
 class MicroPlayer extends BasePlayer implements MediaPlayer.OnCompletionListener,
 		VolumeControl, PanControl, ToneControl {
+	private final long audioSession = RuntimeAudio.currentSession();
 	private static final String TAG = MicroPlayer.class.getSimpleName();
 
 	protected final HashMap<String, Control> controls = new HashMap<>();
 	protected final MediaPlayer player = new AndroidPlayer();
 	protected final DataSource source;
-	protected int state = UNREALIZED;
+	protected volatile int state = UNREALIZED;
 
 	private final ExecutorService callbackExecutor = Executors.newSingleThreadExecutor(r -> {
 		Thread thread = new Thread(r, "MidletPlayerCallback");
@@ -124,7 +125,13 @@ class MicroPlayer extends BasePlayer implements MediaPlayer.OnCompletionListener
 	private synchronized void postEvent(String event, Object eventData) {
 		for (PlayerListener listener : listeners) {
 			// Callbacks should be async
-			callbackExecutor.execute(() -> listener.playerUpdate(this, event, eventData));
+			long session = audioSession;
+			callbackExecutor.execute(() -> {
+				if (state == CLOSED && !PlayerListener.CLOSED.equals(event)) return;
+				Long previous = RuntimeAudio.enter(session);
+				try { listener.playerUpdate(this, event, eventData); }
+				finally { RuntimeAudio.restore(previous); }
+			});
 		}
 	}
 
@@ -225,14 +232,19 @@ class MicroPlayer extends BasePlayer implements MediaPlayer.OnCompletionListener
 
 	@Override
 	public synchronized void close() {
-		if (state != CLOSED) {
-			player.release();
-		}
-
-		source.disconnect();
-
+		if (state == CLOSED) return;
 		state = CLOSED;
-		postEvent(PlayerListener.CLOSED, null);
+		try {
+			player.release();
+		} finally {
+			try { source.disconnect(); }
+			finally {
+				RuntimeAudio.released(this);
+				postEvent(PlayerListener.CLOSED, null);
+				listeners.clear();
+				callbackExecutor.shutdown();
+			}
+		}
 	}
 
 	private void checkClosed() {

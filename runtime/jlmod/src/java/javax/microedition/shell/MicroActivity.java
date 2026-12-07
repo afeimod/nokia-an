@@ -82,8 +82,12 @@ import java.util.Objects;
 
 import javax.microedition.lcdui.Alert;
 import javax.microedition.lcdui.Canvas;
+import javax.microedition.lcdui.Command;
+import javax.microedition.lcdui.Display;
 import javax.microedition.lcdui.Displayable;
 import javax.microedition.lcdui.Form;
+import javax.microedition.lcdui.Screen;
+import javax.microedition.lcdui.TextBox;
 import javax.microedition.lcdui.TextureResources;
 import javax.microedition.lcdui.ViewHandler;
 import javax.microedition.lcdui.event.SimpleEvent;
@@ -117,7 +121,14 @@ public class MicroActivity extends AppCompatActivity {
 	private static final int ORIENTATION_PORTRAIT = 2;
 	private static final int ORIENTATION_LANDSCAPE = 3;
 
-	private Displayable current;
+	private volatile Displayable current;
+	private Displayable inlinePresented;
+	private Canvas inlineTextReturnTarget;
+	private Displayable inlinePendingCommand;
+	private final java.util.Set<Integer> inlineScreenActionKeys = new java.util.HashSet<>();
+	private final java.util.concurrent.atomic.AtomicLong inlinePresentationGeneration = new java.util.concurrent.atomic.AtomicLong();
+	private final java.util.Set<Canvas> retainedInlineCanvases = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+	private long inlineInputFocusEpoch;
 	private boolean actionBarEnabled;
 	private boolean statusBarEnabled;
 	private MicroLoader microLoader;
@@ -160,12 +171,14 @@ public class MicroActivity extends AppCompatActivity {
 			View root = current.getDisplayableView();
 			View softBar = root == null ? null : root.findViewById(R.id.softBar);
 			if (softBar != null) softBar.setVisibility(
-					visible && current.getHostCommands().length > 0 ? View.VISIBLE : View.GONE);
+					isInlineGuestChromeVisible() && current.getHostCommands().length > 0 ? View.VISIBLE : View.GONE);
 		});
 	}
 
 	public final boolean isInlineGuestChromeVisible() {
-		return !inlineHost || inlineGuestChromeVisible;
+		// Native text Screens must retain their explicit game commands even when
+		// the host hides Canvas chrome in favour of the physical handset keys.
+		return !inlineHost || inlineGuestChromeVisible || current instanceof TextBox || current instanceof Form;
 	}
 
 	/** Opt in from a host Activity that renders the MIDlet inside its own LCD view. */
@@ -301,6 +314,7 @@ public class MicroActivity extends AppCompatActivity {
 		if (workDir == null || !appDir.isDirectory()) throw new IllegalArgumentException("Invalid installed MIDlet path: " + path);
 		ContextHolder.setAppContext(getApplicationContext());
 		ContextHolder.setCurrentActivity(this);
+		com.nokia.mid.payment.IAPClientPaymentManager.resetRuntime();
 		Config.initializeInlineWorkDir(workDir);
 		inlineContainer = container;
 		inlineAppPath = appDir.getAbsolutePath();
@@ -321,8 +335,9 @@ public class MicroActivity extends AppCompatActivity {
 			}
 			microLoader = new MicroLoader(appPath);
 			if (!microLoader.init()) throw new IOException("Cannot load MIDlet profile");
-			microLoader.params.screenWidth = 240;
-			microLoader.params.screenHeight = 320;
+			// Keep a game's saved guest resolution; stretching belongs to presentation.
+			if (microLoader.params.screenWidth <= 0) microLoader.params.screenWidth = 240;
+			if (microLoader.params.screenHeight <= 0) microLoader.params.screenHeight = 320;
 			microLoader.params.showKeyboard = false;
 			microLoader.params.graphicsMode = 2;
 			ProfilesManager.saveConfig(microLoader.params);
@@ -362,11 +377,13 @@ public class MicroActivity extends AppCompatActivity {
 	}
 
 	public final boolean inlineKeyDown(int androidKeyCode, int repeatCount) {
+		if (dispatchInlineScreenActionKey(androidKeyCode, true)) return true;
 		if (inlineContainer == null || current == null) return false;
 		return inlineContainer.dispatchKeyEvent(new KeyEvent(SystemClock.uptimeMillis(), SystemClock.uptimeMillis(), KeyEvent.ACTION_DOWN, androidKeyCode, repeatCount));
 	}
 
 	private boolean dispatchInlineKey(int code, int action) {
+		if (dispatchInlineScreenActionKey(code, action == KeyEvent.ACTION_DOWN)) return true;
 		if (!inlineHost || inlineContainer == null || current == null) return false;
 		long now = SystemClock.uptimeMillis();
 		return inlineContainer.dispatchKeyEvent(new KeyEvent(now, now, action, code, 0));
@@ -381,8 +398,25 @@ public class MicroActivity extends AppCompatActivity {
 	}
 
 	private void setInlineCurrent(Displayable previous, Displayable next) {
-		if (previous instanceof Canvas) ((Canvas) previous).cancelPointerInput();
-		if (previous != null) previous.clearDisplayableView();
+		previous = inlinePresented;
+		// setCurrent can be coalesced while the MIDlet is ahead of the Android UI.
+		// Never detach an already presented Canvas/editor just to present it again.
+		if (previous == next) {
+			if (next instanceof Canvas) ((Canvas) next).resumeHostPresentation();
+			return;
+		}
+		inlineInputFocusEpoch++;
+		inlinePendingCommand = null;
+		if (next instanceof TextBox && previous instanceof Canvas)
+			inlineTextReturnTarget = (Canvas) previous;
+		else if (!(next instanceof TextBox)) inlineTextReturnTarget = null;
+		if (previous instanceof Canvas) {
+			((Canvas) previous).cancelPointerInput();
+			// Surface destruction pauses its renderer. Keep the View so returning from
+			// TextBox/Form resumes that renderer rather than replacing its GL owner.
+			retainedInlineCanvases.add((Canvas) previous);
+		} else if (previous != null && previous != next) previous.clearDisplayableView();
+		inlinePresented = next;
 		if (inlineContainer == null) return;
 		for (int i = inlineContainer.getChildCount() - 1; i >= 0; i--) {
 			View child = inlineContainer.getChildAt(i);
@@ -390,29 +424,223 @@ public class MicroActivity extends AppCompatActivity {
 		}
 		View view = next == null ? null : next.getDisplayableView();
 		if (view != null) inlineContainer.addView(view, 0, new FrameLayout.LayoutParams(-1, -1));
+		if (view != null && !(next instanceof Canvas)) {
+			inlineScreenStyle().applyScreen(view);
+			view.addOnLayoutChangeListener((v, l, t, r, b, oldL, oldT, oldR, oldB) -> {
+				if (r - l != oldR - oldL && current == next && inlinePresented == next)
+					inlineScreenStyle().applyScreen(v);
+			});
+		}
 		if (next instanceof Canvas) ((Canvas) next).setHostViewportOverride(true);
 		if (inlineOverlay != null) {
 			inlineOverlay.setHostLcdColorEnabled(next instanceof Canvas);
 			inlineOverlay.bringToFront();
 		}
 		EditText editor = findInlineEditor(view);
-		onInlineInputVisibilityChanged(editor != null);
-		if (editor != null) onInlineTextInputRequested(editor);
+		// Native Screens own Android focus/IME, including TextFields appended later.
+		// The host must permit IME windows for the Screen's entire lifetime.
+		onInlineInputVisibilityChanged(next != null && !(next instanceof Canvas));
 		onInlineDisplayableChanged(previous, next, view);
+		if (next instanceof Canvas) {
+			hideSoftInput();
+			((Canvas) next).resumeHostPresentation();
+		} else if (editor != null && !view.hasFocus()) {
+			editor.requestFocus();
+		}
+	}
+
+	/** Whether this editor still belongs to the live inline MIDlet screen. UI thread only. */
+	public final boolean isInlineTextInputActive(EditText editor) {
+		if (!inlineHost || !inlineActive || inlineContainer == null || current == null
+				|| current != inlinePresented || editor == null || !editor.isEnabled()) return false;
+		View node = editor;
+		while (node != null) {
+			if (node == inlineContainer) return true;
+			android.view.ViewParent parent = node.getParent();
+			node = parent instanceof View ? (View) parent : null;
+		}
+		return false;
+	}
+
+	/** Keep the upstream native EditText; focus/click/Enter never opens a host proxy. */
+	public final void prepareInlineTextInput(EditText editor) {
+		if (!inlineHost || editor == null) return;
+		editor.setShowSoftInputOnFocus(true);
+		editor.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE
+				| android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI
+				| android.view.inputmethod.EditorInfo.IME_FLAG_NO_FULLSCREEN);
+		editor.setOnEditorActionListener((view, action, event) -> {
+			if (action != android.view.inputmethod.EditorInfo.IME_ACTION_DONE
+					|| !isInlineTextInputActive(editor)) return false;
+			return finishInlineTextInput();
+		});
+		inlineScreenStyle().applyContent(editor);
+	}
+
+	private InlineScreenStyle inlineScreenStyle() {
+		return new InlineScreenStyle(getInlineScreenBackgroundColor(), getInlineScreenTextColor(),
+				getInlineScreenAccentColor(), inlineContainer == null ? 0 : inlineContainer.getWidth());
+	}
+
+	/** Theme newly appended Form labels/items without replacing their native views. */
+	public final void prepareInlineScreenView(View view) {
+		if (inlineHost && view != null) inlineScreenStyle().applyContent(view);
+	}
+
+	/** Adapter rows also need a theme background when hosted in a Spinner popup. */
+	public final void prepareInlineAdapterView(View view) {
+		if (inlineHost && view != null) inlineScreenStyle().applyScreen(view);
+	}
+
+	/** Reapply the handset theme to the current native Screen after a theme change. */
+	public final void refreshInlineScreenStyle() {
+		runOnUiThread(() -> {
+			if (!inlineHost || !inlineActive || inlineContainer == null || inlineContainer.getWidth() <= 0
+					|| current == null || current != inlinePresented || current instanceof Canvas) return;
+			inlineScreenStyle().applyScreen(current.getDisplayableView());
+		});
+	}
+
+	protected int getInlineScreenBackgroundColor() { return 0xfff4f4f4; }
+	protected int getInlineScreenTextColor() { return 0xff202020; }
+	protected int getInlineScreenAccentColor() { return 0xff3f51b5; }
+
+	/** The live native editor, preferring the focused TextField in multi-field Forms. */
+	public final EditText getInlineTextInputEditor() {
+		if (!inlineHost || !inlineActive || current == null || current != inlinePresented
+				|| current instanceof Canvas || inlineContainer == null) return null;
+		EditText editor = findInlineEditor(current.getDisplayableView());
+		return isInlineTextInputActive(editor) ? editor : null;
+	}
+
+	/** Explicit keyboard action targets the guest's real editor and InputConnection. */
+	public final boolean requestInlineTextInput() {
+		EditText editor = getInlineTextInputEditor();
+		if (editor == null) return false;
+		editor.requestFocus();
+		if (inputMethodManager == null)
+			inputMethodManager = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+		if (inputMethodManager != null)
+			inputMethodManager.showSoftInput(editor, InputMethodManager.SHOW_IMPLICIT);
+		return true;
+	}
+
+	/** Complete native editing without guessing the meaning of a game command. UI thread only. */
+	public final boolean finishInlineTextInput() {
+		EditText editor = getInlineTextInputEditor();
+		if (editor == null) return false;
+		Displayable screen = current;
+		// TextWatcher has already synchronized the live Editable to the MIDP model.
+		// Finish composition before the game's listener observes that model.
+		editor.clearComposingText();
+		View root = screen.getDisplayableView();
+		root.setFocusableInTouchMode(true);
+		root.requestFocus();
+		hideSoftInput();
+		if (screen instanceof TextBox) {
+			Command confirm = null;
+			for (Command command : screen.getHostCommands()) {
+				if (command.getCommandType() != Command.OK) continue;
+				if (confirm != null) return true; // Ambiguous: choose an original visible command.
+				confirm = command;
+			}
+			if (confirm != null && screen.hasHostCommandListener())
+				return dispatchInlineScreenCommand(screen, confirm);
+			// A commandless TextBox has no application action to infer. An explicit
+			// completion can close it to the Canvas that actually presented it.
+			Display display = Display.getDisplay(null);
+			if (screen.getHostCommands().length == 0 && inlineTextReturnTarget != null
+					&& display != null && display.getCurrent() == screen)
+				display.setCurrent(inlineTextReturnTarget);
+		}
+		// In a Form this ends one field; only an explicit game command submits it.
+		return true;
+	}
+
+	/** Execute only a live, explicitly selected native game command. UI thread only. */
+	public final boolean dispatchInlineScreenCommand(Displayable screen, Command command) {
+		if (!inlineHost || !inlineActive || screen == null || screen != current
+				|| screen != inlinePresented || screen instanceof Canvas
+				|| inlinePendingCommand == screen || !screen.hasHostCommandListener()) return false;
+		boolean present = false;
+		for (Command candidate : screen.getHostCommands()) if (candidate == command) present = true;
+		if (!present) return false;
+		EditText editor = getInlineTextInputEditor();
+		if (editor != null) editor.clearComposingText();
+		View root = screen.getDisplayableView();
+		root.setFocusableInTouchMode(true);
+		root.requestFocus();
+		hideSoftInput();
+		inlinePendingCommand = screen;
+		long generation = inlinePresentationGeneration.get();
+		screen.fireCommandAction(command);
+		// Suppress repeated taps/IME actions until this callback has run, while
+		// allowing a validation failure on the same Screen to be corrected/retried.
+		Display display = Display.getDisplay(null);
+		if (display != null) display.callSerially(() -> ViewHandler.postEvent(() -> {
+			if (inlinePresentationGeneration.get() == generation && inlinePendingCommand == screen)
+				inlinePendingCommand = null;
+		}));
+		return true;
+	}
+
+	/** Pair completion/soft-key releases even when DOWN switches back to a Canvas. */
+	private boolean dispatchInlineScreenActionKey(int code, boolean down) {
+		if (!down && inlineScreenActionKeys.remove(code)) return true;
+		if (down && inlineScreenActionKeys.contains(code)) return true;
+		if (!inlineHost || !inlineActive || current != inlinePresented || !(current instanceof Screen))
+			return false;
+		boolean handled = false;
+		if (code == KeyEvent.KEYCODE_SOFT_LEFT || code == KeyEvent.KEYCODE_SOFT_RIGHT) {
+			handled = true;
+			if (down) ((Screen) current).dispatchHostSoftKey(code);
+		} else if (code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER) {
+			EditText editor = getInlineTextInputEditor();
+			if (editor != null && editor.hasFocus()) {
+				handled = true;
+				if (down) finishInlineTextInput();
+			}
+		}
+		if (handled && down) inlineScreenActionKeys.add(code);
+		return handled;
+	}
+
+	/** Route handset digit/D-pad/delete keys before the host's game/navigation handlers. */
+	public final boolean dispatchInlineTextInputKey(int androidKeyCode, boolean down) {
+		if (dispatchInlineScreenActionKey(androidKeyCode, down)) return true;
+		EditText editor = getInlineTextInputEditor();
+		if (editor == null) return false;
+		View view = current.getDisplayableView();
+		if (!view.hasFocus()) editor.requestFocus();
+		long now = SystemClock.uptimeMillis();
+		return view.dispatchKeyEvent(new KeyEvent(now, now,
+				down ? KeyEvent.ACTION_DOWN : KeyEvent.ACTION_UP, androidKeyCode, 0));
+	}
+
+	/** Restore the existing guest presentation after the host editor/menu closes. */
+	public final void resumeInlinePresentationAfterInput() {
+		runOnUiThread(() -> {
+			inlineInputFocusEpoch++;
+			if (!inlineHost || !inlineActive || inlineContainer == null) return;
+			if (inlinePresented instanceof Canvas) {
+				((Canvas) inlinePresented).resumeHostPresentation();
+			}
+			// Preserve the guest editor/caret. Regaining focus no longer requests host input.
+			inlineContainer.invalidate();
+		});
 	}
 
 	private EditText findInlineEditor(View view) {
 		if (view instanceof EditText) {
 			EditText editor = (EditText) view;
-			editor.setShowSoftInputOnFocus(false);
-			editor.setOnClickListener(v -> onInlineTextInputRequested(editor));
-			return editor;
+			return editor.isEnabled() ? editor : null;
 		}
 		EditText first = null;
 		if (view instanceof ViewGroup) {
 			ViewGroup group = (ViewGroup) view;
 			for (int i = 0; i < group.getChildCount(); i++) {
 				EditText editor = findInlineEditor(group.getChildAt(i));
+				if (editor != null && editor.hasFocus()) return editor;
 				if (first == null) first = editor;
 			}
 		}
@@ -420,9 +648,21 @@ public class MicroActivity extends AppCompatActivity {
 	}
 
 	private void clearInlineViews() {
+		inlinePresentationGeneration.incrementAndGet();
+		inlineInputFocusEpoch++;
 		if (current instanceof Canvas) ((Canvas) current).cancelPointerInput();
 		if (current != null) current.clearDisplayableView();
+		for (Canvas canvas : retainedInlineCanvases) {
+			if (canvas != current) canvas.clearDisplayableView();
+		}
+		retainedInlineCanvases.clear();
+		inlinePresented = null;
+		inlineTextReturnTarget = null;
+		inlinePendingCommand = null;
+		inlineScreenActionKeys.clear();
 		current = null;
+		hideSoftInput();
+		onInlineInputVisibilityChanged(false);
 		if (inlineContainer != null) inlineContainer.removeAllViews();
 		inlineOverlay = null;
 		inlineContainer = null;
@@ -432,6 +672,7 @@ public class MicroActivity extends AppCompatActivity {
 	final void onInlineRuntimeDestroyed() {
 		if (!inlineHost) return;
 		inlineActive = false;
+		com.nokia.mid.payment.IAPClientPaymentManager.resetRuntime();
 		setInlineCurrent(current, null);
 		clearInlineViews();
 		ContextHolder.setVk(null);
@@ -895,7 +1136,11 @@ public class MicroActivity extends AppCompatActivity {
 		if (inlineHost) {
 			Displayable previous = current;
 			current = displayable;
-			ViewHandler.postEvent(() -> setInlineCurrent(previous, displayable));
+			long generation = inlinePresentationGeneration.incrementAndGet();
+			ViewHandler.postEvent(() -> {
+				if (generation == inlinePresentationGeneration.get() && current == displayable && inlineActive)
+					setInlineCurrent(previous, displayable);
+			});
 			return;
 		}
 		ViewHandler.postEvent(new SetCurrentEvent(current, displayable));
@@ -931,6 +1176,9 @@ public class MicroActivity extends AppCompatActivity {
 	@Override
 	public boolean dispatchKeyEvent(KeyEvent event) {
 		if (inlineHost) {
+			if ((event.getAction() == KeyEvent.ACTION_DOWN || event.getAction() == KeyEvent.ACTION_UP)
+					&& dispatchInlineScreenActionKey(event.getKeyCode(), event.getAction() == KeyEvent.ACTION_DOWN))
+				return true;
 			if (event.getKeyCode() == KeyEvent.KEYCODE_MENU || event.getKeyCode() == menuKey) {
 				if (event.getAction() == KeyEvent.ACTION_DOWN) {
 					if (event.getRepeatCount() == 0) { event.startTracking(); return true; }

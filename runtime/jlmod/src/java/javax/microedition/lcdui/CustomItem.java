@@ -25,6 +25,7 @@ import android.util.Log;
 import android.view.MotionEvent;
 import android.view.View;
 
+import javax.microedition.lcdui.event.RunnableEvent;
 import javax.microedition.util.ContextHolder;
 
 public abstract class CustomItem extends Item {
@@ -39,8 +40,11 @@ public abstract class CustomItem extends Item {
 	protected static final int TRAVERSE_HORIZONTAL = 1;
 	protected static final int TRAVERSE_VERTICAL = 2;
 
-	private InnerView view;
+	private volatile InnerView view;
+	// Guest drawing is event-queue owned. Android only receives completed snapshots.
 	private Image offscreen;
+	private volatile Image presented;
+	private volatile int contentWidth = 1, contentHeight = 1;
 	private final RectF bounds = new RectF();
 
 	private class InnerView extends View {
@@ -59,26 +63,29 @@ public abstract class CustomItem extends Item {
 		@Override
 		protected void onDraw(Canvas canvas) {
 			super.onDraw(canvas);
-			view.setMinimumHeight((int) bounds.bottom);
-			offscreen.drawTo(canvas, bounds, null);
+			Image frame = presented;
+			if (frame != null) frame.drawTo(canvas, bounds, null);
 		}
 
 		@SuppressLint("ClickableViewAccessibility")
 		@Override
 		public boolean onTouchEvent(MotionEvent event) {
-			switch (event.getActionMasked()) {
-				case MotionEvent.ACTION_DOWN:
-					pointerPressed(convertPointerX(event.getX()), convertPointerY(event.getY()));
-					break;
-				case MotionEvent.ACTION_MOVE:
-					pointerDragged(convertPointerX(event.getX()), convertPointerY(event.getY()));
-					break;
-				case MotionEvent.ACTION_UP:
-					pointerReleased(convertPointerX(event.getX()), convertPointerY(event.getY()));
-					break;
-				default:
-					return super.onTouchEvent(event);
-			}
+			int action = event.getActionMasked();
+			if (action != MotionEvent.ACTION_DOWN && action != MotionEvent.ACTION_MOVE
+					&& action != MotionEvent.ACTION_UP && action != MotionEvent.ACTION_CANCEL)
+				return super.onTouchEvent(event);
+			int x = convertPointerX(event.getX()), y = convertPointerY(event.getY());
+			InnerView target = this;
+			// A BT/payment command can wait or take a game lock. The Android input
+			// dispatcher must return before invoking any overridable MIDlet method.
+			Display.postEvent(RunnableEvent.getInstance(() -> {
+				if (view != target) return;
+				switch (action) {
+					case MotionEvent.ACTION_DOWN: pointerPressed(x, y); break;
+					case MotionEvent.ACTION_MOVE: pointerDragged(x, y); break;
+					default: pointerReleased(x, y); break;
+				}
+			}));
 			super.onTouchEvent(event);
 			return true;
 		}
@@ -113,19 +120,29 @@ public abstract class CustomItem extends Item {
 	}
 
 	protected final void repaint() {
-		repaint(0, 0, getMinContentWidth(), getMinContentHeight());
+		repaint(0, 0, contentWidth, contentHeight);
 	}
 
 	protected final void repaint(int x, int y, int width, int height) {
-		if (view == null) return;
-		Graphics graphics = offscreen.getSingleGraphics();
-		graphics.reset(x, y, x + width, y + height);
-		try {
-			paint(graphics, width, height);
-		} catch (Throwable t) {
-			Log.e(TAG, "repaint: ", t);
-		}
-		view.postInvalidate();
+		InnerView target = view;
+		if (target == null) return;
+		Display.postEvent(RunnableEvent.getInstance(() -> {
+			if (view != target || offscreen == null) return;
+			Graphics graphics = offscreen.getSingleGraphics();
+			graphics.reset(x, y, x + width, y + height);
+			try {
+				paint(graphics, contentWidth, contentHeight);
+			} catch (Throwable t) {
+				Log.e(TAG, "repaint: ", t);
+			}
+			if (view != target) return;
+			Image frame = Image.createImage(offscreen);
+			ViewHandler.postEvent(() -> {
+				if (view != target) return;
+				presented = frame;
+				target.postInvalidate();
+			});
+		}));
 	}
 
 	protected boolean traverse(int dir, int viewportWidth, int viewportHeight, int[] visRect_inout) {
@@ -160,36 +177,51 @@ public abstract class CustomItem extends Item {
 	}
 
 	private int convertPointerX(float x) {
-		return (int) (x * getMinContentWidth() / bounds.right);
+		return bounds.right > 0 ? (int) (x * contentWidth / bounds.right) : 0;
 	}
 
 	private int convertPointerY(float y) {
-		return (int) (y * getMinContentHeight() / bounds.bottom);
+		return bounds.bottom > 0 ? (int) (y * contentHeight / bounds.bottom) : 0;
 	}
 
 	private void updateSize() {
-		float scale = view.getWidth() / (float) getMinContentWidth();
-		bounds.right = getMinContentWidth() * scale;
-		bounds.bottom = getMinContentHeight() * scale;
+		InnerView target = view;
+		if (target == null) return;
+		float scale = target.getWidth() / (float) contentWidth;
+		bounds.right = contentWidth * scale;
+		bounds.bottom = contentHeight * scale;
+		target.setMinimumHeight((int) bounds.bottom);
 	}
 
 	@Override
 	View getItemContentView() {
 		if (view == null) {
-			view = new InnerView(ContextHolder.getActivity());
-			int width = getMinContentWidth();
-			int height = getMinContentHeight();
-			view.setMinimumWidth(width);
-			view.setMinimumHeight(height);
-			offscreen = Image.createImage(width, height, 0);
-			view.setOnClickListener(v -> fireDefaultCommandAction());
+			InnerView target = new InnerView(ContextHolder.getActivity());
+			view = target;
+			target.setOnClickListener(v -> fireDefaultCommandAction());
+			Display.postEvent(RunnableEvent.getInstance(() -> {
+				if (view != target) return;
+				int width = Math.max(1, getMinContentWidth());
+				int height = Math.max(1, getMinContentHeight());
+				if (view != target) return;
+				contentWidth = width;
+				contentHeight = height;
+				offscreen = Image.createImage(width, height, 0);
+				ViewHandler.postEvent(() -> {
+					if (view != target) return;
+					target.setMinimumWidth(width);
+					target.setMinimumHeight(height);
+					updateSize();
+					repaint();
+				});
+			}));
 		}
-
 		return view;
 	}
 
 	@Override
 	void clearItemContentView() {
 		view = null;
+		presented = null;
 	}
 }

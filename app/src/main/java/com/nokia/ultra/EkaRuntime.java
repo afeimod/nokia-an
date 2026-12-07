@@ -31,9 +31,10 @@ import java.util.zip.ZipInputStream;
  * Owns first-run setup and the small, synchronous EKA2L1 API used by the Nokia shell.
  *
  * <p>Call {@link #prepare(Progress)} on a background executor before creating a native rendering
- * surface. It installs only the bundled Nokia 5320 / RM-409 preset into the private {@code
- * files/eka/data} directory. Existing data, configuration, and files are never replaced. On
- * success, the native core is initialized and the ready marker has been atomically published.
+ * surface. It installs the bundled Nokia 5320 / RM-409 and N-Gage QD / RH-29 firmware into the
+ * private {@code files/eka/data} directory, then selects the requested firmware identity. Both
+ * devices use upstream's shared C:/D:/E: roots and device-specific ROM/Z:. Existing user files
+ * are never replaced.
  *
  * <p>After preparation, use {@link #apps()}, {@link #launch(App)}, {@link #driveRoots()}, and
  * {@link #install(File)} from a worker thread. JNI application enumeration returns alternating
@@ -120,18 +121,59 @@ public final class EkaRuntime {
     }
   }
 
+  public enum Profile {
+    NOKIA_5320("rm-409", "Nokia 5320", false),
+    NGAGE_QD("rh-29", "N-Gage QD", false);
+    public final String firmwareCode;
+    public final String title;
+    public final boolean isolatedDrives;
+    Profile(String firmwareCode, String title, boolean isolatedDrives) {
+      this.firmwareCode = firmwareCode;
+      this.title = title;
+      this.isolatedDrives = isolatedDrives;
+    }
+  }
+
   private final Context context;
   private final AssetManager assets;
   private final File root;
+  private final Profile profile;
   private boolean prepared;
   private final InstalledAppsRefresh installedAppsRefresh = new InstalledAppsRefresh();
+  private List<String> qdAppsSnapshot;
 
   /** Uses the app-private directory {@code Context.getFilesDir()/eka}. */
   public EkaRuntime(Context context) {
-    if (context == null) throw new IllegalArgumentException("context is required");
+    this(context, Profile.NOKIA_5320);
+  }
+
+  /** Profiles share one native core root and upstream C:/D:/E:, with firmware-specific ROM/Z:. */
+  public EkaRuntime(Context context, Profile profile) {
+    if (context == null || profile == null) throw new IllegalArgumentException("context and profile are required");
     this.context = context.getApplicationContext();
     this.assets = this.context.getAssets();
     this.root = new File(this.context.getFilesDir(), "eka");
+    this.profile = profile;
+  }
+
+  public Profile getProfile() { return profile; }
+
+  /** Upstream drive root: shared C:/D:/E: and firmware-specific Z:. */
+  public File driveRoot(char letter) {
+    char drive = Character.toLowerCase(letter);
+    if (drive != 'c' && drive != 'd' && drive != 'e' && drive != 'z')
+      throw new IllegalArgumentException("Unsupported device drive");
+    String path = drive == 'z' ? "z/" + profile.firmwareCode
+        : (profile.isolatedDrives ? profile.firmwareCode + "/" : "") + drive;
+    return new File(root, "data/drives/" + path);
+  }
+
+  public File packageRegistryDirectory() { return new File(driveRoot('c'), "sys/install/sisregistry"); }
+
+  public synchronized SisPackageRegistry.Plan inspectPackageOwnership(int uid, String[] packages)
+      throws IOException {
+    requireInitialized();
+    return SisPackageRegistry.inspectDrives(driveRoot('c').getParentFile(), uid, packages);
   }
 
   /** Returns the emulator root; it is {@code files/eka}. */
@@ -148,13 +190,26 @@ public final class EkaRuntime {
    * @throws IllegalStateException when the native core cannot initialize
    */
   public synchronized void prepare(Progress progress) throws IOException {
-    if (prepared && Emulator.isInitialized()) return;
+    if (prepared && Emulator.isInitialized()) {
+      Emulator.selectFirmware(profile.firmwareCode);
+      return;
+    }
     ensureDirectory(root);
     final File transaction = new File(root, ".eka-setup-" + UUID.randomUUID().toString());
     ensureDirectory(transaction);
     try {
       progress(progress, "检查诺基亚 5320 数据", 0, 4);
       installPresetIfNeeded(transaction, progress);
+      // Register both firmware identities before the singleton native core reads devices.yml.
+      // Merge old isolated QD user files without replacing shared files, before metadata/native boot.
+      try (InputStream qd = assets.open("presets/ngage-qd.zip")) {
+        EkaFirmwareStore.installQd(root, qd);
+      }
+      if (profile == Profile.NOKIA_5320) {
+        try (InputStream client = assets.open("presets/ngage2-client.zip")) {
+          EkaFirmwareStore.repairNgage2Client(root, client);
+        }
+      }
       progress(progress, "准备 EKA 资源", 2, 4);
       stageAssets(ASSET_CONTENT, root);
       writeDefaultConfigIfMissing();
@@ -162,13 +217,15 @@ public final class EkaRuntime {
       progress(progress, "启动 EKA 内核", 3, 4);
       if (!Emulator.isInitialized()) Emulator.initialize(context, root.getAbsolutePath());
       if (!Emulator.isInitialized()) throw new IllegalStateException("EKA 内核没有进入就绪状态");
+      Emulator.selectFirmware(profile.firmwareCode);
       writeReadyMarker();
+      if (profile == Profile.NGAGE_QD) qdAppsSnapshot = currentQdAppsSnapshot();
       prepared = true;
-      progress(progress, "5320 已就绪", 4, 4);
+      progress(progress, profile.title + " 已就绪", 4, 4);
     } catch (IOException e) {
       throw e;
     } catch (RuntimeException e) {
-      throw new IllegalStateException("准备 Nokia 5320 运行环境失败：" + message(e), e);
+      throw new IllegalStateException("准备 " + profile.title + " 运行环境失败：" + message(e), e);
     } finally {
       if (!deleteOwnedTree(transaction)) throw new IOException("无法清理本次 EKA 初始化临时目录：" + transaction);
     }
@@ -180,6 +237,7 @@ public final class EkaRuntime {
       throw new IllegalStateException("请先在后台调用 prepare() 完成首次初始化");
     if (!Emulator.isInitialized()) Emulator.initialize(context, root.getAbsolutePath());
     if (!Emulator.isInitialized()) throw new IllegalStateException("EKA 内核尚未初始化");
+    Emulator.selectFirmware(profile.firmwareCode);
   }
 
   /**
@@ -209,16 +267,31 @@ public final class EkaRuntime {
    *
    * <p>The pinned JNI has no standalone registry rescan. Its session reset rebuilds guest servers
    * and launcher server references; the next getApps() initializes/scans the new app-list server.
-   * This is performed once per installation attempt, never on an ordinary resume/list reload.
+   * This is performed once per installation attempt or detected QD registration change, never on
+   * an unchanged ordinary resume/list reload.
    * Returns false when no refresh is pending or the runtime is busy; a failed native reset throws
    * and leaves the refresh pending. prepare() is not required again after a successful reset.
    */
   public synchronized boolean refreshInstalledAppsWhenIdle(boolean runtimeIdle) throws IOException {
     requireInitialized();
-    if (installedAppsRefresh.refreshWhenIdle(runtimeIdle, Emulator::closeSessionNative))
+    List<String> snapshot = profile == Profile.NGAGE_QD ? currentQdAppsSnapshot() : null;
+    if (snapshot != null && !snapshot.equals(qdAppsSnapshot)) installedAppsRefresh.installationAttempted();
+    if (installedAppsRefresh.refreshWhenIdle(runtimeIdle, Emulator::closeSessionNative)) {
+      if (snapshot != null) qdAppsSnapshot = snapshot;
       return true;
+    }
     if (runtimeIdle && installedAppsRefresh.isPending()) throw new IOException("EKA 无法刷新安装后的应用注册表");
     return false;
+  }
+
+  /** Metadata-only QD change probe for a serialized worker; never resets a running guest. */
+  public synchronized boolean installedAppsChangedOnDisk() throws IOException {
+    requireInitialized();
+    return profile == Profile.NGAGE_QD && !currentQdAppsSnapshot().equals(qdAppsSnapshot);
+  }
+
+  private List<String> currentQdAppsSnapshot() throws IOException {
+    return qdRegistrationSnapshot(driveRoot('c'), driveRoot('d'), driveRoot('e'));
   }
 
   /** Marks an external SIS mutation so a failed session reset remains pending for retry. */
@@ -311,18 +384,26 @@ public final class EkaRuntime {
   /** Launches an app by its native Symbian UID bit pattern. */
   public void launch(App app) {
     if (app == null) throw new IllegalArgumentException("app is required");
-    requireInitialized();
-    Emulator.launchApp(app.uid);
+    launchUid(app.uid);
   }
 
-  /** Returns present C:/D:/E:/Z: roots in the current RM-409 guest filesystem. */
+  /**
+   * The pinned Android launch path takes only UID3. Apparc owns the registered drive, DLL
+   * runner, entry path and command line; the host must not derive an executable from a title,
+   * install-directory name or AIF file. Keep the signed Java int's original 32-bit pattern.
+   */
+  public synchronized void launchUid(int uid) {
+    requireInitialized();
+    Emulator.launchApp(uid);
+  }
+
+  /** Returns present C:/D:/E:/Z: roots in this profile's guest filesystem. */
   public List<Drive> driveRoots() {
-    File data = new File(root, "data");
     ArrayList<Drive> result = new ArrayList<>();
-    addDrive(result, 'c', new File(data, "drives/c"), "C: 手机存储");
-    addDrive(result, 'd', new File(data, "drives/d"), "D: 手机内存");
-    addDrive(result, 'e', new File(data, "drives/e"), "E: 存储卡");
-    addDrive(result, 'z', new File(data, "drives/z/" + DEVICE_CODE), "Z: 系统 ROM");
+    addDrive(result, 'c', driveRoot('c'), "C: 手机存储");
+    addDrive(result, 'd', driveRoot('d'), "D: 手机内存");
+    addDrive(result, 'e', driveRoot('e'), "E: 存储卡");
+    addDrive(result, 'z', driveRoot('z'), "Z: 系统 ROM");
     return Collections.unmodifiableList(result);
   }
 
@@ -337,11 +418,11 @@ public final class EkaRuntime {
       this.kind = kind;
       this.message = message;
       this.requiresClientLaunch = requiresClientLaunch;
-      this.clientUid = requiresClientLaunch ? InstallPackagePolicy.NGAGE_CLIENT_UID : 0;
+      this.clientUid = requiresClientLaunch ? InstallPackagePolicy.NGAGE_INSTALLER_UID : 0;
     }
   }
 
-  /** Legacy caller adapter. N-Gage2 callers should use installAuto to open its client afterward. */
+  /** Legacy caller adapter; N-Gage2 results prompt the user to open Games manually. */
   public synchronized String install(File source) throws IOException {
     return installAuto(source, null).message;
   }
@@ -351,10 +432,9 @@ public final class EkaRuntime {
   }
 
   /**
-   * Recognizes SIS/SISX, .n-gage and single-game ZIPs. Invoke on the serialized runtime worker,
-   * with no guest session running, just like install(File). Before launching the returned client,
-   * call refreshInstalledAppsWhenIdle(true), then use the normal UI session launch path. A pending
-   * .n-gage container is durably published on E: and is never part of temporary-plan cleanup.
+   * Recognizes SIS/SISX, .n-gage and card ZIPs. Invoke on the serialized runtime worker,
+   * with no guest session running, just like install(File). A pending .n-gage container is copied
+   * to the shared E: inbox and survives temporary-plan cleanup; it never requests a client launch.
    */
   public synchronized InstallResult installAuto(File source, Progress progress) throws IOException {
     requireInitialized();
@@ -367,31 +447,62 @@ public final class EkaRuntime {
           progress(progress, "SIS/SISX 安装完成", 1, 1);
           return new InstallResult(plan.kind, "安装成功：" + source.getName(), false);
         case NGAGE_CARD:
-          // The existing installNGageGame JNI installs EKA1 .app/.aif card trees. It cannot
-          // translate those executables to the fixed RM-409/EKA2 firmware used by this app.
-          throw new IOException("已识别一代 N-Gage 卡带目录；当前 Nokia 5320 / EKA2 固件与一代"
-              + " N-Gage 的 S60v1 / EKA1 游戏不兼容，需要 N-Gage 或 N-Gage QD 固件；未写入游戏数据");
-        case NGAGE2:
-          // A previous failed SIS install can leave the app server's cached registry stale.
-          refreshInstalledAppsWhenIdle(true);
-          boolean clientFound = false;
-          for (App app : apps())
-            if (app.uid == InstallPackagePolicy.NGAGE_CLIENT_UID) { clientFound = true; break; }
-          if (!clientFound)
-            throw new IOException("已识别 N-Gage2 安装包，但当前固件未注册 N-Gage 客户端"
-                + "（UID 0x20003B78）；请先安装兼容客户端，未导入游戏数据");
-          progress(progress, "导入 N-Gage2 安装包", 0, 1);
-          InstallPackagePolicy.importNgage2(plan.payload, new File(root, "data/drives/e"));
+          if (profile != Profile.NGAGE_QD)
+            throw new IOException("已识别一代 N-Gage 卡带；请切换 N-Gage QD 后安装，未写入游戏数据");
+          progress(progress, "安装 N-Gage QD 卡带", 0, 1);
+          NgageCardInstaller.install(plan.payload, driveRoot('e'));
           installedAppsRefresh.installationAttempted();
-          progress(progress, "N-Gage2 安装包已导入", 1, 1);
+          refreshInstalledAppsWhenIdle(true);
+          progress(progress, "N-Gage QD 卡带安装完成", 1, 1);
+          return new InstallResult(plan.kind, "卡带已安装到 N-Gage QD：" + source.getName(), false);
+        case NGAGE2:
+          if (profile != Profile.NOKIA_5320)
+            throw new IOException("N-Gage2 需要 Nokia 5320 / S60v3 固件；QD 运行一代卡带，未导入游戏数据");
+          progress(progress, "复制 N-Gage2 安装包", 0, 1);
+          InstallPackagePolicy.importNgage2(plan.payload, new File(root, "data/drives/e"));
+          // The shared E: inbox is intentional. Copy only; the user opens Games manually so its
+          // own auto-installer handles the pending container. Never launch/reset the guest here.
+          progress(progress, "N-Gage2 安装包已复制", 1, 1);
           return new InstallResult(plan.kind,
-              "安装包已导入 E:\\n-gage，正在打开 N-Gage 客户端继续安装；最终结果以客户端为准", true);
+              "安装包已复制到共享 E:\\n-gage\\，请手动启动 N-Gage 游戏平台以触发自动安装；复制不代表安装完成", false);
         default:
           throw new IOException("无法识别安装包类型");
       }
     } catch (LinkageError error) {
       throw new IOException("当前 EKA 内核缺少所需安装接口：" + message(error), error);
     }
+  }
+
+  /**
+   * Explicit manual-open adapter for old callers. It only returns the Games platform identity;
+   * importing a container never calls this method or launches the platform/importer automatically.
+   */
+  public synchronized App continueNgage2Installation() throws IOException {
+    requireInitialized();
+    if (profile != Profile.NOKIA_5320) throw new IOException("请在 Nokia 5320 中继续 N-Gage2 安装");
+    if (pendingNgage2Packages().isEmpty()) throw new IOException("E:\\n-gage 没有待安装的 .n-gage 文件");
+    return new App(InstallPackagePolicy.NGAGE_CLIENT_UID, "N-Gage 游戏平台");
+  }
+
+  /** Durable pending import inventory; never interprets an imported file as an installed title. */
+  public synchronized List<File> pendingNgage2Packages() throws IOException {
+    requireInitialized();
+    ArrayList<File> result = new ArrayList<>();
+    if (profile != Profile.NOKIA_5320) return Collections.unmodifiableList(result);
+    File[] roots = new File(root, "data/drives/e").listFiles();
+    if (roots == null) throw new IOException("无法读取 N-Gage2 E: 驱动器");
+    File directory = null;
+    for (File candidate : roots) if (candidate.getName().equalsIgnoreCase("n-gage")) {
+      if (directory != null || !candidate.isDirectory()) throw new IOException("N-Gage2 导入目录无效或存在大小写冲突");
+      directory = candidate;
+    }
+    if (directory == null) return Collections.unmodifiableList(result);
+    File[] files = directory.listFiles();
+    if (files == null) throw new IOException("无法读取 N-Gage2 导入目录");
+    for (File file : files) if (file.isFile() && file.getName().toLowerCase(Locale.ROOT).endsWith(".n-gage"))
+      result.add(file);
+    Collections.sort(result);
+    return Collections.unmodifiableList(result);
   }
 
   private void installSis(File installFile) throws IOException {
@@ -419,6 +530,8 @@ public final class EkaRuntime {
   private void requireInitialized() {
     if (!prepared || !Emulator.isInitialized())
       throw new IllegalStateException("EKA 尚未就绪，请先调用 prepare() 并等待成功");
+    if (!Emulator.isFirmwareSelected(profile.firmwareCode))
+      throw new IllegalStateException("EKA 当前设备已切换；丢弃旧 " + profile.title + " 运行时任务");
   }
 
   private void installPresetIfNeeded(File transaction, Progress progress) throws IOException {
@@ -648,9 +761,8 @@ public final class EkaRuntime {
   }
 
   private void ensureDriveDirectories() throws IOException {
-    File data = new File(root, "data");
     for (String drive : new String[] {"c", "d", "e"}) {
-      File dir = new File(new File(data, "drives"), drive);
+      File dir = driveRoot(drive.charAt(0));
       if (!dir.exists() && !dir.mkdirs()) throw new IOException("无法创建访客驱动器目录：" + dir);
       if (!dir.isDirectory()) throw new IOException("访客驱动器路径不是目录：" + dir);
     }
@@ -667,11 +779,15 @@ public final class EkaRuntime {
     Collections.sort(sorted);
     StringBuilder text = new StringBuilder();
     for (Long uid : sorted) text.append(Long.toHexString(uid)).append('\n');
-    writeAtomicReplace(new File(root, OBSERVED_NAME), text.toString().getBytes(UTF8));
+    writeAtomicReplace(new File(root, observedName()), text.toString().getBytes(UTF8));
+  }
+
+  private String observedName() {
+    return profile == Profile.NOKIA_5320 ? OBSERVED_NAME : OBSERVED_NAME + "-" + profile.firmwareCode;
   }
 
   private Set<Long> readObservedUids() throws IOException {
-    File file = new File(root, OBSERVED_NAME);
+    File file = new File(root, observedName());
     HashSet<Long> result = new HashSet<>();
     if (!file.isFile()) return result;
     try (BufferedReader reader =
@@ -690,13 +806,91 @@ public final class EkaRuntime {
   }
 
   private Set<Long> collectRegistrationUids(File data, char drive, boolean rom) throws IOException {
-    File base;
-    if (rom) base = new File(new File(data, "drives/z/" + DEVICE_CODE), "private/10003a3f");
-    else base = new File(new File(data, "drives/" + drive), "private/10003a3f");
+    File drivePath = driveRoot(rom ? 'z' : drive);
+    File base = new File(drivePath, "private/10003a3f");
     HashSet<Long> result = new HashSet<>();
     collectRsc(new File(base, "apps"), result);
     collectRsc(new File(base, "import/apps"), result);
+    if (profile == Profile.NGAGE_QD)
+      collectLegacyRegistrations(NgageCardInstaller.appsDirectory(drivePath), result);
     return result;
+  }
+
+  /** Stable, bounded registration inventory; resources and game binaries are never content-hashed. */
+  static List<String> qdRegistrationSnapshot(File... drives) throws IOException {
+    ArrayList<String> result = new ArrayList<>();
+    int count = 0;
+    for (int drive = 0; drive < drives.length; drive++) {
+      File apps = NgageCardInstaller.appsDirectory(drives[drive]);
+      if (!apps.exists()) continue;
+      if (!apps.isDirectory()) throw new IOException("QD 应用注册路径不是目录");
+      result.add(drive + ":" + apps.getPath());
+      File[] directories = apps.listFiles();
+      if (directories == null) throw new IOException("无法读取 QD 应用注册目录");
+      for (File directory : directories) {
+        if (++count > MAX_ARCHIVE_ENTRIES) throw new IOException("QD 应用注册文件数量超过限制");
+        SafeStoragePaths.child(apps, directory);
+        if (!directory.isDirectory()) continue;
+        String key = drive + ":" + directory.getName();
+        result.add(key + "/");
+        File[] files = directory.listFiles();
+        if (files == null) throw new IOException("无法读取 QD 应用目录");
+        for (File file : files) {
+          if (++count > MAX_ARCHIVE_ENTRIES) throw new IOException("QD 应用注册文件数量超过限制");
+          String name = file.getName().toLowerCase(Locale.ROOT);
+          if (!(name.endsWith(".app") || name.endsWith(".aif") || name.endsWith(".rsc")
+              || name.matches(".*\\.r[0-9a-z]{2,3}$"))) continue;
+          SafeStoragePaths.child(apps, file);
+          if (!file.isFile()) continue;
+          String entry = key + "/" + file.getName() + ":" + file.length() + ":" + file.lastModified();
+          if (name.endsWith(".aif")) {
+            byte[] header = new byte[12];
+            try (InputStream input = new FileInputStream(file)) {
+              int offset = 0, n;
+              while (offset < header.length && (n = input.read(header, offset, header.length - offset)) > 0)
+                offset += n;
+              entry += ":" + (offset == header.length ? legacyRegistrationUidFromHeader(header) : -1);
+            }
+          }
+          result.add(entry);
+        }
+      }
+    }
+    Collections.sort(result);
+    return result;
+  }
+
+  /** EKA1 discovers application UID3 through AIF headers in one directory per app. */
+  private void collectLegacyRegistrations(File apps, Set<Long> target) throws IOException {
+    if (!apps.exists()) return;
+    File[] directories = apps.listFiles();
+    if (directories == null) throw new IOException("无法读取 QD 应用注册目录");
+    for (File directory : directories) {
+      SafeStoragePaths.child(apps, directory);
+      if (!directory.isDirectory()) continue;
+      File[] files = directory.listFiles();
+      if (files == null) throw new IOException("无法读取 QD 应用目录");
+      for (File file : files) {
+        if (!file.isFile() || !file.getName().toLowerCase(Locale.ROOT).endsWith(".aif")) continue;
+        SafeStoragePaths.child(apps, file);
+        byte[] header = new byte[12];
+        try (InputStream input = new FileInputStream(file)) {
+          int at = 0, n;
+          while (at < header.length && (n = input.read(header, at, header.length - at)) > 0) at += n;
+          if (at != header.length) continue;
+        }
+        long uid = legacyRegistrationUidFromHeader(header);
+        if (uid > 0) target.add(uid);
+      }
+    }
+  }
+
+  static long legacyRegistrationUidFromHeader(byte[] header) {
+    if (header == null || header.length < 12 || (header[0] & 255) != 0x37
+        || (header[3] & 255) != 0x10 || (header[4] & 255) != 0x38
+        || (header[5] & 255) != 0x3a || (header[7] & 255) != 0x10) return -1;
+    return (header[8] & 255L) | ((header[9] & 255L) << 8)
+        | ((header[10] & 255L) << 16) | ((header[11] & 255L) << 24);
   }
 
   private void collectRsc(File directory, Set<Long> target) throws IOException {

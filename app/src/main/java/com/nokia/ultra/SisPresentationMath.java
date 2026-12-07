@@ -36,7 +36,11 @@ final class SisPresentationMath {
     }
 
     int[] viewport(int sourceWidth, int sourceHeight) {
-      return fitViewport(windowWidth, windowHeight, sourceWidth, sourceHeight, 1f, 1f);
+      return viewport(sourceWidth, sourceHeight, false);
+    }
+
+    int[] viewport(int sourceWidth, int sourceHeight, boolean stretch) {
+      return presentationViewport(windowWidth, windowHeight, sourceWidth, sourceHeight, 1f, 1f, stretch);
     }
   }
 
@@ -67,6 +71,13 @@ final class SisPresentationMath {
   static int[] physicalOutputSize(int localWidth, int localHeight, float scaleX, float scaleY) {
     return new int[] {Math.max(1, Math.round(Math.max(1, localWidth) * validScale(scaleX))),
         Math.max(1, Math.round(Math.max(1, localHeight) * validScale(scaleY)))};
+  }
+
+  /** Shared GPU/fallback/input extent; full LCD stretches each axis independently. */
+  static int[] presentationViewport(int outputWidth, int outputHeight, int sourceWidth, int sourceHeight,
+      float scaleX, float scaleY, boolean stretch) {
+    return stretch ? new int[] {0, 0, Math.max(1, outputWidth), Math.max(1, outputHeight)}
+        : fitViewport(outputWidth, outputHeight, sourceWidth, sourceHeight, scaleX, scaleY);
   }
 
   /** GL bottom-left viewport, fitting in physical pixels before undoing the host's scale. */

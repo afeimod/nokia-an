@@ -53,6 +53,7 @@ public final class SisPresentationView extends TextureView {
   private Session outputSession;
   private volatile Size sourceSize = new Size(1, 1);
   private volatile Scale displayScale = new Scale(1, 1);
+  private volatile boolean stretchToFill;
   private long nextGeneration;
   // Published/cleared only on UI. Never use these to issue GL commands.
   private Surface inputSurface;
@@ -139,13 +140,56 @@ public final class SisPresentationView extends TextureView {
     if (session != null) renderHandler.post(session::requestDraw);
   }
 
+  /** Changes host geometry and redraws the retained frame without resizing the producer. */
+  @UiThread
+  public void setStretchToFill(boolean stretch) {
+    if (releaseRequested.get() || stretchToFill == stretch) return;
+    stretchToFill = stretch;
+    Session session = current;
+    if (session != null) renderHandler.post(session::requestDraw);
+  }
+
   /** Changes display filters on the existing EGL session, including its last static frame. */
   @UiThread
   public void updateGraphics(String filter, int renderScale) {
     if (releaseRequested.get()) return;
-    graphicsChoice = new GraphicsChoice(filter, renderScale);
+    GraphicsChoice next = new GraphicsChoice(filter, renderScale);
+    GraphicsChoice previous = graphicsChoice;
+    if (previous.filter.equals(next.filter) && previous.renderScale == next.renderScale) return;
+    graphicsChoice = next;
     Session session = current;
     if (session != null) renderHandler.post(session::requestDraw);
+  }
+
+  /**
+   * Repaints the retained guest frame after a host editor/IME or window temporarily covered us.
+   * No producer buffer is required: static SIS dialogs may not submit another frame until a key
+   * arrives. Keep the existing producer Surface and EGL session instead of forcing guest restart.
+   */
+  @UiThread
+  public void requestPresentationRedraw() {
+    if (releaseRequested.get()) return;
+    Session session = current;
+    if (session == null) return;
+    int width = Math.max(1, getWidth());
+    int height = Math.max(1, getHeight());
+    // TextureView can rewrite its buffer geometry while an IME resizes the window, even if the
+    // original layout dimensions are restored. resizeOutput reasserts that geometry before swap.
+    renderHandler.post(() -> session.resizeOutput(width, height));
+    invalidate();
+  }
+
+  @Override
+  public void onWindowFocusChanged(boolean hasWindowFocus) {
+    super.onWindowFocusChanged(hasWindowFocus);
+    if (hasWindowFocus) requestPresentationRedraw();
+  }
+
+  @Override
+  protected void onWindowVisibilityChanged(int visibility) {
+    super.onWindowVisibilityChanged(visibility);
+    // View constructors can dispatch this callback before our fields have been initialized.
+    if (visibility == VISIBLE && releaseRequested != null) requestPresentationRedraw();
   }
 
   private static final class GraphicsChoice {
@@ -287,6 +331,10 @@ public final class SisPresentationView extends TextureView {
     private boolean hasFrame;
     private boolean drawQueued;
     private final float[] transform = new float[16];
+    private final int[] actual = new int[2];
+    private int[] fittedViewport;
+    private boolean fittedStretch;
+    private int fittedSourceWidth, fittedSourceHeight, fittedWindowWidth, fittedWindowHeight;
 
     Session(long generation, SurfaceTexture output, int width, int height) {
       this.generation = generation;
@@ -414,13 +462,13 @@ public final class SisPresentationView extends TextureView {
       makeCurrent();
       updateOutputBuffer();
       if (appliedGraphics != graphicsChoice) rebuildGraphics();
+      boolean sourceChanged = framePending;
       if (framePending) {
         framePending = false;
         producerTexture.updateTexImage();
         producerTexture.getTransformMatrix(transform);
         hasFrame = true;
       }
-      int[] actual = new int[2];
       require(EGL14.eglQuerySurface(display, window, EGL14.EGL_WIDTH, actual, 0)
           && EGL14.eglQuerySurface(display, window, EGL14.EGL_HEIGHT, actual, 1),
           "EGL output geometry");
@@ -430,9 +478,17 @@ public final class SisPresentationView extends TextureView {
       GLES20.glClearColor(0, 0, 0, 0);
       GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT);
       if (hasFrame) {
-        int[] viewport = outputGeometry.viewport(source.width, source.height);
+        boolean stretch = stretchToFill;
+        if (fittedViewport == null || fittedStretch != stretch
+            || fittedSourceWidth != source.width || fittedSourceHeight != source.height
+            || fittedWindowWidth != outputGeometry.windowWidth || fittedWindowHeight != outputGeometry.windowHeight) {
+          fittedViewport = outputGeometry.viewport(source.width, source.height, stretch);
+          fittedStretch = stretch;
+          fittedSourceWidth = source.width; fittedSourceHeight = source.height;
+          fittedWindowWidth = outputGeometry.windowWidth; fittedWindowHeight = outputGeometry.windowHeight;
+        }
         postProcessor.drawExternal(oesTexture, source.width, source.height, transform,
-            viewport[0], viewport[1], viewport[2], viewport[3]);
+            fittedViewport[0], fittedViewport[1], fittedViewport[2], fittedViewport[3], sourceChanged);
         String fallback = postProcessor.getFallbackReason();
         graphicsStatus = "实际滤镜：" + postProcessor.getAppliedFilterChain()
             + (fallback.isEmpty() ? "" : "；兼容回退：" + fallback);
@@ -450,6 +506,12 @@ public final class SisPresentationView extends TextureView {
     @WorkerThread
     private void rebuildGraphics() {
       GraphicsChoice choice = graphicsChoice;
+      // Render multipliers resize the producer independently; filter programs and plans
+      // depend on the selected effects and observed source/output dimensions only.
+      if (postProcessor != null && appliedGraphics != null && appliedGraphics.filter.equals(choice.filter)) {
+        appliedGraphics = choice;
+        return;
+      }
       if (postProcessor != null) { postProcessor.release(); postProcessor = null; }
       postProcessor = new PresentationPostProcessor(
           new PresentationPolicy(choice.filter, choice.renderScale), true);

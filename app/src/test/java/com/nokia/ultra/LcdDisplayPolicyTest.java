@@ -6,9 +6,16 @@ import org.junit.Test;
 
 public class LcdDisplayPolicyTest {
   @Test
-  public void newAndMalformedModesDefaultToAutomatic() {
-    assertEquals("auto", LcdDisplayPolicy.normalizeMode(null));
-    assertEquals("auto", LcdDisplayPolicy.normalizeMode("invalid"));
+  public void newAndMalformedModesStayPortraitUntilAutomaticIsSelected() {
+    assertEquals("portrait", LcdDisplayPolicy.DEFAULT_MODE);
+    assertEquals("portrait", LcdDisplayPolicy.normalizeMode(null));
+    assertEquals("portrait", LcdDisplayPolicy.normalizeMode("invalid"));
+    assertEquals("auto", LcdDisplayPolicy.normalizeMode("auto"));
+    for (int sensor : new int[] {0, 90, 180, 270}) {
+      assertEquals(0, LcdDisplayPolicy.rotation(null, sensor));
+      assertEquals(0, LcdDisplayPolicy.rotation("invalid", sensor));
+      assertEquals(0, LcdDisplayPolicy.rotation(LcdDisplayPolicy.DEFAULT_MODE, sensor));
+    }
     assertEquals(90, LcdDisplayPolicy.rotation("auto", 270));
     assertEquals(270, LcdDisplayPolicy.rotation("auto", 90));
     assertEquals(180, LcdDisplayPolicy.rotation("auto", 180));

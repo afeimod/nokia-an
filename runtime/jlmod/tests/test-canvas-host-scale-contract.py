@@ -66,7 +66,8 @@ public final class CanvasHostScaleContract {
         final Handler presentationHandler = new Handler();
         final Object paintEvent = new Object();
         final Renderer renderer = new Renderer();
-        int refits, bufferUpdates;
+        int refits, bufferUpdates, pointerCancels;
+        void cancelPointerInput() { pointerCancels++; }
         // Instrumented seam: actual policy fit + extracted production quad writer.
         void updateSize() {
             refits++;
@@ -97,6 +98,7 @@ public final class CanvasHostScaleContract {
         check(canvas.guestWidth == 240 && canvas.guestHeight == 320,
                 "guest dimensions held fixed at instrumented seam");
         check(canvas.bufferUpdates == 1, "physical buffer refresh preserved");
+        check(canvas.pointerCancels == 1, "old pointer paired before ancestor-axis refit");
         check(canvas.refits == (__MUTANT__ ? 1 : 2), "axis change refit count");
         check(canvas.renderer.vbo.get(0) == (__MUTANT__ ? -1f : -.5f)
                 && canvas.renderer.vbo.get(8) == (__MUTANT__ ? 1f : .5f), "axis-only quad bounds");

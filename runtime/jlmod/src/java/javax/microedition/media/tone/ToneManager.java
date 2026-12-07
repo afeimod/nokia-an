@@ -110,7 +110,7 @@ public class ToneManager implements PlayerListener {
 	}
 
 	public void playerUpdate(Player player, String event, Object eventData) {
-		if (END_OF_MEDIA.equals(event) || ERROR.equals(event)) {
+		if (END_OF_MEDIA.equals(event) || ERROR.equals(event) || CLOSED.equals(event)) {
 			player.close();
 			players.removeElement(player);
 		}

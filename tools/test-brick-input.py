@@ -48,17 +48,23 @@ ROOT_METHODS = [
     'private void tapBrickKey(String key)',
 ]
 SHELL_METHODS = [
+    'private boolean isDirectionKey(String key)',
+    'private void moveTouchContacts(MotionEvent event, Map<Integer, String> keys,',
+    'private void beginDirectionHold(String key, float x, float y, int pointer)',
     'private boolean canBeginBrickTouch(String key)',
     'private void beginBrickTouch(MotionEvent event, int index)',
     'private void releaseBrickTouch(int pointer)',
     'private void releaseBrickTouches()',
     'private boolean handleBrickTouch(MotionEvent event)',
+    'private boolean physicalTouchHeld(String key, float[] bounds,',
+    'private boolean physicalTouchHeld(String key, float[] bounds)',
+    'private void pulseAt(String key, float[] point, Long started)',
     'public boolean onTouchEvent(android.view.MotionEvent e)',
     'void beginHold(String key, float x, float y)',
     'void cancelHold()',
     'void endHold(boolean activate)',
 ]
-root_methods = '\n'.join(block(SOURCE, signature) for signature in ROOT_METHODS)
+root_methods = block(SOURCE, 'private interface TouchContactAction') + '\n' + '\n'.join(block(SOURCE, signature) for signature in ROOT_METHODS)
 shell_methods = '\n'.join(block(SOURCE, signature) for signature in SHELL_METHODS)
 # Preserve the production field types and initializers, including pointer maps.
 root_fields = SOURCE[SOURCE.index('private BrickGameView brickGame;'):SOURCE.index('private EditText editing;')]
@@ -94,6 +100,11 @@ public final class MotionEvent {
 }
 '''
 
+# Execute the production key preamble unchanged; unrelated UI command bodies are
+# the harness sink. If END moves behind that UI boundary these contracts fail.
+key_method = block(SOURCE, 'private void key(String key)')
+key_preamble = key_method[key_method.index('{') + 1:key_method.index('    if (taskSwitcherOpen)')]
+
 HOST = r'''
 package com.nokia.ultra;
 import java.util.*;
@@ -114,8 +125,11 @@ final class MainActivity {
     boolean keyDown(int code){if(!down.add(code))throw new AssertionError("duplicate native down "+code);events.add("D"+code);return true;}
     boolean keyUp(int code){if(!down.remove(code))throw new AssertionError("unowned native up "+code);events.add("U"+code);return true;}
   }
-  static final String[] KEYS={"LEFT","5","4","UP","2","RIGHT","6","MENU","POWER","1","3","9","SOFT_RIGHT","DOWN","8","SOFT_LEFT","0","CALL","OK","*",""};
+  static final String[] KEYS={"LEFT","5","4","UP","2","RIGHT","6","MENU","POWER","1","3","9","SOFT_RIGHT","DOWN","8","SOFT_LEFT","0","CALL","OK","*","","END"};
+  static final class HandsetSkinRenderer {}
   static final class Handset {
+    boolean endAsPower;boolean usesEndAsPower(){return endAsPower;}
+    float[] keyBounds(String key,float x,float y){int i=(int)Math.floor(x);return new float[]{i,0,i+1,1};}
     String keyAt(float x,float y){int i=(int)Math.floor(x);return y>=0&&y<1&&i>=0&&i<KEYS.length?KEYS[i]:"";}
   }
   static final class Handler {
@@ -129,7 +143,7 @@ final class MainActivity {
   boolean powered=true,booting=false,resumed=true,taskSwitcherOpen;
   Object overlay; final Handler handler=new Handler(); final Handset handset=new Handset();
   Media mediaPanel; String runtimeHeld="",browserHeld="",mediaHeld="";
-  final List<String> commands=new ArrayList<>();int taskSwitches,powerMenus;
+  final List<String> commands=new ArrayList<>();int taskSwitches,powerMenus,standbyCommands;
   Shell shell;
   /*ROOT_FIELDS*/
   MainActivity(){SystemClock.now=100;brickGame=new BrickGameView();shell=new Shell();}
@@ -139,8 +153,10 @@ final class MainActivity {
   void startBoot(){powered=true;booting=true;}
   void showTaskSwitcher(){taskSwitches++;taskSwitcherOpen=true;releaseBrickInput();}
   void powerMenu(){powerMenus++;overlay=new Object();releaseBrickInput();}
+  void endToStandby(){standbyCommands++;shell.cancelHold();releaseBrickInput();}
   void key(String key){
-    if(key.isEmpty())return;commands.add(key);
+    /*KEY_PREAMBLE*/
+    commands.add(key);
     if(Arrays.asList("1","9","SOFT_RIGHT").contains(key)){overlay=new Object();releaseBrickInput();}
     else if(key.equals("MENU"))releaseBrickInput();
   }
@@ -150,13 +166,22 @@ final class MainActivity {
     /*CALLBACKS*/
     Shell(){scale=2;ox=10;oy=20;}
     void pulse(String key){released=key;releaseAt=SystemClock.now;releaseStrength=1;}
-    void releaseBrowserTouches(){browserTouchKeys.clear();browserTouchGesture=false;browserEscapePointer=-1;}
+    // Other runtime routes are explicit non-participants in the brick contract host.
+    void releaseRuntimeTouches(){runtimeDirectionPointers.clear();runtimeTouchKeys.clear();runtimeTouchPressTimes.clear();runtimeTouchPositions.clear();runtimeTouchGesture=false;runtimeEscapePointer=-1;}
+    boolean canBeginRuntimeTouch(String key){return false;}
+    void beginRuntimeTouch(MotionEvent e,int index){throw new AssertionError("unexpected runtime dispatch");}
+    boolean handleRuntimeTouch(MotionEvent e){throw new AssertionError("unexpected runtime dispatch");}
+    void releaseMrpTouches(){mrpDirectionPointers.clear();mrpTouchKeys.clear();mrpTouchPressTimes.clear();mrpTouchPositions.clear();mrpTouchGesture=false;mrpEscapePointer=-1;}
+    boolean canBeginMrpTouch(String key){return false;}
+    void beginMrpTouch(MotionEvent e,int index){throw new AssertionError("unexpected MRP dispatch");}
+    boolean handleMrpTouch(MotionEvent e){throw new AssertionError("unexpected MRP dispatch");}
+    void releaseBrowserTouches(){browserDirectionPointers.clear();browserTouchKeys.clear();browserTouchPressTimes.clear();browserTouchPositions.clear();browserTouchGesture=false;browserEscapePointer=-1;}
     boolean canBeginBrowserTouch(String key){return false;}
     void beginBrowserTouch(MotionEvent e,int index){throw new AssertionError("unexpected browser dispatch");}
     boolean handleBrowserTouch(MotionEvent e){throw new AssertionError("unexpected browser dispatch");}
     /*SHELL_METHODS*/
   }
-  static int checks;
+  static int checks,contracts;
   static void check(boolean good,String why){checks++;if(!good)throw new AssertionError(why);}
   static void events(MainActivity h,String... wanted){check(h.brickGame.events.equals(Arrays.asList(wanted)),"events "+h.brickGame.events+" != "+Arrays.toString(wanted));}
   static int slot(String key){for(int i=0;i<KEYS.length;i++)if(KEYS[i].equals(key))return i;throw new AssertionError(key);}
@@ -169,8 +194,8 @@ final class MainActivity {
   void up(int id,String key){event(1,0,new int[]{id},key);}
   void cancel(int id,String key){event(3,0,new int[]{id},key);}
   void chord(){down(11,"LEFT");event(5,1,new int[]{11,47},"LEFT","5");}
-  void clean(){check(brickPressedKeys.isEmpty(),"native owners remain");check(brickGame.down.isEmpty(),"native key remains");check(shell.brickTouchKeys.isEmpty(),"touch pointer remains");check(shell.brickTouchPressTimes.isEmpty(),"touch feedback remains");check(!shell.brickTouchGesture,"gesture remains");check(shell.brickEscapePointer==-1,"escape remains");}
-  static void run(String name,Runnable test){test.run();System.out.println("PASS "+name);}
+  void clean(){check(brickPressedKeys.isEmpty(),"native owners remain");check(brickGame.down.isEmpty(),"native key remains");check(shell.brickTouchKeys.isEmpty(),"touch pointer remains");check(shell.brickTouchPressTimes.isEmpty(),"touch feedback remains");check(shell.brickTouchPositions.isEmpty(),"touch position remains");check(shell.brickDirectionPointers.isEmpty(),"direction qualification remains");check(!shell.directionHoldGesture&&shell.holdPointer==-1,"fallback capture remains");check(!shell.brickTouchGesture,"gesture remains");check(shell.brickEscapePointer==-1,"escape remains");}
+  static void run(String name,Runnable test){test.run();contracts++;System.out.println("PASS "+name);}
   public static void main(String[] args){
     run("direction plus action and separate release",()->{
       MainActivity h=new MainActivity();h.chord();events(h,"D21","D23");
@@ -192,9 +217,26 @@ final class MainActivity {
       MainActivity h=new MainActivity();h.chord();h.event(2,0,new int[]{47,11},"5","LEFT");events(h,"D21","D23");
       h.event(6,1,new int[]{47,11},"5","LEFT");events(h,"D21","D23","U21");h.up(47,"5");h.clean();
     });
-    run("missing pointer and move-off release without retarget",()->{
+    run("direction slides left right left while action stays held",()->{
+      MainActivity h=new MainActivity();h.chord();h.event(2,0,new int[]{47,11},"5","RIGHT");events(h,"D21","D23","U21","D22");
+      h.event(2,0,new int[]{11,47},"LEFT","5");events(h,"D21","D23","U21","D22","U22","D21");
+      h.event(6,0,new int[]{11,47},"LEFT","5");h.up(47,"5");events(h,"D21","D23","U21","D22","U22","D21","U21","U23");h.clean();
+    });
+    run("direction neutral and OK keep reentry but no action press",()->{
+      for(String neutral:Arrays.asList("","OK","5")){
+        MainActivity h=new MainActivity();h.down(11,"LEFT");h.event(2,0,new int[]{11},neutral);events(h,"D21","U21");
+        check(h.shell.brickDirectionPointers.contains(11)&&h.shell.brickTouchKeys.isEmpty(),"neutral direction qualification");
+        h.event(2,0,new int[]{11},neutral);h.event(2,0,new int[]{11},"RIGHT");events(h,"D21","U21","D22");h.up(11,"RIGHT");events(h,"D21","U21","D22","U22");h.clean();
+      }
+    });
+    run("neutral qualification cleared on cancel pointer up or missing ID",()->{
+      for(int finish:new int[]{3,6,2}){MainActivity h=new MainActivity();h.down(11,"LEFT");h.event(2,0,new int[]{11},"OK");
+        h.event(finish,0,new int[]{finish==2?47:11},"OK");check(h.shell.brickDirectionPointers.isEmpty(),"neutral capture cleared");
+        h.event(2,0,new int[]{11},"RIGHT");h.up(11,"RIGHT");events(h,"D21","U21");h.clean();}
+    });
+    run("missing direction pointer leaves numeric origin unable to retarget",()->{
       MainActivity h=new MainActivity();h.chord();h.event(2,0,new int[]{47},"5");events(h,"D21","D23","U21");
-      h.event(2,0,new int[]{47},"RIGHT");events(h,"D21","D23","U21","U23");h.up(47,"RIGHT");h.clean();
+      h.event(2,0,new int[]{47},"RIGHT");events(h,"D21","D23","U21","U23");h.event(2,0,new int[]{47},"5");h.event(2,0,new int[]{47},"LEFT");events(h,"D21","D23","U21","U23");h.up(47,"LEFT");h.clean();
     });
     run("ACTION_CANCEL releases whole chord once",()->{
       MainActivity h=new MainActivity();h.chord();h.cancel(11,"LEFT");events(h,"D21","D23","U21","U23");h.clean();
@@ -245,6 +287,15 @@ final class MainActivity {
       h.brickGame=new BrickGameView();h.tapBrickKey("5");h.handler.advance(45);events(h,"D23");
       check(old.events.equals(Arrays.asList("D23","U23")),"old view released");h.handler.advance(45);events(h,"D23","U23");h.clean();
     });
+    run("END and end-as-power stay host-owned with one standby operation",()->{
+      for(boolean power:new boolean[]{false,true})for(boolean chord:new boolean[]{false,true}){
+        MainActivity h=new MainActivity();h.handset.endAsPower=power;String end=power?"POWER":"END";
+        if(chord){h.down(1,"LEFT");h.event(5,1,new int[]{1,9},"LEFT",end);}else h.down(9,end);
+        h.up(9,end);h.handler.advance(2000);check(h.standbyCommands==1,"END host operation once");
+        check(h.commands.isEmpty(),"END bypasses command/guest sink");
+        if(chord)events(h,"D21","U21");else events(h);h.clean();
+      }
+    });
     run("host gates reject input without owner residue",()->{
       MainActivity h=new MainActivity();check(h.shell.canBeginBrickTouch("LEFT"),"normal touch allowed");
       check(!h.shell.canBeginBrickTouch("POWER")&&!h.shell.canBeginBrickTouch("MENU"),"escape is not game control");
@@ -254,11 +305,13 @@ final class MainActivity {
       h.booting=true;check(!h.shell.canBeginBrickTouch("LEFT"),"boot gate");h.booting=false;
       h.resumed=false;check(!h.brickKey("LEFT",true),"suspended host gate");h.clean();events(h);
     });
-    System.out.println("OK: 15 production-method contracts; "+checks+" assertions");
+    System.out.println("OK: "+contracts+" production-method contracts; "+checks+" assertions");
   }
 }
 '''
+HOST_TEMPLATE = HOST
 for marker, text in {
+    'KEY_PREAMBLE': key_preamble,
     'ROOT_FIELDS': root_fields,
     'ROOT_METHODS': root_methods,
     'SHELL_FIELDS': shell_fields,
@@ -279,18 +332,23 @@ def executable(name):
     return found
 
 
-with tempfile.TemporaryDirectory(prefix='nokia-brick-input-') as temp:
-    folder = Path(temp)
-    motion = folder / 'android/view/MotionEvent.java'
-    motion.parent.mkdir(parents=True)
-    motion.write_text(MOTION)
-    host = folder / 'com/nokia/ultra/MainActivity.java'
-    host.parent.mkdir(parents=True)
-    host.write_text(HOST)
-    task = host.parent / 'TaskPolicy.java'
-    task.write_text('package com.nokia.ultra; final class TaskPolicy {\n' + menu_constant[0] + '\n' + policy_methods + '\n}\n')
-    inputs = [str(motion), str(host), str(task), str(JAVA / 'PowerButton.java'), str(JAVA / 'HandsetPressMotion.java')]
-    print('Production input source SHA256:', hashlib.sha256(SOURCE.encode()).hexdigest(), flush=True)
-    print(f'Extracted {len(ROOT_METHODS)+len(SHELL_METHODS)} methods, 2 real hold callbacks and real input fields; 2 host-release structural checks', flush=True)
-    subprocess.run([executable('javac'), '-encoding', 'UTF-8', '-d', str(folder / 'classes'), *inputs], check=True)
-    subprocess.run([executable('java'), '-ea', '-cp', str(folder / 'classes'), 'com.nokia.ultra.MainActivity'], check=True)
+def main():
+    with tempfile.TemporaryDirectory(prefix='nokia-brick-input-') as temp:
+        folder = Path(temp)
+        motion = folder / 'android/view/MotionEvent.java'
+        motion.parent.mkdir(parents=True)
+        motion.write_text(MOTION)
+        host = folder / 'com/nokia/ultra/MainActivity.java'
+        host.parent.mkdir(parents=True)
+        host.write_text(HOST)
+        task = host.parent / 'TaskPolicy.java'
+        task.write_text('package com.nokia.ultra; final class TaskPolicy {\n' + menu_constant[0] + '\n' + policy_methods + '\n}\n')
+        inputs = [str(motion), str(host), str(task), str(JAVA / 'PowerButton.java'), str(JAVA / 'HandsetPressMotion.java')]
+        print('Production input source SHA256:', hashlib.sha256(SOURCE.encode()).hexdigest(), flush=True)
+        print(f'Extracted {len(ROOT_METHODS)+len(SHELL_METHODS)} methods, 2 real hold callbacks and real input fields; 2 host-release structural checks', flush=True)
+        subprocess.run([executable('javac'), '-encoding', 'UTF-8', '-d', str(folder / 'classes'), *inputs], check=True)
+        subprocess.run([executable('java'), '-ea', '-cp', str(folder / 'classes'), 'com.nokia.ultra.MainActivity'], check=True)
+
+
+if __name__ == '__main__':
+    main()

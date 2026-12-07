@@ -97,8 +97,7 @@ public final class InstallPackagePolicyTest {
   }
 
   @Test public void refusesAmbiguousAndEmptyArchivesAndCleansStaging() throws Exception {
-    for (String[] names : new String[][] {{"one.sis", "two.n-gage"}, {"readme.txt"}, {},
-        {"a/system/apps/g/g.aif", "b/system/apps/h/h.aif"}}) {
+    for (String[] names : new String[][] {{"one.sis", "two.n-gage"}, {"readme.txt"}, {}}) {
       byte[][] data = new byte[names.length][];
       Arrays.fill(data, new byte[] {1});
       expectRejected(zip("case-" + temporary.getRoot().list().length + ".zip", names, data));

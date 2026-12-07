@@ -14,7 +14,7 @@ with tempfile.TemporaryDirectory(prefix='nokia-chain-test-') as folder:
         'PresentationPolicy', 'PresentationShaders', 'PresentationRenderPlan', 'PresentationPostProcessor',
         'LcdColorMatrix', 'LcdColorUniforms')]
     sources += sorted((TESTS / 'presentation-stubs').rglob('*.java'))
-    tests = ['PresentationPolicyTest', 'PresentationShadersTest', 'PresentationPostProcessorTest', 'PresentationChainTest']
+    tests = ['PresentationPolicyTest', 'PresentationShadersTest', 'PresentationPostProcessorTest', 'PresentationChainTest', 'PresentationPerformanceTest']
     sources += [TESTS / (name + '.java') for name in tests]
     subprocess.run([str(JDK / 'bin/javac'), '-encoding', 'UTF-8', '-d', folder, *map(str, sources)], check=True)
     for test in tests:

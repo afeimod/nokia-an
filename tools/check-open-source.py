@@ -7,7 +7,8 @@ from urllib.parse import urlsplit
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
-ASSETS = [ROOT / 'app/src/main/assets', ROOT / 'runtime/jlmod/src/assets']
+ASSETS = [ROOT / 'app/src/main/assets', ROOT / 'runtime/jlmod/src/assets',
+          ROOT / 'runtime/mrp/src/main/assets']
 
 
 def require(condition, message):

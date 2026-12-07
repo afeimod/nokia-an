@@ -23,10 +23,12 @@ import android.content.Context;
 import android.util.TypedValue;
 import android.view.MenuItem;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 
 import java.util.ArrayList;
+import java.util.IdentityHashMap;
 
 import javax.microedition.lcdui.event.SimpleEvent;
 import javax.microedition.util.ContextHolder;
@@ -50,13 +52,14 @@ public class Form extends Screen {
 		if (elements == null) {
 			return;
 		}
+		IdentityHashMap<Item, Boolean> seen = new IdentityHashMap<>();
 		for (int i = 0, elementsLength = elements.length; i < elementsLength; i++) {
 			Item item = elements[i];
 			if (item == null) {
 				throw new NullPointerException("Item at index " + i + " is null");
 			}
-			if (item.hasOwner()) {
-				throw new IllegalStateException("Item at index " + i + " is already owned by another container");
+			if (item.hasOwner() || seen.put(item, Boolean.TRUE) != null) {
+				throw new IllegalStateException("Item at index " + i + " is already owned by a container");
 			}
 		}
 		for (Item item : elements) {
@@ -66,11 +69,40 @@ public class Form extends Screen {
 	}
 
 	public Item get(int index) {
-		return items.get(index);
+		synchronized (items) {
+			return items.get(index);
+		}
 	}
 
 	public int size() {
-		return items.size();
+		synchronized (items) {
+			return items.size();
+		}
+	}
+
+	private Item[] snapshotItems() {
+		synchronized (items) {
+			return items.toArray(new Item[0]);
+		}
+	}
+
+	/** UI callbacks reconcile the current model, never replay stale indexed edits. */
+	private void syncItemViews() {
+		LinearLayout target = layout;
+		if (target == null) return;
+		ArrayList<View> views = new ArrayList<>();
+		for (Item item : snapshotItems()) {
+			if (item.getOwner() == this) views.add(item.getItemView());
+		}
+		for (int i = target.getChildCount() - 1; i >= 0; i--) {
+			if (!views.contains(target.getChildAt(i))) target.removeViewAt(i);
+		}
+		for (int i = 0; i < views.size(); i++) {
+			View view = views.get(i);
+			if (i < target.getChildCount() && target.getChildAt(i) == view) continue;
+			if (view.getParent() instanceof ViewGroup) ((ViewGroup) view.getParent()).removeView(view);
+			target.addView(view, i);
+		}
 	}
 
 	public int append(String text) {
@@ -82,77 +114,48 @@ public class Form extends Screen {
 	}
 
 	public int append(Item item) {
-		if (item.hasOwner()) {
-			throw new IllegalStateException();
+		int index;
+		synchronized (items) {
+			if (item.hasOwner()) throw new IllegalStateException();
+			index = items.size();
+			items.add(item);
+			item.setOwner(this);
 		}
-
-		items.add(item);
-		item.setOwner(this);
-		ViewHandler.postEvent(() -> {
-			LinearLayout layout = this.layout;
-			if (layout != null) {
-				layout.addView(item.getItemView());
-			}
-		});
-		return items.size() - 1;
+		ViewHandler.postEvent(this::syncItemViews);
+		return index;
 	}
 
 	public void insert(int index, Item item) {
-		if (item.hasOwner()) {
-			throw new IllegalStateException();
+		synchronized (items) {
+			if (item.hasOwner()) throw new IllegalStateException();
+			items.add(index, item);
+			item.setOwner(this);
 		}
-
-		items.add(index, item);
-		item.setOwner(this);
-		ViewHandler.postEvent(() -> {
-			LinearLayout layout = this.layout;
-			if (layout != null) {
-				layout.addView(item.getItemView(), index);
-			}
-		});
+		ViewHandler.postEvent(this::syncItemViews);
 	}
 
 	public void set(int index, Item item) {
-		if (item.hasOwner()) {
-			throw new IllegalStateException();
+		synchronized (items) {
+			if (item.hasOwner()) throw new IllegalStateException();
+			items.set(index, item).setOwner(null);
+			item.setOwner(this);
 		}
-
-		items.set(index, item).setOwner(null);
-		item.setOwner(this);
-		ViewHandler.postEvent(() -> {
-			LinearLayout layout = this.layout;
-			if (layout != null) {
-				View v = item.getItemView();
-				layout.removeViewAt(index);
-				layout.addView(v, index);
-			}
-		});
+		ViewHandler.postEvent(this::syncItemViews);
 	}
 
 	public void delete(int index) {
-		items.remove(index).setOwner(null);
-
-		ViewHandler.postEvent(() -> {
-			LinearLayout layout = this.layout;
-			if (layout != null) {
-				layout.removeViewAt(index);
-			}
-		});
+		synchronized (items) {
+			items.remove(index).setOwner(null);
+		}
+		ViewHandler.postEvent(this::syncItemViews);
 	}
 
 	public void deleteAll() {
-		for (Item item : items) {
-			item.setOwner(null);
+		synchronized (items) {
+			for (Item item : items) item.setOwner(null);
+			items.clear();
 		}
-
-		items.clear();
-
-		ViewHandler.postEvent(() -> {
-			LinearLayout layout = this.layout;
-			if (layout != null) {
-				layout.removeAllViews();
-			}
-		});
+		ViewHandler.postEvent(this::syncItemViews);
 	}
 
 	public void setItemStateListener(ItemStateListener listener) {
@@ -185,9 +188,9 @@ public class Form extends Screen {
 			scrollview = new ScrollView(context);
 			scrollview.addView(layout);
 
-			for (Item item : items) {
-				layout.addView(item.getItemView());
-			}
+			// A queued append may already be represented by this initial snapshot.
+			// Its later callback must be harmless rather than add a second editor.
+			syncItemViews();
 		}
 
 		return scrollview;
@@ -198,14 +201,13 @@ public class Form extends Screen {
 		scrollview = null;
 		layout = null;
 
-		Item[] array = items.toArray(new Item[0]);
-		for (Item item : array) {
-			item.clearItemView();
+		for (Item item : snapshotItems()) {
+			if (item.getOwner() == this) item.clearItemView();
 		}
 	}
 
 	public void contextMenuItemSelected(MenuItem menuitem) {
-		for (Item item : items) {
+		for (Item item : snapshotItems()) {
 			if (menuitem.getGroupId() == item.hashCode() && item.contextMenuItemSelected(menuitem)) {
 				return;
 			}

@@ -18,7 +18,10 @@
 
 package javax.microedition.lcdui.event;
 
+import android.os.Looper;
+
 import javax.microedition.util.ContextHolder;
+import javax.microedition.media.RuntimeAudio;
 import javax.microedition.util.LinkedList;
 
 import ru.playsoftware.j2meloader.R;
@@ -68,8 +71,11 @@ public class EventQueue implements Runnable {
 	 * @param event the added event
 	 */
 	public void postEvent(Event event) {
+		event.audioSession = RuntimeAudio.currentSession();
 
-		if (immediate) { // the immediate processing mode is enabled
+		// Never run guest code (or wait for its callbackLock) on Android's UI thread.
+		// A game may do network/payment I/O or wait for a TextBox from a command callback.
+		if (immediate && Looper.myLooper() != Looper.getMainLooper()) {
 			Integer integer = loopCounter.get();
 			int loop = (integer != null) ? integer : 0;
 			if (loop > 10) {
@@ -218,6 +224,10 @@ public class EventQueue implements Runnable {
 	}
 
 	public void serviceRepaints(Event paintEvent) {
+		if (Looper.myLooper() == Looper.getMainLooper()) {
+			postEvent(paintEvent);
+			return;
+		}
 		if (immediate) {
 			return;
 		}

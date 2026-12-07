@@ -77,9 +77,16 @@ public abstract class AbstractSoftKeysBar {
 		}
 	}
 
+	protected void fireCommand(Command command) {
+		javax.microedition.shell.MicroActivity host = ContextHolder.getActivity();
+		if (host.isInlineHostMode() && target instanceof javax.microedition.lcdui.Screen)
+			host.dispatchInlineScreenCommand(target, command);
+		else target.fireCommandAction(command);
+	}
+
 	private void onMenuItemClick(AdapterView<?> parent, View view, int position, long id) {
 		Command cmd = (Command) parent.getItemAtPosition(position);
-		target.fireCommandAction(cmd);
+		fireCommand(cmd);
 		popup.dismiss();
 	}
 }

@@ -44,6 +44,11 @@ public abstract class Screen extends Displayable {
 		return layout;
 	}
 
+	/** Route physical soft keys through the same visible native command buttons. */
+	public final boolean dispatchHostSoftKey(int androidKeyCode) {
+		return softBar instanceof ScreenSoftBar && ((ScreenSoftBar) softBar).dispatchHostSoftKey(androidKeyCode);
+	}
+
 	@Override
 	public void clearDisplayableView() {
 		super.clearDisplayableView();

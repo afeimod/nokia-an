@@ -1,0 +1,27 @@
+{
+  "repository": "https://github.com/MrsEWE44/mrpbox-android-open",
+  "commit": "6315fea7cf997ffdef41844656a68f6c50151f7e",
+  "assets": [
+    {
+      "path": "fs/cfunction.ext",
+      "upstream": "app/src/main/assets/fs/cfunction.ext",
+      "git_blob": "d5548dbced986e913c88934a61096f9a650d8fae",
+      "sha256": "9c669eaded2686240c6611e473bc6cdefd1787acbbc69fb8940a0197d8e88e1c",
+      "size": 374488
+    },
+    {
+      "path": "fs/mythroad/system/gb12.uc2",
+      "upstream": "app/src/main/assets/fs/mythroad/system/gb12.uc2",
+      "git_blob": "c63808e65206c95382dea6fd202f30fc3faf444b",
+      "sha256": "f8e9a443e28eecce3a99f0ebf26a197b1ef5e65bab5406054ff7e985d48274b3",
+      "size": 1179630
+    },
+    {
+      "path": "fs/mythroad/system/gb16.uc2",
+      "upstream": "app/src/main/assets/fs/mythroad/system/gb16.uc2",
+      "git_blob": "c61b555fea99c489796ca4adf3036f4c7a882f77",
+      "sha256": "6a6d819025765b4b967aa9dd5c7efc5c86b06265b73a14db91869b22bf3d2dd5",
+      "size": 2097152
+    }
+  ]
+}

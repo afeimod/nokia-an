@@ -1,0 +1,1526 @@
+{
+  "source_sha256": "af542b0c1d145ae6a0e93de42eb31f351f9a5d09598ee5858b591e303aacfad8",
+  "installer_uid": "0x20007B38",
+  "games_uid": "0x20003B78",
+  "packages": {
+    "101f978e": [
+      "data/drives/c/sys/install/sisregistry/101f978e/00000000.reg",
+      "data/drives/c/sys/install/sisregistry/101f978e/00000000_0000.ctl",
+      "data/drives/e/sys/bin/xmldatabinding.dll"
+    ],
+    "10202be9": [
+      "data/drives/c/private/10202be9/20008bb1.txt",
+      "data/drives/c/private/10202be9/20008bb3.txt",
+      "data/drives/c/sys/install/sisregistry/10202be9/2b386f20.reg",
+      "data/drives/c/sys/install/sisregistry/10202be9/2b386f20_0000.ctl",
+      "data/drives/c/sys/install/sisregistry/10202be9/2b387260.reg",
+      "data/drives/c/sys/install/sisregistry/10202be9/2b387260_0000.ctl"
+    ],
+    "102755aa": [
+      "data/drives/c/sys/bin/ngidrmclipplaybackserver.exe",
+      "data/drives/c/sys/install/sisregistry/102755aa/00000000.reg",
+      "data/drives/c/sys/install/sisregistry/102755aa/00000000_0000.ctl",
+      "data/drives/e/sys/bin/feedslibxml2xmlpp.dll",
+      "data/drives/e/sys/bin/libxmlpp.dll",
+      "data/drives/e/sys/bin/ngialerts.dll",
+      "data/drives/e/sys/bin/ngiaudio.dll",
+      "data/drives/e/sys/bin/ngibackbuffer.dll",
+      "data/drives/e/sys/bin/ngibitmap.dll",
+      "data/drives/e/sys/bin/ngicamera.dll",
+      "data/drives/e/sys/bin/ngidate.dll",
+      "data/drives/e/sys/bin/ngidevicecapabilities.dll",
+      "data/drives/e/sys/bin/ngifonts.dll",
+      "data/drives/e/sys/bin/ngifonts_v2.dll",
+      "data/drives/e/sys/bin/ngihighlevelaudio.dll",
+      "data/drives/e/sys/bin/ngiimages.dll",
+      "data/drives/e/sys/bin/ngiinput.dll",
+      "data/drives/e/sys/bin/ngilights.dll",
+      "data/drives/e/sys/bin/ngilocation.dll",
+      "data/drives/e/sys/bin/ngimessaging.dll",
+      "data/drives/e/sys/bin/ngithemes2.dll",
+      "data/drives/e/sys/bin/ngitiming.dll",
+      "data/drives/e/sys/bin/ngivibra.dll",
+      "data/drives/e/sys/bin/ngivideo.dll",
+      "data/drives/e/sys/bin/ngivirtualcode.dll",
+      "data/drives/e/sys/bin/runtime.dll",
+      "data/drives/e/sys/bin/sendmessage.exe"
+    ],
+    "10282872": [
+      "data/drives/c/sys/bin/libstdcpp.dll",
+      "data/drives/c/sys/install/sisregistry/10282872/00000000.reg",
+      "data/drives/c/sys/install/sisregistry/10282872/00000000_0000.ctl"
+    ],
+    "10282cea": [
+      "data/drives/c/sys/install/sisregistry/10282cea/00000000.reg",
+      "data/drives/c/sys/install/sisregistry/10282cea/00000000_0000.ctl",
+      "data/drives/e/sys/bin/id3lib.dll"
+    ],
+    "2000106c": [
+      "data/drives/c/private/2000106c/backup_registration.xml",
+      "data/drives/c/private/2000106c/config.xml",
+      "data/drives/c/sys/install/sisregistry/2000106c/00000000.reg",
+      "data/drives/c/sys/install/sisregistry/2000106c/00000000_0000.ctl",
+      "data/drives/e/private/10003a3f/import/apps/servicemanagerserver_reg.rsc",
+      "data/drives/e/private/2000106c/authserviceconfig.xml",
+      "data/drives/e/private/2000106c/impsserviceconfig.xml",
+      "data/drives/e/sys/bin/nafafutil_v3.dll",
+      "data/drives/e/sys/bin/nafauthcli_v3.dll",
+      "data/drives/e/sys/bin/nafauthsrvr_v3.dll",
+      "data/drives/e/sys/bin/nafconfig_v3.dll",
+      "data/drives/e/sys/bin/naffileutil_v3.dll",
+      "data/drives/e/sys/bin/nafhttpdllrequest_v3.dll",
+      "data/drives/e/sys/bin/nafimpscli_v3.dll",
+      "data/drives/e/sys/bin/nafimpssrvr_v3.dll",
+      "data/drives/e/sys/bin/naflogger_v3.dll",
+      "data/drives/e/sys/bin/nafnetutil_v3.dll",
+      "data/drives/e/sys/bin/nafnetworkagentcli_v3.dll",
+      "data/drives/e/sys/bin/nafnetworkagentservice_v3.dll",
+      "data/drives/e/sys/bin/nafsclib_v3.dll",
+      "data/drives/e/sys/bin/nafscxmlparser_v3.dll",
+      "data/drives/e/sys/bin/nafservicemanagercli_v3.dll",
+      "data/drives/e/sys/bin/nafservicemanagersrvr_v3.exe",
+      "data/drives/e/sys/bin/nafsustandard_v3.dll",
+      "data/drives/e/sys/bin/nafxmlutil_v3.dll"
+    ],
+    "20003b78": [
+      "data/drives/c/data/n-gage/sai/appinfo.sai",
+      "data/drives/c/private/10003a3f/import/apps/accontrol_reg.rsc",
+      "data/drives/c/private/101f875a/import/[20003b78].rsc",
+      "data/drives/c/private/20003b85/gtmdconfig.txt",
+      "data/drives/c/private/20003b86/aeconfiguration.txt",
+      "data/drives/c/private/20003b86/caurl.txt",
+      "data/drives/c/private/20003b86/ciurl.txt",
+      "data/drives/c/private/20003b86/retailerid.txt",
+      "data/drives/c/private/20007b39/welcmsg/welcmsg01.txt",
+      "data/drives/c/private/20007b39/welcmsg/welcmsg02.txt",
+      "data/drives/c/private/20007b39/welcmsg/welcmsg03.txt",
+      "data/drives/c/private/20007b39/welcmsg/welcmsg04.txt",
+      "data/drives/c/private/20007b39/welcmsg/welcmsg05.txt",
+      "data/drives/c/private/20007b39/welcmsg/welcmsg06.txt",
+      "data/drives/c/private/20007b39/welcmsg/welcmsg07.txt",
+      "data/drives/c/private/20007b39/welcmsg/welcmsg08.txt",
+      "data/drives/c/private/20007b39/welcmsg/welcmsg09.txt",
+      "data/drives/c/private/20007b39/welcmsg/welcmsg13.txt",
+      "data/drives/c/private/20007b39/welcmsg/welcmsg16.txt",
+      "data/drives/c/private/20007b39/welcmsg/welcmsg18.txt",
+      "data/drives/c/private/20007b39/welcmsg/welcmsg27.txt",
+      "data/drives/c/private/20007b39/welcmsg/welcmsg29.txt",
+      "data/drives/c/private/20007b39/welcmsg/welcmsg30.txt",
+      "data/drives/c/private/20007b39/welcmsg/welcmsg31.txt",
+      "data/drives/c/resource/apps/accontrol.rsc",
+      "data/drives/c/sys/bin/accontrol.exe",
+      "data/drives/c/sys/install/sisregistry/20003b78/00000000.reg",
+      "data/drives/c/sys/install/sisregistry/20003b78/00000000_0000.ctl",
+      "data/drives/e/private/10003a3f/import/apps/ngiplay0x20003b78_reg.rsc",
+      "data/drives/e/private/10003a3f/import/apps/playserver_reg.rsc",
+      "data/drives/e/private/20003b78/backup_registration.xml",
+      "data/drives/e/private/20003b78/banner.mbm",
+      "data/drives/e/private/20003b78/n-gage_flux320.3gp",
+      "data/drives/e/private/20003b78/playhelp01.xml",
+      "data/drives/e/private/20003b78/playhelp02.xml",
+      "data/drives/e/private/20003b78/playhelp03.xml",
+      "data/drives/e/private/20003b78/playhelp04.xml",
+      "data/drives/e/private/20003b78/playhelp05.xml",
+      "data/drives/e/private/20003b78/playhelp06.xml",
+      "data/drives/e/private/20003b78/playhelp07.xml",
+      "data/drives/e/private/20003b78/playhelp08.xml",
+      "data/drives/e/private/20003b78/playhelp09.xml",
+      "data/drives/e/private/20003b78/playhelp13.xml",
+      "data/drives/e/private/20003b78/playhelp16.xml",
+      "data/drives/e/private/20003b78/playhelp18.xml",
+      "data/drives/e/private/20003b78/playhelp27.xml",
+      "data/drives/e/private/20003b78/playhelp29.xml",
+      "data/drives/e/private/20003b78/playhelp30.xml",
+      "data/drives/e/private/20003b78/playhelp31.xml",
+      "data/drives/e/private/20003b85/backup_registration.xml",
+      "data/drives/e/private/20003b86/backup_registration.xml",
+      "data/drives/e/private/20007b39/arena/arena.amr",
+      "data/drives/e/private/20007b39/arena/config.xml",
+      "data/drives/e/private/20007b39/arena/game.amr",
+      "data/drives/e/private/20007b39/arena/game.rsc",
+      "data/drives/e/private/20007b39/backup_registration.xml",
+      "data/drives/e/private/20007b39/images/user/defaultusericon.mbm",
+      "data/drives/e/resource/apps/nafruntime/aamloginui.mbm",
+      "data/drives/e/resource/apps/nafruntime/aamloginui.mif",
+      "data/drives/e/resource/apps/nafruntime/aamplaynowstr.r01",
+      "data/drives/e/resource/apps/nafruntime/aamplaynowstr.r02",
+      "data/drives/e/resource/apps/nafruntime/aamplaynowstr.r03",
+      "data/drives/e/resource/apps/nafruntime/aamplaynowstr.r04",
+      "data/drives/e/resource/apps/nafruntime/aamplaynowstr.r05",
+      "data/drives/e/resource/apps/nafruntime/aamplaynowstr.r16",
+      "data/drives/e/resource/apps/nafruntime/aamplaynowstr.r29",
+      "data/drives/e/resource/apps/nafruntime/aamplaynowstr.r30",
+      "data/drives/e/resource/apps/nafruntime/aamplaynowstr.r31",
+      "data/drives/e/resource/apps/nafruntime/aamplaynowstr.rsc",
+      "data/drives/e/resource/apps/nafruntime/ngiaamloginui.rsc",
+      "data/drives/e/resource/apps/nafruntime/ngiaamplaynowui.rsc",
+      "data/drives/e/resource/apps/nafruntime/strings.r01",
+      "data/drives/e/resource/apps/nafruntime/strings.r02",
+      "data/drives/e/resource/apps/nafruntime/strings.r03",
+      "data/drives/e/resource/apps/nafruntime/strings.r04",
+      "data/drives/e/resource/apps/nafruntime/strings.r05",
+      "data/drives/e/resource/apps/nafruntime/strings.r16",
+      "data/drives/e/resource/apps/nafruntime/strings.r29",
+      "data/drives/e/resource/apps/nafruntime/strings.r30",
+      "data/drives/e/resource/apps/nafruntime/strings.r31",
+      "data/drives/e/resource/apps/nafruntime/strings.rsc",
+      "data/drives/e/resource/apps/ngiplay0x20003b78.mif",
+      "data/drives/e/resource/apps/ngiplay0x20003b78.r01",
+      "data/drives/e/resource/apps/ngiplay0x20003b78.r02",
+      "data/drives/e/resource/apps/ngiplay0x20003b78.r03",
+      "data/drives/e/resource/apps/ngiplay0x20003b78.r04",
+      "data/drives/e/resource/apps/ngiplay0x20003b78.r05",
+      "data/drives/e/resource/apps/ngiplay0x20003b78.r06",
+      "data/drives/e/resource/apps/ngiplay0x20003b78.r07",
+      "data/drives/e/resource/apps/ngiplay0x20003b78.r08",
+      "data/drives/e/resource/apps/ngiplay0x20003b78.r09",
+      "data/drives/e/resource/apps/ngiplay0x20003b78.r13",
+      "data/drives/e/resource/apps/ngiplay0x20003b78.r16",
+      "data/drives/e/resource/apps/ngiplay0x20003b78.r18",
+      "data/drives/e/resource/apps/ngiplay0x20003b78.r27",
+      "data/drives/e/resource/apps/ngiplay0x20003b78.r29",
+      "data/drives/e/resource/apps/ngiplay0x20003b78.r30",
+      "data/drives/e/resource/apps/ngiplay0x20003b78.r31",
+      "data/drives/e/resource/apps/playarenaimages.mbm",
+      "data/drives/e/resource/apps/playcommon.mbm",
+      "data/drives/e/resource/apps/showroom.mbm",
+      "data/drives/e/sys/bin/activationengineclient.dll",
+      "data/drives/e/sys/bin/acxmlparser.dll",
+      "data/drives/e/sys/bin/arenaenv.dll",
+      "data/drives/e/sys/bin/caamplaynow2.dll",
+      "data/drives/e/sys/bin/cafmimageloader2.dll",
+      "data/drives/e/sys/bin/cafmjabber2.dll",
+      "data/drives/e/sys/bin/cafmlogin2.dll",
+      "data/drives/e/sys/bin/cafmmenumanager2.dll",
+      "data/drives/e/sys/bin/cafmresourcemanager2.dll",
+      "data/drives/e/sys/bin/fmkernel2.dll",
+      "data/drives/e/sys/bin/gtmdserver.exe",
+      "data/drives/e/sys/bin/naf.dll",
+      "data/drives/e/sys/bin/naf_v3.dll",
+      "data/drives/e/sys/bin/nafachievement.dll",
+      "data/drives/e/sys/bin/nafappext_v3.dll",
+      "data/drives/e/sys/bin/nafarenabase_v3.dll",
+      "data/drives/e/sys/bin/nafassetmgrcli_v3.dll",
+      "data/drives/e/sys/bin/nafconnectionmanager.dll",
+      "data/drives/e/sys/bin/nafgameuserrating.dll",
+      "data/drives/e/sys/bin/nafranking_v3.dll",
+      "data/drives/e/sys/bin/nafsnapcomm_v3.dll",
+      "data/drives/e/sys/bin/nafsnaputil_v3.dll",
+      "data/drives/e/sys/bin/nafuserprofile.dll",
+      "data/drives/e/sys/bin/nafxmluiutil_v3.dll",
+      "data/drives/e/sys/bin/ngiachievements.dll",
+      "data/drives/e/sys/bin/ngiafbt.dll",
+      "data/drives/e/sys/bin/ngiarenacontroller.dll",
+      "data/drives/e/sys/bin/ngiarenaviews.dll",
+      "data/drives/e/sys/bin/ngiassetmanager.dll",
+      "data/drives/e/sys/bin/ngiaudiometadata.dll",
+      "data/drives/e/sys/bin/ngiaudiometadataserver.exe",
+      "data/drives/e/sys/bin/ngicameramotion.dll",
+      "data/drives/e/sys/bin/ngicameramotion2.dll",
+      "data/drives/e/sys/bin/ngideckcontroller.dll",
+      "data/drives/e/sys/bin/ngideckviews.dll",
+      "data/drives/e/sys/bin/ngifilemanagerfactory_g1.dll",
+      "data/drives/e/sys/bin/ngifriendscontroller.dll",
+      "data/drives/e/sys/bin/ngifriendsviews.dll",
+      "data/drives/e/sys/bin/ngigamecontext.dll",
+      "data/drives/e/sys/bin/ngigamesaves.dll",
+      "data/drives/e/sys/bin/ngigamescontroller.dll",
+      "data/drives/e/sys/bin/ngigamesystemservices.dll",
+      "data/drives/e/sys/bin/ngihelpcontroller.dll",
+      "data/drives/e/sys/bin/ngihelpviews.dll",
+      "data/drives/e/sys/bin/ngiimps.dll",
+      "data/drives/e/sys/bin/ngiipncontroller.dll",
+      "data/drives/e/sys/bin/ngilights_v2.dll",
+      "data/drives/e/sys/bin/ngilightserver.exe",
+      "data/drives/e/sys/bin/ngilpgs.exe",
+      "data/drives/e/sys/bin/ngimemorymanagement.dll",
+      "data/drives/e/sys/bin/ngimusicvisualization.dll",
+      "data/drives/e/sys/bin/ngimusicvisualizationserver.exe",
+      "data/drives/e/sys/bin/nginaf.dll",
+      "data/drives/e/sys/bin/ngiopenglcontrol.dll",
+      "data/drives/e/sys/bin/ngiperformancetiming.dll",
+      "data/drives/e/sys/bin/ngiplay0x20003b78.exe",
+      "data/drives/e/sys/bin/ngiplaylogging.dll",
+      "data/drives/e/sys/bin/ngiprofilecontroller.dll",
+      "data/drives/e/sys/bin/ngiprofileviews.dll",
+      "data/drives/e/sys/bin/ngiranking.dll",
+      "data/drives/e/sys/bin/ngisgi.dll",
+      "data/drives/e/sys/bin/ngishowroomcontroller.dll",
+      "data/drives/e/sys/bin/ngisnap.dll",
+      "data/drives/e/sys/bin/ngiutil.dll",
+      "data/drives/e/sys/bin/playclient.dll",
+      "data/drives/e/sys/bin/playclientach.dll",
+      "data/drives/e/sys/bin/playclientar.dll",
+      "data/drives/e/sys/bin/playclientcm.dll",
+      "data/drives/e/sys/bin/playclientdd.dll",
+      "data/drives/e/sys/bin/playclientgl.dll",
+      "data/drives/e/sys/bin/playclientgms.dll",
+      "data/drives/e/sys/bin/playclientgss.dll",
+      "data/drives/e/sys/bin/playclientinst.dll",
+      "data/drives/e/sys/bin/playclientlpgs.dll",
+      "data/drives/e/sys/bin/playclientmh.dll",
+      "data/drives/e/sys/bin/playclientmp.dll",
+      "data/drives/e/sys/bin/playclientpui.dll",
+      "data/drives/e/sys/bin/playclientro.dll",
+      "data/drives/e/sys/bin/playclientset.dll",
+      "data/drives/e/sys/bin/playserver.exe",
+      "data/drives/e/sys/bin/playserverach.dll",
+      "data/drives/e/sys/bin/playserverar.dll",
+      "data/drives/e/sys/bin/playservercm.dll",
+      "data/drives/e/sys/bin/playserverdd.dll",
+      "data/drives/e/sys/bin/playservergms.dll",
+      "data/drives/e/sys/bin/playservergss.dll",
+      "data/drives/e/sys/bin/playserveric.dll",
+      "data/drives/e/sys/bin/playserverifm.dll",
+      "data/drives/e/sys/bin/playserverinst.dll",
+      "data/drives/e/sys/bin/playserverlpgs.dll",
+      "data/drives/e/sys/bin/playservermh.dll",
+      "data/drives/e/sys/bin/playservermp.dll",
+      "data/drives/e/sys/bin/playserverro.dll",
+      "data/drives/e/sys/bin/playserverset.dll"
+    ],
+    "20007b38": [
+      "data/drives/c/private/10003a3f/import/apps/ngiinstaller_reg.rsc",
+      "data/drives/c/private/20007b38/deviceclass/deviceclass",
+      "data/drives/c/resource/apps/ngiinstaller.rsc",
+      "data/drives/c/resource/apps/ngiinstaller_loc.rsc",
+      "data/drives/c/sys/bin/ngiinstaller.dll",
+      "data/drives/c/sys/bin/ngiinstaller.exe",
+      "data/drives/c/sys/install/sisregistry/20007b38/00000000.reg",
+      "data/drives/c/sys/install/sisregistry/20007b38/00000000_0000.ctl"
+    ],
+    "20008554": [
+      "data/drives/c/sys/install/sisregistry/20008554/00000000.reg",
+      "data/drives/c/sys/install/sisregistry/20008554/00000000_0000.ctl",
+      "data/drives/e/private/2000854e/backup_registration.xml",
+      "data/drives/e/private/2000854e/config.xml",
+      "data/drives/e/resource/plugins/20008551.rsc",
+      "data/drives/e/sys/bin/20008551.dll",
+      "data/drives/e/sys/bin/catalogsdebug_ngi.dll",
+      "data/drives/e/sys/bin/catalogsengine_ngi.dll",
+      "data/drives/e/sys/bin/catalogsserver_ngi.exe",
+      "data/drives/e/sys/bin/catalogsundertaker_ngi.exe",
+      "data/drives/e/sys/bin/ncdutils_ngi.dll"
+    ],
+    "2000a2af": [
+      "data/drives/c/sys/install/sisregistry/2000a2af/00000000.reg",
+      "data/drives/c/sys/install/sisregistry/2000a2af/00000000_0000.ctl",
+      "data/drives/e/resource/apps/ngiwebkit.mbm",
+      "data/drives/e/resource/apps/ngiwebkiticons.mif",
+      "data/drives/e/resource/ngihtml4.css",
+      "data/drives/e/resource/ngiquirks.css",
+      "data/drives/e/resource/ngitoolbar.rsc",
+      "data/drives/e/resource/ngiwebkit.rsc",
+      "data/drives/e/sys/bin/ngibrowsercache.dll",
+      "data/drives/e/sys/bin/ngibrowserengine.dll",
+      "data/drives/e/sys/bin/ngihistoryprovider.dll",
+      "data/drives/e/sys/bin/ngijavascriptcore.dll",
+      "data/drives/e/sys/bin/ngimemman.dll",
+      "data/drives/e/sys/bin/ngipagescaler.dll",
+      "data/drives/e/sys/bin/ngitoolbar.dll",
+      "data/drives/e/sys/bin/ngiwebcore.dll"
+    ],
+    "2000f866": [
+      "data/drives/c/sys/install/sisregistry/2000f866/00000000.reg",
+      "data/drives/c/sys/install/sisregistry/2000f866/00000000_0000.ctl"
+    ]
+  },
+  "files": {
+    "data/drives/c/data/n-gage/sai/appinfo.sai": {
+      "bytes": 17,
+      "sha256": "061fdba4bf46e5fd0368d9defa76eb27054e1ad6d061df7b7a86c906de1e5c01"
+    },
+    "data/drives/c/private/10003a3f/import/apps/accontrol_reg.rsc": {
+      "bytes": 97,
+      "sha256": "8e65a215110a91c81501f957fb116787409969253642cc289076d1ad738fe91f"
+    },
+    "data/drives/c/private/10003a3f/import/apps/ngiinstaller_reg.rsc": {
+      "bytes": 178,
+      "sha256": "edb34b7099e0e98846eeee6f660f06dc1c765b6ef612781c7cf6ed9cc5eaa435"
+    },
+    "data/drives/c/private/101f875a/import/[20003b78].rsc": {
+      "bytes": 62,
+      "sha256": "21bb228b96767b5c100ea5876167437b83f5c200f2befbb0f3a5a8161b4c111a"
+    },
+    "data/drives/c/private/10202be9/20008bb1.txt": {
+      "bytes": 2580,
+      "sha256": "0280d2e402e9f5d47be10c513a93b9ab9a7cb3bf6da5234ee7040bf76df724d3"
+    },
+    "data/drives/c/private/10202be9/20008bb3.txt": {
+      "bytes": 2292,
+      "sha256": "259d9622e0db267d6f7f3ca4d7491bb8b244532be6e30f6c2a8834b7c4a6ff61"
+    },
+    "data/drives/c/private/2000106c/backup_registration.xml": {
+      "bytes": 254,
+      "sha256": "6e48a77f6e4b3fa1ed89afc81ed3db42c284d23feeeda4fa3e6126cde16a13d5"
+    },
+    "data/drives/c/private/2000106c/config.xml": {
+      "bytes": 484,
+      "sha256": "fe02d6abb574c25647f183bb26c5f1ad76770a97716df8f19bc8c5dad12f9511"
+    },
+    "data/drives/c/private/20003b85/gtmdconfig.txt": {
+      "bytes": 156,
+      "sha256": "b573c44279047f7ab8987bf2d57be61eec041d75caa2b575bf31d42fdccba6e5"
+    },
+    "data/drives/c/private/20003b86/aeconfiguration.txt": {
+      "bytes": 107,
+      "sha256": "0ec4d2387f4aa1175a7a84ffd346d1ce217066540d56b6b483c8c4f996424f41"
+    },
+    "data/drives/c/private/20003b86/caurl.txt": {
+      "bytes": 72,
+      "sha256": "615b8718741ce615793188a801961b4338d7fc5f3d81008ced8f2e5770acd9c5"
+    },
+    "data/drives/c/private/20003b86/ciurl.txt": {
+      "bytes": 75,
+      "sha256": "36699662854b07c3c720f02f1a5d79681fd0a710806403f00dea58dc0b09b903"
+    },
+    "data/drives/c/private/20003b86/retailerid.txt": {
+      "bytes": 6,
+      "sha256": "8d969eef6ecad3c29a3a629280e686cf0c3f5d5a86aff3ca12020c923adc6c92"
+    },
+    "data/drives/c/private/20007b38/deviceclass/deviceclass": {
+      "bytes": 4,
+      "sha256": "08efea1c0957a5a1fe019e6edb21fdc9fbe5de2213487eab7a05e06eca1c9784"
+    },
+    "data/drives/c/private/20007b39/welcmsg/welcmsg01.txt": {
+      "bytes": 123,
+      "sha256": "dbf330884d33f320cc072ac0fb4983b0e6f1544b32db383e1ae125ad2649d4e1"
+    },
+    "data/drives/c/private/20007b39/welcmsg/welcmsg02.txt": {
+      "bytes": 124,
+      "sha256": "7f36a1a6e7ca8e5d6fc1aec631c735c9fb68526b5d680e0beea35984dbe106a8"
+    },
+    "data/drives/c/private/20007b39/welcmsg/welcmsg03.txt": {
+      "bytes": 124,
+      "sha256": "9ed8e5598172ef83d83b5f349321d6cb54e59fe1d524f303cd6cc68747265fd5"
+    },
+    "data/drives/c/private/20007b39/welcmsg/welcmsg04.txt": {
+      "bytes": 117,
+      "sha256": "b69bf953485c388cd4372743446863dda3431dccf811acc00ccb38055dcf3f8d"
+    },
+    "data/drives/c/private/20007b39/welcmsg/welcmsg05.txt": {
+      "bytes": 124,
+      "sha256": "8bacd0f792f7352aa1be9269faa71208b09d22c25c94be8a298c278bfc49d7b4"
+    },
+    "data/drives/c/private/20007b39/welcmsg/welcmsg06.txt": {
+      "bytes": 123,
+      "sha256": "dbf330884d33f320cc072ac0fb4983b0e6f1544b32db383e1ae125ad2649d4e1"
+    },
+    "data/drives/c/private/20007b39/welcmsg/welcmsg07.txt": {
+      "bytes": 123,
+      "sha256": "dbf330884d33f320cc072ac0fb4983b0e6f1544b32db383e1ae125ad2649d4e1"
+    },
+    "data/drives/c/private/20007b39/welcmsg/welcmsg08.txt": {
+      "bytes": 123,
+      "sha256": "dbf330884d33f320cc072ac0fb4983b0e6f1544b32db383e1ae125ad2649d4e1"
+    },
+    "data/drives/c/private/20007b39/welcmsg/welcmsg09.txt": {
+      "bytes": 123,
+      "sha256": "dbf330884d33f320cc072ac0fb4983b0e6f1544b32db383e1ae125ad2649d4e1"
+    },
+    "data/drives/c/private/20007b39/welcmsg/welcmsg13.txt": {
+      "bytes": 123,
+      "sha256": "dbf330884d33f320cc072ac0fb4983b0e6f1544b32db383e1ae125ad2649d4e1"
+    },
+    "data/drives/c/private/20007b39/welcmsg/welcmsg16.txt": {
+      "bytes": 193,
+      "sha256": "0f2551e7f57a48b2346cb256df078ab590ba27ad9b1d635f6b82ca4e80f5a556"
+    },
+    "data/drives/c/private/20007b39/welcmsg/welcmsg18.txt": {
+      "bytes": 123,
+      "sha256": "dbf330884d33f320cc072ac0fb4983b0e6f1544b32db383e1ae125ad2649d4e1"
+    },
+    "data/drives/c/private/20007b39/welcmsg/welcmsg27.txt": {
+      "bytes": 123,
+      "sha256": "dbf330884d33f320cc072ac0fb4983b0e6f1544b32db383e1ae125ad2649d4e1"
+    },
+    "data/drives/c/private/20007b39/welcmsg/welcmsg29.txt": {
+      "bytes": 195,
+      "sha256": "bb96e188f37a03470887bc4bdf69da788c9846929d27ee452eb2496481a07186"
+    },
+    "data/drives/c/private/20007b39/welcmsg/welcmsg30.txt": {
+      "bytes": 195,
+      "sha256": "bb96e188f37a03470887bc4bdf69da788c9846929d27ee452eb2496481a07186"
+    },
+    "data/drives/c/private/20007b39/welcmsg/welcmsg31.txt": {
+      "bytes": 198,
+      "sha256": "d00ded650030c568949a5807c731e632f7b81a53b0debd4ff3b39dc6208163ee"
+    },
+    "data/drives/c/resource/apps/accontrol.rsc": {
+      "bytes": 126,
+      "sha256": "b461f644e31bbbfe978f95e4770d3ebc6c852758c8eb521c5b1e5826478e1671"
+    },
+    "data/drives/c/resource/apps/ngiinstaller.rsc": {
+      "bytes": 34,
+      "sha256": "704146690fbef8f8f134109da315511c6f8bd142d5571ec1967a72f861ce4f74"
+    },
+    "data/drives/c/resource/apps/ngiinstaller_loc.rsc": {
+      "bytes": 86,
+      "sha256": "2e5bc937794d070814f3c1f43169f5c9b76a96100aca6cd9fcf68a53ea963498"
+    },
+    "data/drives/c/sys/bin/accontrol.exe": {
+      "bytes": 10532,
+      "sha256": "f5d6b79dad1138226717d2952dd80bcba7faf4f2199f5d004339568f55625135"
+    },
+    "data/drives/c/sys/bin/libstdcpp.dll": {
+      "bytes": 110946,
+      "sha256": "183d5f446b4a9b922350dcb9a966261b7c005269fd4587385f0cf4f373ce6b81"
+    },
+    "data/drives/c/sys/bin/ngidrmclipplaybackserver.exe": {
+      "bytes": 2706,
+      "sha256": "2aa755b043f7d98c918e487d65bad692bf7af40a046770faa2779968d42bd2f5"
+    },
+    "data/drives/c/sys/bin/ngiinstaller.dll": {
+      "bytes": 22674,
+      "sha256": "eca2174031e183d3dfa70317de5464755a281cf374d539e87b755b9955019e28"
+    },
+    "data/drives/c/sys/bin/ngiinstaller.exe": {
+      "bytes": 6621,
+      "sha256": "3c34964e3bef3b20e9e051333e6ba2677b436f93016b210380d6885c5868c05f"
+    },
+    "data/drives/c/sys/install/sisregistry/101f978e/00000000.reg": {
+      "bytes": 295,
+      "sha256": "8f79ab5acb034b9effb0c85ab24c8702e741d0b1a430cd3d1562c4472c6313f3"
+    },
+    "data/drives/c/sys/install/sisregistry/101f978e/00000000_0000.ctl": {
+      "bytes": 2976,
+      "sha256": "e4d0262fe6bc06d26ddd1e93313d30f8af538744fa6eb080bc9b02096f3998b6"
+    },
+    "data/drives/c/sys/install/sisregistry/10202be9/2b386f20.reg": {
+      "bytes": 299,
+      "sha256": "3d059eea03569d5c4136ba400dd918b8aa72b3973b5f44aae04f706a89af88a7"
+    },
+    "data/drives/c/sys/install/sisregistry/10202be9/2b386f20_0000.ctl": {
+      "bytes": 2984,
+      "sha256": "d06c8f10697d9e4da7de43384bc97cd99d1642b6a5681464d6fa9a242fb83c0a"
+    },
+    "data/drives/c/sys/install/sisregistry/10202be9/2b387260.reg": {
+      "bytes": 382,
+      "sha256": "b273cd23267d5a510791673c3e46bbfa5d7a9319647d492251504c5d08ba7d77"
+    },
+    "data/drives/c/sys/install/sisregistry/10202be9/2b387260_0000.ctl": {
+      "bytes": 3692,
+      "sha256": "d27ff954cc8faa7d52e919fd51106f0a92f0bd162ee66e51eee9561f2720a176"
+    },
+    "data/drives/c/sys/install/sisregistry/102755aa/00000000.reg": {
+      "bytes": 2155,
+      "sha256": "2fd1a3f63cc3f2383c689de4bd7851e1ddf05a8eb4a673340aa649215a68d10f"
+    },
+    "data/drives/c/sys/install/sisregistry/102755aa/00000000_0000.ctl": {
+      "bytes": 9008,
+      "sha256": "1874c7444f3c1f8bece5a65695790fdb0a893f80b0a114f0a235056d202c5619"
+    },
+    "data/drives/c/sys/install/sisregistry/10282872/00000000.reg": {
+      "bytes": 294,
+      "sha256": "8b6af526b42e056199960e104a505993cec0628d37911974292abe39565a3aa4"
+    },
+    "data/drives/c/sys/install/sisregistry/10282872/00000000_0000.ctl": {
+      "bytes": 3204,
+      "sha256": "5faab6ed4f3c2dbf1d241eaf1f9842476c710eb462bd68c67bbd344d94e9ebe1"
+    },
+    "data/drives/c/sys/install/sisregistry/10282cea/00000000.reg": {
+      "bytes": 287,
+      "sha256": "9b9c6bab3b9f370f12b23a8932ac7cacfc1cbf87da8d616c9ae66fc65f4f86d9"
+    },
+    "data/drives/c/sys/install/sisregistry/10282cea/00000000_0000.ctl": {
+      "bytes": 2960,
+      "sha256": "78107e04cf73d14ac3e5be8a65fd26c549ca7b4da670f9ba96d500e076a735be"
+    },
+    "data/drives/c/sys/install/sisregistry/2000106c/00000000.reg": {
+      "bytes": 2147,
+      "sha256": "6581b55c5202604785445c5e8230149d4151beec97ac8aec37cfc2f9e832f46c"
+    },
+    "data/drives/c/sys/install/sisregistry/2000106c/00000000_0000.ctl": {
+      "bytes": 6612,
+      "sha256": "8f865c05cdcac4b3faa75ad87771f2aee0457eb430ef814cbb1b87bda9fb8144"
+    },
+    "data/drives/c/sys/install/sisregistry/20003b78/00000000.reg": {
+      "bytes": 17153,
+      "sha256": "d5348604971d90af074ff289e1457a3e80a57fb9543af21bf80e8f2e85331ee7"
+    },
+    "data/drives/c/sys/install/sisregistry/20003b78/00000000_0000.ctl": {
+      "bytes": 255396,
+      "sha256": "9f08cbb98c3209af26a54ecde155f2bd67f36f8d4d982045b0e945ffc7310bb6"
+    },
+    "data/drives/c/sys/install/sisregistry/20007b38/00000000.reg": {
+      "bytes": 739,
+      "sha256": "2fed42718a3a6defa45b01428c528e7cad7ecc964293fa2badedcfff70b568b4"
+    },
+    "data/drives/c/sys/install/sisregistry/20007b38/00000000_0000.ctl": {
+      "bytes": 4328,
+      "sha256": "a3d6880e2d9512988719841f2479c4d45c2b21c94299675c282f444d96563c46"
+    },
+    "data/drives/c/sys/install/sisregistry/20008554/00000000.reg": {
+      "bytes": 958,
+      "sha256": "10abadc823ff59fbe5b8660a2dcb190c96410e6d143818381e416b2009f9c3b3"
+    },
+    "data/drives/c/sys/install/sisregistry/20008554/00000000_0000.ctl": {
+      "bytes": 4272,
+      "sha256": "705a7073c4f8405830aa9cbacb43d60ead2b412a979b45203e566a118d373e20"
+    },
+    "data/drives/c/sys/install/sisregistry/2000a2af/00000000.reg": {
+      "bytes": 1315,
+      "sha256": "073472a95f07001d7eacbf228e7c199c63128dcbd2fe7545f3c30fac1c48af03"
+    },
+    "data/drives/c/sys/install/sisregistry/2000a2af/00000000_0000.ctl": {
+      "bytes": 4944,
+      "sha256": "a45e2f882818f1bae048ee8771b66a5337aff97f65afbbd2b0e5194ca23bcf2b"
+    },
+    "data/drives/c/sys/install/sisregistry/2000f866/00000000.reg": {
+      "bytes": 261,
+      "sha256": "ba4adb481264dc37daf8cf0d1bc39d560a50d217c071f7b9c64b908bafd1c696"
+    },
+    "data/drives/c/sys/install/sisregistry/2000f866/00000000_0000.ctl": {
+      "bytes": 9740,
+      "sha256": "d611fb4514c1bcc2c85fb25fd76fc54ce40cc4ddcf5071c8fb9e5e73ed7ec2ba"
+    },
+    "data/drives/e/private/10003a3f/import/apps/ngiplay0x20003b78_reg.rsc": {
+      "bytes": 79,
+      "sha256": "4b91e5ccc45e62774831d5dde73bb40bc15e7e942d1a1a1a0a1fb7e88466c6da"
+    },
+    "data/drives/e/private/10003a3f/import/apps/playserver_reg.rsc": {
+      "bytes": 106,
+      "sha256": "523665c266af141c4d7ad99efa3f8250c1f2c549a9c95e2cfafeffc549a8a235"
+    },
+    "data/drives/e/private/10003a3f/import/apps/servicemanagerserver_reg.rsc": {
+      "bytes": 82,
+      "sha256": "1c5b91cb9ccba05f87e447e07cad6ec4e5fc6a6f9a88998beb3d8968c81afd25"
+    },
+    "data/drives/e/private/2000106c/authserviceconfig.xml": {
+      "bytes": 247,
+      "sha256": "c00b006eb4b492a03df908b67b827d049a0af4dcd8671d081b2f9a25ca95c514"
+    },
+    "data/drives/e/private/2000106c/impsserviceconfig.xml": {
+      "bytes": 230,
+      "sha256": "91312330f83e33afdd8235be2caa03f32ff5559b14dd2b7ecd68c45b1a4d20b1"
+    },
+    "data/drives/e/private/20003b78/backup_registration.xml": {
+      "bytes": 213,
+      "sha256": "bda36929ff527aea9c50cba44d03b8fb9d97d6b6cdc0775f11a7ef1f23ea79c8"
+    },
+    "data/drives/e/private/20003b78/banner.mbm": {
+      "bytes": 37090,
+      "sha256": "3b9d1a086bb9bd0afb48b2116524c8ffbd243c9bbccd1745027de9340d524d93"
+    },
+    "data/drives/e/private/20003b78/n-gage_flux320.3gp": {
+      "bytes": 209357,
+      "sha256": "3505c325ff434ad1994571f4e23752ccb4d0d0a00c10f3a7b015b39f9cf9272c"
+    },
+    "data/drives/e/private/20003b78/playhelp01.xml": {
+      "bytes": 24730,
+      "sha256": "0e84ea858e826117bda8d63820e2ae2009190d245edebe3d8746d5bd90a9c649"
+    },
+    "data/drives/e/private/20003b78/playhelp02.xml": {
+      "bytes": 28034,
+      "sha256": "4228bd459c8906b14b397df29fadfd08e5738bfe429a8d3b10343435a2afecd9"
+    },
+    "data/drives/e/private/20003b78/playhelp03.xml": {
+      "bytes": 28701,
+      "sha256": "7b8ded138348fe93f54bcaf198628996596678a8e0defadc2b6c7cfc4d1c5d88"
+    },
+    "data/drives/e/private/20003b78/playhelp04.xml": {
+      "bytes": 26421,
+      "sha256": "7ca76afcdaf9865886e6a226c603a8896808295c32ef0e2c510ca3bc18484f97"
+    },
+    "data/drives/e/private/20003b78/playhelp05.xml": {
+      "bytes": 28257,
+      "sha256": "e5550acfab5fbddc5d4ab0ab39d94fa8d3ca07a58b02bf9d75bf78be1d209334"
+    },
+    "data/drives/e/private/20003b78/playhelp06.xml": {
+      "bytes": 24730,
+      "sha256": "0e84ea858e826117bda8d63820e2ae2009190d245edebe3d8746d5bd90a9c649"
+    },
+    "data/drives/e/private/20003b78/playhelp07.xml": {
+      "bytes": 24730,
+      "sha256": "0e84ea858e826117bda8d63820e2ae2009190d245edebe3d8746d5bd90a9c649"
+    },
+    "data/drives/e/private/20003b78/playhelp08.xml": {
+      "bytes": 24730,
+      "sha256": "0e84ea858e826117bda8d63820e2ae2009190d245edebe3d8746d5bd90a9c649"
+    },
+    "data/drives/e/private/20003b78/playhelp09.xml": {
+      "bytes": 24730,
+      "sha256": "0e84ea858e826117bda8d63820e2ae2009190d245edebe3d8746d5bd90a9c649"
+    },
+    "data/drives/e/private/20003b78/playhelp13.xml": {
+      "bytes": 24730,
+      "sha256": "0e84ea858e826117bda8d63820e2ae2009190d245edebe3d8746d5bd90a9c649"
+    },
+    "data/drives/e/private/20003b78/playhelp16.xml": {
+      "bytes": 34769,
+      "sha256": "618dd2e9dce62bcd0657907a09507e3cf6bc579186541fd38a7b2e205c59f541"
+    },
+    "data/drives/e/private/20003b78/playhelp18.xml": {
+      "bytes": 24730,
+      "sha256": "0e84ea858e826117bda8d63820e2ae2009190d245edebe3d8746d5bd90a9c649"
+    },
+    "data/drives/e/private/20003b78/playhelp27.xml": {
+      "bytes": 24730,
+      "sha256": "0e84ea858e826117bda8d63820e2ae2009190d245edebe3d8746d5bd90a9c649"
+    },
+    "data/drives/e/private/20003b78/playhelp29.xml": {
+      "bytes": 24848,
+      "sha256": "11f8ae12ff87dffd4f8cee2586e678cb5e0629eccdc311a40b07edfc1401a525"
+    },
+    "data/drives/e/private/20003b78/playhelp30.xml": {
+      "bytes": 24777,
+      "sha256": "4aa9014da281047bac409b44a144818c2539e739060200286e5f01a1319ce8bc"
+    },
+    "data/drives/e/private/20003b78/playhelp31.xml": {
+      "bytes": 24870,
+      "sha256": "b6758d68a14f948f729efd779b693f853edf0d28f2b616263f10435a1bf4fb3d"
+    },
+    "data/drives/e/private/20003b85/backup_registration.xml": {
+      "bytes": 213,
+      "sha256": "bda36929ff527aea9c50cba44d03b8fb9d97d6b6cdc0775f11a7ef1f23ea79c8"
+    },
+    "data/drives/e/private/20003b86/backup_registration.xml": {
+      "bytes": 213,
+      "sha256": "bda36929ff527aea9c50cba44d03b8fb9d97d6b6cdc0775f11a7ef1f23ea79c8"
+    },
+    "data/drives/e/private/20007b39/arena/arena.amr": {
+      "bytes": 880,
+      "sha256": "48aa0e2d939c48a4bd772a4df9045d9af64503754c940ea68ae35d50c4cbc124"
+    },
+    "data/drives/e/private/20007b39/arena/config.xml": {
+      "bytes": 3379,
+      "sha256": "c68c8fd98a382f3d6615c9edcf7247b992778194d79dce70d024ed6f2c098e1b"
+    },
+    "data/drives/e/private/20007b39/arena/game.amr": {
+      "bytes": 55,
+      "sha256": "3a6c1cc2b8082f82afba22bad5e14a57c2034d43194c8bbe4147eaa45f5c064a"
+    },
+    "data/drives/e/private/20007b39/arena/game.rsc": {
+      "bytes": 118,
+      "sha256": "f1a4b6ec4ff95ae9ac7cb6ccbe090622a3d9118bb780f0ff63b3918da07c8d45"
+    },
+    "data/drives/e/private/20007b39/backup_registration.xml": {
+      "bytes": 302,
+      "sha256": "9ea6cca0db90c33b395f6f60886e762de26ff841f1e0dd1319bbd294f536962f"
+    },
+    "data/drives/e/private/20007b39/images/user/defaultusericon.mbm": {
+      "bytes": 5145,
+      "sha256": "a4f0dbfd7d6f3abb965a64e9e77806d8a888f216f1eb8f4256fc79fb907248a2"
+    },
+    "data/drives/e/private/2000854e/backup_registration.xml": {
+      "bytes": 398,
+      "sha256": "75442d3c7154efc376df5ab280bc34a580255202888b7c5aa60891cdbff8379d"
+    },
+    "data/drives/e/private/2000854e/config.xml": {
+      "bytes": 312,
+      "sha256": "7e8bcb68dd9421a8c1bd9af1301189123c2675c74061cbac5e9c0570fb1a2f3a"
+    },
+    "data/drives/e/resource/apps/nafruntime/aamloginui.mbm": {
+      "bytes": 91897,
+      "sha256": "074bea36318dd1cdb754b26c92c1601c39f5dc694e1f696fe0969e4be04b5d5f"
+    },
+    "data/drives/e/resource/apps/nafruntime/aamloginui.mif": {
+      "bytes": 704,
+      "sha256": "f65ebc30f0a9cdad80a510c4c2f4c75e0d2ccc65c6f8647bd73c8c1cfc1d32ea"
+    },
+    "data/drives/e/resource/apps/nafruntime/aamplaynowstr.r01": {
+      "bytes": 5105,
+      "sha256": "82dfb69b1c42ddb6f7e5635a9010c5506180ca0e5cf653a05153b68e7858277a"
+    },
+    "data/drives/e/resource/apps/nafruntime/aamplaynowstr.r02": {
+      "bytes": 5549,
+      "sha256": "1486d6b42b19b263a945a65548ce2f402879342f3b403e1ca44653c5818f35de"
+    },
+    "data/drives/e/resource/apps/nafruntime/aamplaynowstr.r03": {
+      "bytes": 5484,
+      "sha256": "a5d446bf66b8e71cb0618d94eca1763b466ca55ec281c59c0057722823d44337"
+    },
+    "data/drives/e/resource/apps/nafruntime/aamplaynowstr.r04": {
+      "bytes": 5473,
+      "sha256": "38e0da20614d9959f983dc26fa53ecd0b590463adff93054021962cf14358ede"
+    },
+    "data/drives/e/resource/apps/nafruntime/aamplaynowstr.r05": {
+      "bytes": 5308,
+      "sha256": "f087415092060f5bc8e994b12d115f44e9199c4b7f84e19dbf443da2f60dfe4f"
+    },
+    "data/drives/e/resource/apps/nafruntime/aamplaynowstr.r16": {
+      "bytes": 5292,
+      "sha256": "9bb5e1a12b84a9490c86fe0f3cf4e51f0947345bfc4e94967e252bf8deff28e7"
+    },
+    "data/drives/e/resource/apps/nafruntime/aamplaynowstr.r29": {
+      "bytes": 4552,
+      "sha256": "cf0c02faaace40078053804cba1a3f6158aa72a845b60b1c968467e5f0aa9750"
+    },
+    "data/drives/e/resource/apps/nafruntime/aamplaynowstr.r30": {
+      "bytes": 4552,
+      "sha256": "dc6f1e29270561404cfdae039db182ae87f05efc1ab364952ac152208a091262"
+    },
+    "data/drives/e/resource/apps/nafruntime/aamplaynowstr.r31": {
+      "bytes": 4519,
+      "sha256": "5c4abff9730f8e48d2ebc365fc963c578ce681a28cf159dc121b0dc0f28487c5"
+    },
+    "data/drives/e/resource/apps/nafruntime/aamplaynowstr.rsc": {
+      "bytes": 5105,
+      "sha256": "82dfb69b1c42ddb6f7e5635a9010c5506180ca0e5cf653a05153b68e7858277a"
+    },
+    "data/drives/e/resource/apps/nafruntime/ngiaamloginui.rsc": {
+      "bytes": 14380,
+      "sha256": "f894ee70c927f549d29ed96cf6cef4f4bf003ab9291f96b8bd925ebcd872a01b"
+    },
+    "data/drives/e/resource/apps/nafruntime/ngiaamplaynowui.rsc": {
+      "bytes": 24271,
+      "sha256": "436909c18e8fde7f7456fe667cf02ecd170869496711f0e38d9c464569b3ccc5"
+    },
+    "data/drives/e/resource/apps/nafruntime/strings.r01": {
+      "bytes": 7189,
+      "sha256": "e34716d116d34c7845d589012e354d64918a2cb412bb9c6e0e9fa70debe5e09d"
+    },
+    "data/drives/e/resource/apps/nafruntime/strings.r02": {
+      "bytes": 7889,
+      "sha256": "aa89ed5d8892528a749e846be0e250e3a70d2ce3b1dda9880662de23560bfbef"
+    },
+    "data/drives/e/resource/apps/nafruntime/strings.r03": {
+      "bytes": 7828,
+      "sha256": "cdc5ca3c172817eb508defdda11a69f6f122d406e2ba013a164843cf499bb903"
+    },
+    "data/drives/e/resource/apps/nafruntime/strings.r04": {
+      "bytes": 7796,
+      "sha256": "18fe5f4b964b23f02b4b2d6a6d2cf1d517748ae40e88feb0f932fbbf54f1a21a"
+    },
+    "data/drives/e/resource/apps/nafruntime/strings.r05": {
+      "bytes": 7534,
+      "sha256": "cfdb705f048d0f966231f675d1344588709726092f786052625800a9072cab7a"
+    },
+    "data/drives/e/resource/apps/nafruntime/strings.r16": {
+      "bytes": 7668,
+      "sha256": "35337a31de4a6eb095071854991f55983e9e6938ce9568336919f83866bce8e4"
+    },
+    "data/drives/e/resource/apps/nafruntime/strings.r29": {
+      "bytes": 5992,
+      "sha256": "ad8df722fcd284df9febaf36bde8881ee3ed714b8f5e30a66d0854e3efd00768"
+    },
+    "data/drives/e/resource/apps/nafruntime/strings.r30": {
+      "bytes": 5914,
+      "sha256": "d516160991762b6a44d1a28723383fc59191d3475be5c8613dcce752bbf02932"
+    },
+    "data/drives/e/resource/apps/nafruntime/strings.r31": {
+      "bytes": 5964,
+      "sha256": "92afabc00c6f3d34e77a7700a2b21adbba163a2fc4dbcb70ba31d5d34381d5e8"
+    },
+    "data/drives/e/resource/apps/nafruntime/strings.rsc": {
+      "bytes": 7189,
+      "sha256": "e34716d116d34c7845d589012e354d64918a2cb412bb9c6e0e9fa70debe5e09d"
+    },
+    "data/drives/e/resource/apps/ngiplay0x20003b78.mif": {
+      "bytes": 1586,
+      "sha256": "175e66b947a7c21b49813e1172a5efdfe66a4a81cf1c0e940ca9a64680cae309"
+    },
+    "data/drives/e/resource/apps/ngiplay0x20003b78.r01": {
+      "bytes": 29461,
+      "sha256": "c80f8742da8d85c9812f967a9a4720de43e97c851244c9e8f8f4c2205c609234"
+    },
+    "data/drives/e/resource/apps/ngiplay0x20003b78.r02": {
+      "bytes": 34232,
+      "sha256": "9524faf75153b39268c3fb0f2ad6ee40ba584707b80ddc3e8272eacb2deea097"
+    },
+    "data/drives/e/resource/apps/ngiplay0x20003b78.r03": {
+      "bytes": 33624,
+      "sha256": "bb09fd77da1e5260a8546b34f2cda0eb5d32699b5553d207cabc4c123748fb99"
+    },
+    "data/drives/e/resource/apps/ngiplay0x20003b78.r04": {
+      "bytes": 33222,
+      "sha256": "b17a6addb343f674ecb2d7cd0bced428d79635dd7dee90e2d1972c64f341f23e"
+    },
+    "data/drives/e/resource/apps/ngiplay0x20003b78.r05": {
+      "bytes": 32926,
+      "sha256": "65ddace3a87e6b429f9f805362dcd14a8f0f3d0ae38c8287104ef34d2626782e"
+    },
+    "data/drives/e/resource/apps/ngiplay0x20003b78.r06": {
+      "bytes": 28754,
+      "sha256": "434b62f7862d46f04d260a85a75be12e288604fd0ad440dbcb76c26c6674670f"
+    },
+    "data/drives/e/resource/apps/ngiplay0x20003b78.r07": {
+      "bytes": 28746,
+      "sha256": "aea45c8a4bf88a6345303b3a3faf012e1b2f03f7aca641036d4545587106923d"
+    },
+    "data/drives/e/resource/apps/ngiplay0x20003b78.r08": {
+      "bytes": 28745,
+      "sha256": "9f30bf56066de250e09956b069218cc0d832a914250784efc38bfdd00f9e5cec"
+    },
+    "data/drives/e/resource/apps/ngiplay0x20003b78.r09": {
+      "bytes": 28654,
+      "sha256": "6cc0f64f5fe5c0e539ea818b9e187a92f90eb31639aca11fef769de5956fb027"
+    },
+    "data/drives/e/resource/apps/ngiplay0x20003b78.r13": {
+      "bytes": 29245,
+      "sha256": "45226a9480d4b46ea6bcbc7ed91dd7fa0feacb14e3cff9c50b9bb65206e0383f"
+    },
+    "data/drives/e/resource/apps/ngiplay0x20003b78.r16": {
+      "bytes": 31240,
+      "sha256": "4352b365878215d9d9b4613ca4e78d8d421bcad89a811d08599106550a2eec01"
+    },
+    "data/drives/e/resource/apps/ngiplay0x20003b78.r18": {
+      "bytes": 28910,
+      "sha256": "ebc7a4020215bf70ed65751a5e91a5dfb3a13e7271229eb41a3b596a758c3382"
+    },
+    "data/drives/e/resource/apps/ngiplay0x20003b78.r27": {
+      "bytes": 29322,
+      "sha256": "d64888cedbe64918856cf3dc1991cab5f449dababb8d5bc0299c5852eb426ddf"
+    },
+    "data/drives/e/resource/apps/ngiplay0x20003b78.r29": {
+      "bytes": 20262,
+      "sha256": "0d3af823691a592260218414c373f50cc1e08c36b561084495a12addc91091ba"
+    },
+    "data/drives/e/resource/apps/ngiplay0x20003b78.r30": {
+      "bytes": 20540,
+      "sha256": "7c1dd9bfc1b1755e20f610f04074f61a7c20f87c8d9562e76330d4baddf3344d"
+    },
+    "data/drives/e/resource/apps/ngiplay0x20003b78.r31": {
+      "bytes": 19933,
+      "sha256": "db3bfacb7b76d300f139342dd8e9709909d99df6b4cad7446ece7d39257f076c"
+    },
+    "data/drives/e/resource/apps/ngiwebkit.mbm": {
+      "bytes": 7730,
+      "sha256": "33a63f92bae6d83eacf7fb96d8a3b321d64b422fc76eeb93a52b582d088036f7"
+    },
+    "data/drives/e/resource/apps/ngiwebkiticons.mif": {
+      "bytes": 16534,
+      "sha256": "2fafe3879436d38a5ffd9344e6f69117cd096828b2753625370f3c852f572e79"
+    },
+    "data/drives/e/resource/apps/playarenaimages.mbm": {
+      "bytes": 61054,
+      "sha256": "3a4ae2626aca98625dbbc37f188c6d40d2430ac56e2aaa312a8db23dd7f08a53"
+    },
+    "data/drives/e/resource/apps/playcommon.mbm": {
+      "bytes": 380730,
+      "sha256": "c28e6d7a3d8e36a320cb366a85945a1fd6c1e04a1d82e26cf355a6ea613bafe6"
+    },
+    "data/drives/e/resource/apps/showroom.mbm": {
+      "bytes": 4751,
+      "sha256": "f2ab911099fc05f8b57cb09fda5a9437cd2c5a65e3e235c3a92517bc092c5519"
+    },
+    "data/drives/e/resource/ngihtml4.css": {
+      "bytes": 8222,
+      "sha256": "6b97d0e8891823141a80536e331ed6606d9e9f7d05a5b8ba0223d866eb07330c"
+    },
+    "data/drives/e/resource/ngiquirks.css": {
+      "bytes": 798,
+      "sha256": "49878d628c4503fb240a59275d081b580caa6f8ff4fc5aadc9de350e036c737b"
+    },
+    "data/drives/e/resource/ngitoolbar.rsc": {
+      "bytes": 249,
+      "sha256": "2e008b80b46c45d35948746e398f3ecd8bed04a2cab23bf63a534cc57fd3a2a2"
+    },
+    "data/drives/e/resource/ngiwebkit.rsc": {
+      "bytes": 1528,
+      "sha256": "f30e71654e905eda334dc13a8e18e40333973a341cdb58e2c7c43c68ee66a3ff"
+    },
+    "data/drives/e/resource/plugins/20008551.rsc": {
+      "bytes": 78,
+      "sha256": "349072dae89ac7d52956fb771d5199efe51081319e0a2055b29e4dfe8df9708d"
+    },
+    "data/drives/e/sys/bin/20008551.dll": {
+      "bytes": 87237,
+      "sha256": "dd40267253ec40dcc42e2f8ea6bf35339f8774544b03a02734f1b850f0adeb9b"
+    },
+    "data/drives/e/sys/bin/activationengineclient.dll": {
+      "bytes": 2996,
+      "sha256": "fccd7545f6c0c5072d276d12938a90a7171cea462c4dde85c76965b445c59242"
+    },
+    "data/drives/e/sys/bin/acxmlparser.dll": {
+      "bytes": 3896,
+      "sha256": "b49cdcf36f36cd07065810bbc95d611767d40d48139c61d084d34c16d8a207e6"
+    },
+    "data/drives/e/sys/bin/arenaenv.dll": {
+      "bytes": 372,
+      "sha256": "8720a2e397ad66bd2c76cfe31fa3bc4c124dedd051e311369761cf77d13aeab3"
+    },
+    "data/drives/e/sys/bin/caamplaynow2.dll": {
+      "bytes": 70488,
+      "sha256": "ab82c9662ebf900c37f92282449e241796ebb5782d213c78f107f0ab314bdf1d"
+    },
+    "data/drives/e/sys/bin/cafmimageloader2.dll": {
+      "bytes": 8868,
+      "sha256": "ff627bcdca6a6f005ea68d576b74d174670a2c6cfcba8f946bb867a921375786"
+    },
+    "data/drives/e/sys/bin/cafmjabber2.dll": {
+      "bytes": 12960,
+      "sha256": "1027d57bedd4d77326e79ddfd72fd74b12c09d09294b0f4cf032457d1e2ba655"
+    },
+    "data/drives/e/sys/bin/cafmlogin2.dll": {
+      "bytes": 32448,
+      "sha256": "ba6e1ddb30331ae83c4b94e306406ca318db94ee6f23f3940df5120e9ae00e4b"
+    },
+    "data/drives/e/sys/bin/cafmmenumanager2.dll": {
+      "bytes": 28236,
+      "sha256": "66adc9e65ddfaa29932938955effd768d193f114eb64cb0342a2dfb29fa4f279"
+    },
+    "data/drives/e/sys/bin/cafmresourcemanager2.dll": {
+      "bytes": 7292,
+      "sha256": "83add9888b227d0c769288e90aacc105334cb31f1823981bf2914e53ebfbc7c1"
+    },
+    "data/drives/e/sys/bin/catalogsdebug_ngi.dll": {
+      "bytes": 3472,
+      "sha256": "ab05e15e9904a47154527ca1ae7768b3b2ba354601a846ac68453e68e3f7923b"
+    },
+    "data/drives/e/sys/bin/catalogsengine_ngi.dll": {
+      "bytes": 1456,
+      "sha256": "8efe88da145d44da7ec959219f627afd8c1dd8cef9ba08d0c352866f8903aaf3"
+    },
+    "data/drives/e/sys/bin/catalogsserver_ngi.exe": {
+      "bytes": 241928,
+      "sha256": "68b103432b7d390b76a20a33822a4c4fa73f41412c6caf6b72708fcdcf26ba68"
+    },
+    "data/drives/e/sys/bin/catalogsundertaker_ngi.exe": {
+      "bytes": 955,
+      "sha256": "a723c7bba1312724aebae9d8b0908b18c6e0ce6a8569ea60cf0daf56571c7b97"
+    },
+    "data/drives/e/sys/bin/feedslibxml2xmlpp.dll": {
+      "bytes": 165100,
+      "sha256": "26e27e6189c3df663d8933e201e2a5d08d9acde768ba6477041096f0f1817e2c"
+    },
+    "data/drives/e/sys/bin/fmkernel2.dll": {
+      "bytes": 16440,
+      "sha256": "de93d3fddbd18872d9508040d149dbd27b0f5c85a00071c5c82dbc1d29ecd86e"
+    },
+    "data/drives/e/sys/bin/gtmdserver.exe": {
+      "bytes": 12624,
+      "sha256": "ec3fbc1af980fd54c35f4a201bebc5f19fbcd1b2cba29ce7df30f1e939b7c7f3"
+    },
+    "data/drives/e/sys/bin/id3lib.dll": {
+      "bytes": 45828,
+      "sha256": "97c3b6aae5a0542b23ea33aacae29a24b3893ffe969732873ba94dc376aa5c5b"
+    },
+    "data/drives/e/sys/bin/libxmlpp.dll": {
+      "bytes": 11569,
+      "sha256": "51e411930aa71e7998ba112cd69066a080656bccbcee0a28be9cde8ad46bfcc1"
+    },
+    "data/drives/e/sys/bin/naf.dll": {
+      "bytes": 4356,
+      "sha256": "fec33fc6f8b934fc11fecb622cbcb1006c52ec17b86d468b07b3f317513eccff"
+    },
+    "data/drives/e/sys/bin/naf_v3.dll": {
+      "bytes": 50976,
+      "sha256": "2c3192c3cee455c71bab69f6cb1d55e43f26713391acb3583e935df6bdbed31c"
+    },
+    "data/drives/e/sys/bin/nafachievement.dll": {
+      "bytes": 5784,
+      "sha256": "1b28bd48ccd9e394c256b687a70fa59f1bc50a25c31aa6994b878d27ca40014e"
+    },
+    "data/drives/e/sys/bin/nafafutil_v3.dll": {
+      "bytes": 8345,
+      "sha256": "30ff3fa9c2e64bcc2c0c44217e1a1b07e41f00dbaf1f91feff58b4b0fc429923"
+    },
+    "data/drives/e/sys/bin/nafappext_v3.dll": {
+      "bytes": 32332,
+      "sha256": "f918c47eb92980958596c349d66308a9fdb998764f289ab9c38cc596a43c22d5"
+    },
+    "data/drives/e/sys/bin/nafarenabase_v3.dll": {
+      "bytes": 11976,
+      "sha256": "01052e8417c1d9cda5ef880fb69fda9539f2b7f1dd7e1276c3194462400f1ef7"
+    },
+    "data/drives/e/sys/bin/nafassetmgrcli_v3.dll": {
+      "bytes": 15132,
+      "sha256": "fe083ab82303ec5b3659328335d269b5013e4f3f133e56ff7cc6040aff2dc4d9"
+    },
+    "data/drives/e/sys/bin/nafauthcli_v3.dll": {
+      "bytes": 7539,
+      "sha256": "8325378a6ea8254ec326a5a95f6b8e1ec296df1461d3b312b000662e8a149478"
+    },
+    "data/drives/e/sys/bin/nafauthsrvr_v3.dll": {
+      "bytes": 16142,
+      "sha256": "f2af44c2149057fa24aad67dda720af42f195be4e7f4f37dfa07492e0847a504"
+    },
+    "data/drives/e/sys/bin/nafconfig_v3.dll": {
+      "bytes": 6724,
+      "sha256": "32410f9f4afa983b9301b358cfd572eaabd849c9af73412330e8f0f953195923"
+    },
+    "data/drives/e/sys/bin/nafconnectionmanager.dll": {
+      "bytes": 4852,
+      "sha256": "966e949d9fb4ccbe244273a3f96be5b9988bd44a59dbf264bdf57877d7dae6be"
+    },
+    "data/drives/e/sys/bin/naffileutil_v3.dll": {
+      "bytes": 4115,
+      "sha256": "e80f1891fcb03f369c3258a624ba254d25e30f65089bd1771342bffdb058b073"
+    },
+    "data/drives/e/sys/bin/nafgameuserrating.dll": {
+      "bytes": 10836,
+      "sha256": "a96f769f54a4be7e0f49943744093abf0b84f9e2e1d595dcda7b555745bc0296"
+    },
+    "data/drives/e/sys/bin/nafhttpdllrequest_v3.dll": {
+      "bytes": 9661,
+      "sha256": "39fc606cd6b0f6f4ff26dee906b88d0db9c202c956f2294409b1678dfc77d3b4"
+    },
+    "data/drives/e/sys/bin/nafimpscli_v3.dll": {
+      "bytes": 8869,
+      "sha256": "09f96e68ad42a1ebaabd70ab97c772ab50831777d29172499fc232d0b263debe"
+    },
+    "data/drives/e/sys/bin/nafimpssrvr_v3.dll": {
+      "bytes": 17082,
+      "sha256": "945e75cebbb3290bf3977dc24ed84bca02e9433388461f30d3a5141654914171"
+    },
+    "data/drives/e/sys/bin/naflogger_v3.dll": {
+      "bytes": 6376,
+      "sha256": "c3d08749ecdce07dcd2f0f432f5ff3e5b80d4529c8f60e04d7dd94ab2434170a"
+    },
+    "data/drives/e/sys/bin/nafnetutil_v3.dll": {
+      "bytes": 3037,
+      "sha256": "3e3fe11965a708a44223606c4406bcf982943170e5058ec9bf6b3915204e45ce"
+    },
+    "data/drives/e/sys/bin/nafnetworkagentcli_v3.dll": {
+      "bytes": 6165,
+      "sha256": "5977fef92f30b92c8b4f92b1ad4015a64f42dd91f655d18971804d9d6a9f7a49"
+    },
+    "data/drives/e/sys/bin/nafnetworkagentservice_v3.dll": {
+      "bytes": 4721,
+      "sha256": "25ec71aff51b1aaf182e49f9f396076820bb17ab207a7a5cb5af15557ec7b8d8"
+    },
+    "data/drives/e/sys/bin/nafranking_v3.dll": {
+      "bytes": 48192,
+      "sha256": "1484464d75ff33e100fa5f1085c5aa13847516ca47aeb797f0f23957cac39f57"
+    },
+    "data/drives/e/sys/bin/nafsclib_v3.dll": {
+      "bytes": 20533,
+      "sha256": "8989024dc0504d7194f97f125a8305909e728a824034260ee79019035eca9af5"
+    },
+    "data/drives/e/sys/bin/nafscxmlparser_v3.dll": {
+      "bytes": 1245,
+      "sha256": "27827f4da74bfafd92ad4c2611a98472a5b160da5aa92a3630ddc60a716edf23"
+    },
+    "data/drives/e/sys/bin/nafservicemanagercli_v3.dll": {
+      "bytes": 4022,
+      "sha256": "a298712490e39108a7b1b03ec164d21f94c95d3dcd2b1873ab0fbb4bfe78effb"
+    },
+    "data/drives/e/sys/bin/nafservicemanagersrvr_v3.exe": {
+      "bytes": 6142,
+      "sha256": "503e540ba1cfb3599fbb06eba876f228d831c4d19cd56d342111e2b94b2bb806"
+    },
+    "data/drives/e/sys/bin/nafsnapcomm_v3.dll": {
+      "bytes": 46040,
+      "sha256": "882318172ba51cb4c0be7e5660150e7cbd003c992630eafbfdb914cc62f37ef5"
+    },
+    "data/drives/e/sys/bin/nafsnaputil_v3.dll": {
+      "bytes": 48796,
+      "sha256": "7b1626784134f261b6ad27af7d8e3c6e0bd64ffb819adbe485f50405634667ec"
+    },
+    "data/drives/e/sys/bin/nafsustandard_v3.dll": {
+      "bytes": 1106,
+      "sha256": "04631d0a9d545b4709be7ae4decbc9044ff54fe86a11b248aa4c0af52f0bdc2c"
+    },
+    "data/drives/e/sys/bin/nafuserprofile.dll": {
+      "bytes": 42708,
+      "sha256": "f429d32929bd23f4b3303d829a63ed378aa1ea110b9694657ff9e0687708d412"
+    },
+    "data/drives/e/sys/bin/nafxmluiutil_v3.dll": {
+      "bytes": 7668,
+      "sha256": "0a9c1a0301569169e3aa3d88e71f0f049c7ce078ca810a0da6ec840682df4946"
+    },
+    "data/drives/e/sys/bin/nafxmlutil_v3.dll": {
+      "bytes": 5259,
+      "sha256": "0e5c8d32a54a1913e496f29a07d528580b96cf0353a07f8ad15d9d2289acd0a1"
+    },
+    "data/drives/e/sys/bin/ncdutils_ngi.dll": {
+      "bytes": 11143,
+      "sha256": "81da442fc9bacf4b01d5ad1fb446cf4c12e2994d366f3ef086a86d5f5d1bc76c"
+    },
+    "data/drives/e/sys/bin/ngiachievements.dll": {
+      "bytes": 2316,
+      "sha256": "961b449e99931f0b2e6ad96811764592836e7c083dbfff18fd3d2bb8d7b06aaf"
+    },
+    "data/drives/e/sys/bin/ngiafbt.dll": {
+      "bytes": 8172,
+      "sha256": "6417cbdb470dadea66f31e9bc2a371156ea9cf5d262a78d00dab082679ca0492"
+    },
+    "data/drives/e/sys/bin/ngialerts.dll": {
+      "bytes": 8501,
+      "sha256": "2d3fe452d3ab25e3a7aa4b24fd046125115767e429ffda208f7004e1e01f4bf9"
+    },
+    "data/drives/e/sys/bin/ngiarenacontroller.dll": {
+      "bytes": 3120,
+      "sha256": "b25e215e169f03d66e3a4685f4761f968e09f810284579eab6df41a0ef07a7c3"
+    },
+    "data/drives/e/sys/bin/ngiarenaviews.dll": {
+      "bytes": 15872,
+      "sha256": "d6980975e40b523d1559857158e0f828df81272793ee2e743bd040df24295ffe"
+    },
+    "data/drives/e/sys/bin/ngiassetmanager.dll": {
+      "bytes": 5312,
+      "sha256": "4dcec9515583ec9753eae9254fc8fa913eb544562330e36374d0066e515de58e"
+    },
+    "data/drives/e/sys/bin/ngiaudio.dll": {
+      "bytes": 10753,
+      "sha256": "54926ba51354821499f7e71d82ae0265c88d9bd66acd75b0cb92dbe9660024c9"
+    },
+    "data/drives/e/sys/bin/ngiaudiometadata.dll": {
+      "bytes": 4944,
+      "sha256": "5ffe065d97291af43240e43c85b8268ebddf2a4285af5aaae71fcb48222ba67a"
+    },
+    "data/drives/e/sys/bin/ngiaudiometadataserver.exe": {
+      "bytes": 3872,
+      "sha256": "d9f88ff4987335a16c7b80307bbc087954c8093c35f82b56e40c09abe6037991"
+    },
+    "data/drives/e/sys/bin/ngibackbuffer.dll": {
+      "bytes": 46999,
+      "sha256": "53c628ddb0e8926f7fb1f8b33577ed6352ca5b3ebf0b3ab7f6bf3c42ec921af6"
+    },
+    "data/drives/e/sys/bin/ngibitmap.dll": {
+      "bytes": 35482,
+      "sha256": "1c78b2310ae4bab4a70a597be321d90813eda28cab19ac97211db102ae1b2a82"
+    },
+    "data/drives/e/sys/bin/ngibrowsercache.dll": {
+      "bytes": 19105,
+      "sha256": "aa0768786d03fe770ee705065196c4bdef58671b5efb8ddb3af53e69ca67bb33"
+    },
+    "data/drives/e/sys/bin/ngibrowserengine.dll": {
+      "bytes": 161382,
+      "sha256": "d7aa5ece60100d972a0b2ff1107fae368c1775ab316e4fd54f895d16d402173f"
+    },
+    "data/drives/e/sys/bin/ngicamera.dll": {
+      "bytes": 5802,
+      "sha256": "4ba183ae692dc05212616431bf9fb5ea703b6eda01fce16d9a3ca59a4c22a6e8"
+    },
+    "data/drives/e/sys/bin/ngicameramotion.dll": {
+      "bytes": 17592,
+      "sha256": "c054ed42fe316cf7ec0a85842fffad255e91713aca95f294e90349a3b032311d"
+    },
+    "data/drives/e/sys/bin/ngicameramotion2.dll": {
+      "bytes": 18764,
+      "sha256": "1de46572f0f9ccd9b823f38f7f816c4ead423e0104721a7844b76de756be6174"
+    },
+    "data/drives/e/sys/bin/ngidate.dll": {
+      "bytes": 1852,
+      "sha256": "58648ce616aef37d1156254f448a5266c09c023b1bb69b2e4e65c4d07379513c"
+    },
+    "data/drives/e/sys/bin/ngideckcontroller.dll": {
+      "bytes": 7380,
+      "sha256": "41a0a0e6bf7b29e5f1656bcb379807c03c044d12ebd02958e50ace1700c12638"
+    },
+    "data/drives/e/sys/bin/ngideckviews.dll": {
+      "bytes": 27744,
+      "sha256": "cc905e7023f95aedec25ec74c2a279f3909dff8e9f368caa326e18e611ad7222"
+    },
+    "data/drives/e/sys/bin/ngidevicecapabilities.dll": {
+      "bytes": 5626,
+      "sha256": "dfdabc3e17107d720df8b4df53c0164d59dc3eab1e0384369a8535bfcee3bf59"
+    },
+    "data/drives/e/sys/bin/ngifilemanagerfactory_g1.dll": {
+      "bytes": 757724,
+      "sha256": "6b45609f9dceb3007c2e47953ccb8008e207e2203fcfacf462ea037d06f96057"
+    },
+    "data/drives/e/sys/bin/ngifonts.dll": {
+      "bytes": 7703,
+      "sha256": "1737712746e4d2e1a5e00bb541a0c04c187cbc598de77d471403d1d56a8154d8"
+    },
+    "data/drives/e/sys/bin/ngifonts_v2.dll": {
+      "bytes": 8805,
+      "sha256": "b00c7cfb8e98e7d6bc8942acb2bfaf849ba0f04c19cf89aa68616689851a610c"
+    },
+    "data/drives/e/sys/bin/ngifriendscontroller.dll": {
+      "bytes": 17580,
+      "sha256": "134e4abe78d1e27635b4a8cd95eaa2c5e96d3504af3e4709344c45037454cc53"
+    },
+    "data/drives/e/sys/bin/ngifriendsviews.dll": {
+      "bytes": 44912,
+      "sha256": "39921c4aec769c877d64189ce03da575f2d1c2e227b8441fd8acadf655d4b276"
+    },
+    "data/drives/e/sys/bin/ngigamecontext.dll": {
+      "bytes": 1976,
+      "sha256": "f0c4feaa1a1471c1a7033cbd384238df52cf73e9ceb7ecd10f8c1072eacbb0d0"
+    },
+    "data/drives/e/sys/bin/ngigamesaves.dll": {
+      "bytes": 3068,
+      "sha256": "4f2e4fcc3c7007d571ca7f10887ae82e364fd8e84e60e4b1cf5b6bdb14716316"
+    },
+    "data/drives/e/sys/bin/ngigamescontroller.dll": {
+      "bytes": 36768,
+      "sha256": "50140262cd910ca42a9faa2a996b82b8d3863c7f4b1a4674f0e0ff81e2bdce69"
+    },
+    "data/drives/e/sys/bin/ngigamesystemservices.dll": {
+      "bytes": 7004,
+      "sha256": "715479a914e250c99050dbfbc635508e889603d1596ec4e39db6951b573929a9"
+    },
+    "data/drives/e/sys/bin/ngihelpcontroller.dll": {
+      "bytes": 6052,
+      "sha256": "8bc548831af931fa6cae1766a2c8d3a14e2d4fa4e66782e869b381140cce0275"
+    },
+    "data/drives/e/sys/bin/ngihelpviews.dll": {
+      "bytes": 10776,
+      "sha256": "cc5e5adac812c3d3cbb397fc14bb97c8fdfe2e3904db5f9425ab131f6c1d17fe"
+    },
+    "data/drives/e/sys/bin/ngihighlevelaudio.dll": {
+      "bytes": 31184,
+      "sha256": "49a76df4ac8ae544752cca20d15cab3b6ce9cec96adef3342d83269ad39e2f3a"
+    },
+    "data/drives/e/sys/bin/ngihistoryprovider.dll": {
+      "bytes": 8071,
+      "sha256": "8b9a14c035d3994c58b256ccdc3101a5796b2829c102125484402a2b249de460"
+    },
+    "data/drives/e/sys/bin/ngiimages.dll": {
+      "bytes": 11840,
+      "sha256": "483b4b932f59af9db6a54de69eb9ba99feff8f13e470a589013d3d9710485d21"
+    },
+    "data/drives/e/sys/bin/ngiimps.dll": {
+      "bytes": 5484,
+      "sha256": "6c42ae6a8ad73c35594057de1c38789dab267f88436271a85fca712ff54b1910"
+    },
+    "data/drives/e/sys/bin/ngiinput.dll": {
+      "bytes": 8135,
+      "sha256": "fe6e0a85a99c99edf129ad451315da5e5a9b129b16e45286e412731f942bf423"
+    },
+    "data/drives/e/sys/bin/ngiipncontroller.dll": {
+      "bytes": 4180,
+      "sha256": "111d5e62963e83a615830d9740931cdb55bee41f09c9012c1ec557dd34fa3b05"
+    },
+    "data/drives/e/sys/bin/ngijavascriptcore.dll": {
+      "bytes": 140443,
+      "sha256": "d38c9b119b20a2e92954efbba156a5293bdef991143d76cc5b41b6fefda33319"
+    },
+    "data/drives/e/sys/bin/ngilights.dll": {
+      "bytes": 3161,
+      "sha256": "2fda4c6107a2211a31fe79b26c6b1452e25d3d8b5dbca839a4991c81adda05a7"
+    },
+    "data/drives/e/sys/bin/ngilights_v2.dll": {
+      "bytes": 3220,
+      "sha256": "e1e656cd29937eed0640587412a27f0e3376a34908cc24b85bf43a9d2e8bfed9"
+    },
+    "data/drives/e/sys/bin/ngilightserver.exe": {
+      "bytes": 5624,
+      "sha256": "a510a44773dec0a8fd936cb23f9e894a6cf1140d8f12b0424d07988ef4ebe18a"
+    },
+    "data/drives/e/sys/bin/ngilocation.dll": {
+      "bytes": 3456,
+      "sha256": "5a6b991f4386cc2cf2adfa4a2ec6b31fedce1b474d2cf72ac8fb9f7cf2382434"
+    },
+    "data/drives/e/sys/bin/ngilpgs.exe": {
+      "bytes": 1208,
+      "sha256": "db269f28f3232b0f143d80a2dc90655dc04a0b581884e7da74cd8345850f3b5a"
+    },
+    "data/drives/e/sys/bin/ngimemman.dll": {
+      "bytes": 9882,
+      "sha256": "9fc1c39c7897e413897a525413a1bddc3b386a8f14ef110aa5346188f68be7c0"
+    },
+    "data/drives/e/sys/bin/ngimemorymanagement.dll": {
+      "bytes": 11532,
+      "sha256": "6734dcd94412d60fe2e560db1f7769189a2986d87e49f70c0d145ce94ecfac95"
+    },
+    "data/drives/e/sys/bin/ngimessaging.dll": {
+      "bytes": 7319,
+      "sha256": "e5fcd37e11292fac07a07c22e67f57bb25e705b8d882df28d26ed8e197897817"
+    },
+    "data/drives/e/sys/bin/ngimusicvisualization.dll": {
+      "bytes": 3568,
+      "sha256": "010b4a7799220d2d9cfc011ff0569d47b564e1f014fc324ffdb5278d207352dc"
+    },
+    "data/drives/e/sys/bin/ngimusicvisualizationserver.exe": {
+      "bytes": 4304,
+      "sha256": "c56e1680a6295ad25dd8dbd89caf0a41b4c0b384320a33d95b86d0488c4f94b6"
+    },
+    "data/drives/e/sys/bin/nginaf.dll": {
+      "bytes": 11592,
+      "sha256": "22b9d316f19ed062e823e3d90a7373e0bf7d65fda9050954972b8e7bdeb3a9c1"
+    },
+    "data/drives/e/sys/bin/ngiopenglcontrol.dll": {
+      "bytes": 8008,
+      "sha256": "3e226cc3d1203eae0feff0a016198a15147f32fd50b9cb65494de4c56004cbcf"
+    },
+    "data/drives/e/sys/bin/ngipagescaler.dll": {
+      "bytes": 5604,
+      "sha256": "74c0c389d42022b79fe3dcb7d0d76a05f47dc63ec5fb564db8590beb0597ee14"
+    },
+    "data/drives/e/sys/bin/ngiperformancetiming.dll": {
+      "bytes": 1572,
+      "sha256": "9e0c42a6f665f0579f190c6eedb599fdee87c977e750a464201148c643cb3208"
+    },
+    "data/drives/e/sys/bin/ngiplay0x20003b78.exe": {
+      "bytes": 26760,
+      "sha256": "5fd9764032cac4e27c93ecd479f40a2434648a3300be475dff5f9a71a1b20423"
+    },
+    "data/drives/e/sys/bin/ngiplaylogging.dll": {
+      "bytes": 4980,
+      "sha256": "3577195655d8656599f43bebff10355701a7ba88d481a45f9ae7cf194c9fc7a6"
+    },
+    "data/drives/e/sys/bin/ngiprofilecontroller.dll": {
+      "bytes": 20208,
+      "sha256": "73b4d98ad1be0f74bb4cfa48c3867209ef265dee730738d95d357f305fbd8118"
+    },
+    "data/drives/e/sys/bin/ngiprofileviews.dll": {
+      "bytes": 71992,
+      "sha256": "b0cd4b3fc6be699fe546ea9fb8ff870b2e8d2e460197b4a60fb465873fafc289"
+    },
+    "data/drives/e/sys/bin/ngiranking.dll": {
+      "bytes": 7824,
+      "sha256": "79a2b9405e48a6a250dbb5d60e1b429afc3b9919e1fd07d00a4f51624e994539"
+    },
+    "data/drives/e/sys/bin/ngisgi.dll": {
+      "bytes": 3184,
+      "sha256": "9fcfd21ccecb550d6787c698d77a008298d48a48d6dadbfb2080f424beb9e24d"
+    },
+    "data/drives/e/sys/bin/ngishowroomcontroller.dll": {
+      "bytes": 18852,
+      "sha256": "c8f663ee449ba76c744bcb96148dc08ec471a13ce6394c7a4e554507afe65de3"
+    },
+    "data/drives/e/sys/bin/ngisnap.dll": {
+      "bytes": 18940,
+      "sha256": "639322ebe2f79bf65a5b687a25f0189cbf29632f38a0b8a537347bf9ec13f125"
+    },
+    "data/drives/e/sys/bin/ngithemes2.dll": {
+      "bytes": 2542,
+      "sha256": "d8695de2f3ea87035b277a4aa4b9ab49eed7592bb3c62e2e7987613901bc63cf"
+    },
+    "data/drives/e/sys/bin/ngitiming.dll": {
+      "bytes": 2298,
+      "sha256": "ac10f300f6f8f0042245901bb9359373e1e94b35272f92b725d803514382384f"
+    },
+    "data/drives/e/sys/bin/ngitoolbar.dll": {
+      "bytes": 10840,
+      "sha256": "9ed02be2a8901891ffa4fb261a10bc30b3cb9a1d0f1cb70a74f060d9f1deeffd"
+    },
+    "data/drives/e/sys/bin/ngiutil.dll": {
+      "bytes": 2128,
+      "sha256": "945e73cacf6f1d4c9c651fcd2dd9d2fa805a4141525873777ae3e1fe30747ff6"
+    },
+    "data/drives/e/sys/bin/ngivibra.dll": {
+      "bytes": 1870,
+      "sha256": "daeb9907f4f7b66278f7eeb1f124c3673099f5804cab9359b3bd542a8327eaaa"
+    },
+    "data/drives/e/sys/bin/ngivideo.dll": {
+      "bytes": 5238,
+      "sha256": "7d62b47cbeda53955c06538af5cf3106b562a7c74d2ce10b9ddd05c8f51e11ef"
+    },
+    "data/drives/e/sys/bin/ngivirtualcode.dll": {
+      "bytes": 1409,
+      "sha256": "ccfb7a4eda5f08ffa509a2e00d894341f07e423d366b330c387fea0967600b19"
+    },
+    "data/drives/e/sys/bin/ngiwebcore.dll": {
+      "bytes": 785918,
+      "sha256": "c4f8db7909a2f13a303be7fae6c52d3c2bcb7336c578a4a1ff75875d15f0bb12"
+    },
+    "data/drives/e/sys/bin/playclient.dll": {
+      "bytes": 1528,
+      "sha256": "308a34d7f328d6b3face5476797e1238eb385dbc1e8452415aad54bffba1e23d"
+    },
+    "data/drives/e/sys/bin/playclientach.dll": {
+      "bytes": 8744,
+      "sha256": "88843e1634f2d01060525f5321a205161383ec0ffd32db334f1e06d64b34c1af"
+    },
+    "data/drives/e/sys/bin/playclientar.dll": {
+      "bytes": 352,
+      "sha256": "2a0fd2c44c645538370aa7a7c2b0c7e36efe9a873421c18c955e7eba233fb053"
+    },
+    "data/drives/e/sys/bin/playclientcm.dll": {
+      "bytes": 6868,
+      "sha256": "ed0102c0c80fde106570f2d2c69a9184270a605802e4c30399d671790f4f7dd1"
+    },
+    "data/drives/e/sys/bin/playclientdd.dll": {
+      "bytes": 8852,
+      "sha256": "10cadfe69f3a12395d4ad4ef33674e1c73791b9ee792022c8402e32703607d51"
+    },
+    "data/drives/e/sys/bin/playclientgl.dll": {
+      "bytes": 8128,
+      "sha256": "81d7eb8ef8e1a6048b3564a162a55660f628109e94744620546f682a302a881c"
+    },
+    "data/drives/e/sys/bin/playclientgms.dll": {
+      "bytes": 1260,
+      "sha256": "9ac9072151e081502c6d00121dd2fb649dda3b0aa78c12640652b22e5a3aabfc"
+    },
+    "data/drives/e/sys/bin/playclientgss.dll": {
+      "bytes": 4112,
+      "sha256": "970d6fb25f1e0aa185471512b78b62c73c786f9fc3d71089feb20e409f51f74d"
+    },
+    "data/drives/e/sys/bin/playclientinst.dll": {
+      "bytes": 8760,
+      "sha256": "0d287e95c681da6e0ad1c3a7bad8f21c27030475a980780c519b6a56382ef0d9"
+    },
+    "data/drives/e/sys/bin/playclientlpgs.dll": {
+      "bytes": 1124,
+      "sha256": "5cb044dad80e75d7b54f2de965aaacb178468ce7892a5f5fba74dfa47559b113"
+    },
+    "data/drives/e/sys/bin/playclientmh.dll": {
+      "bytes": 13460,
+      "sha256": "de0a9b971d139d33d78c455e93e3a265c3e5c3ae108903394de3de9c396c38ec"
+    },
+    "data/drives/e/sys/bin/playclientmp.dll": {
+      "bytes": 7328,
+      "sha256": "0acff97274e626e09183e21641977811b9c8b2f4714f6c442a4f62e37802c3e3"
+    },
+    "data/drives/e/sys/bin/playclientpui.dll": {
+      "bytes": 3060,
+      "sha256": "f79e283587a2bd8ee09b844457289c2eebff73742e23a0021e3cce62b8a978e1"
+    },
+    "data/drives/e/sys/bin/playclientro.dll": {
+      "bytes": 2556,
+      "sha256": "fc841ceb3f67a3727d0d972fc3ea2bd7e25618abaf229c15c75953075738e15c"
+    },
+    "data/drives/e/sys/bin/playclientset.dll": {
+      "bytes": 352,
+      "sha256": "88f6ad51710a995bea423f8ef7cfbf1642fcea5566c2eca2461df1e4773388fc"
+    },
+    "data/drives/e/sys/bin/playserver.exe": {
+      "bytes": 14592,
+      "sha256": "0dc1dbe059232480a00119bf8c21e59a2690d42afa1aa078b2059ba3eca3024e"
+    },
+    "data/drives/e/sys/bin/playserverach.dll": {
+      "bytes": 51512,
+      "sha256": "ffc5776b0c61caff67104af060a804e2963b8cbaecc5dcaa3e69d99d1b380775"
+    },
+    "data/drives/e/sys/bin/playserverar.dll": {
+      "bytes": 952,
+      "sha256": "b998f6eb6fd2206fd9394d36b8a40577bf51fdc9086cb27ded50a6ab2b0f1aad"
+    },
+    "data/drives/e/sys/bin/playservercm.dll": {
+      "bytes": 33688,
+      "sha256": "8e8505307f34ff31111ecf198987475e968dc5d83304bb2dab1bc9e9b9b4b3cc"
+    },
+    "data/drives/e/sys/bin/playserverdd.dll": {
+      "bytes": 25028,
+      "sha256": "b22d3237a512ce2aef97e59ea99e258a0acce8d545d626388ece7b4256a9ac1b"
+    },
+    "data/drives/e/sys/bin/playservergms.dll": {
+      "bytes": 4292,
+      "sha256": "46d6e0c6718d43fc1198020b7817baee0e6f5069ebacb9a56763b33f8f4c05ef"
+    },
+    "data/drives/e/sys/bin/playservergss.dll": {
+      "bytes": 15472,
+      "sha256": "788048c36827d97940f2697bf973c030e37e4ff2dc029ebdc37f5a52b11e0bce"
+    },
+    "data/drives/e/sys/bin/playserveric.dll": {
+      "bytes": 9492,
+      "sha256": "cf9282f97c860600809140c930d3fe2af6f275a44c548f7452518a61b5dec40a"
+    },
+    "data/drives/e/sys/bin/playserverifm.dll": {
+      "bytes": 4912,
+      "sha256": "a523a2c9c9bf9e9ada55b37d37a1791af9eef7ded6dc5b11d12757ab29053ad9"
+    },
+    "data/drives/e/sys/bin/playserverinst.dll": {
+      "bytes": 12408,
+      "sha256": "88c4137bb6f1e59308aa0a5f957b3a54bcec7b874aaeea94bc1d7782002306be"
+    },
+    "data/drives/e/sys/bin/playserverlpgs.dll": {
+      "bytes": 2764,
+      "sha256": "d098c02296bebbfb816b96a3f6e5ed7480eab83d14b29a99e4ce775c3555e47b"
+    },
+    "data/drives/e/sys/bin/playservermh.dll": {
+      "bytes": 53336,
+      "sha256": "48288631f4115563972202b9a641501189c722033f60d61f4bb4161c5ca249df"
+    },
+    "data/drives/e/sys/bin/playservermp.dll": {
+      "bytes": 48672,
+      "sha256": "416e7d8e71d543af5425736abb0e84442e1a88d43cf9f474c4ddad987d3476bc"
+    },
+    "data/drives/e/sys/bin/playserverro.dll": {
+      "bytes": 19820,
+      "sha256": "0d38ffd6ceb61bc5619b559a9927057ca508d46c70fc62f6a2085c83c52d82c2"
+    },
+    "data/drives/e/sys/bin/playserverset.dll": {
+      "bytes": 952,
+      "sha256": "982c66d1229cd2e409f24157f9af9ab6bca5cec0f919aca30715bce135085ac2"
+    },
+    "data/drives/e/sys/bin/runtime.dll": {
+      "bytes": 10471,
+      "sha256": "ddb669cfee1807e91955108871e3b6cccd5c7ea78597544b47f9a4998487917c"
+    },
+    "data/drives/e/sys/bin/sendmessage.exe": {
+      "bytes": 3891,
+      "sha256": "e9e80ecb5f6a6305ba7fc5d13ef66125949f100a4aab8c568d6267a5525af3c4"
+    },
+    "data/drives/e/sys/bin/xmldatabinding.dll": {
+      "bytes": 97069,
+      "sha256": "33dd5649e445545123161e656f9b54197de017f9b48b6374a20281cc7e072eb2"
+    }
+  }
+}

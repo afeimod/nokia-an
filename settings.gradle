@@ -1,6 +1,7 @@
 pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
 dependencyResolutionManagement { repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS); repositories { google(); mavenCentral(); maven { url 'https://jitpack.io' } } }
 rootProject.name = "NokiaUltraSymbian"
-include(':app', ':jlmod', ':jlmod-dexlib')
+include(':app', ':jlmod', ':jlmod-dexlib', ':mrp')
 project(':jlmod').projectDir = file('runtime/jlmod')
 project(':jlmod-dexlib').projectDir = file('runtime/jlmod-dexlib')
+project(':mrp').projectDir = file('runtime/mrp')

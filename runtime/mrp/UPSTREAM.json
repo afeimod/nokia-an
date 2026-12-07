@@ -1,0 +1,591 @@
+{
+  "repository": "https://github.com/MrsEWE44/mrpbox-android-open",
+  "commit": "6315fea7cf997ffdef41844656a68f6c50151f7e",
+  "retrieval": "API fixed-SHA blob snapshot after git clone HTTP/2 EOF and HTTP/1.1 TLS failures",
+  "files": [
+    {
+      "path": "LICENSE",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "f288702d2fa16d3cdf0035b15a9fcbc552cd88e7",
+      "size": 35149,
+      "url": "https://api.github.com/repos/MrsEWE44/mrpbox-android-open/git/blobs/f288702d2fa16d3cdf0035b15a9fcbc552cd88e7"
+    },
+    {
+      "path": "README.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "09745c07e085a656f7ad70b9e674e561a9ed5878",
+      "size": 43236,
+      "url": "https://api.github.com/repos/MrsEWE44/mrpbox-android-open/git/blobs/09745c07e085a656f7ad70b9e674e561a9ed5878"
+    },
+    {
+      "path": "app/build.gradle",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "6495a0c11c5635b2d82e3b8c81292015427ee6ea",
+      "size": 4488,
+      "url": "https://api.github.com/repos/MrsEWE44/mrpbox-android-open/git/blobs/6495a0c11c5635b2d82e3b8c81292015427ee6ea"
+    },
+    {
+      "path": "app/src/main/java/com/mrpbox/emulator/AssetInstaller.java",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "122acccec14d1ac4e75ae910a2671cef570b6e95",
+      "size": 3044,
+      "url": "https://api.github.com/repos/MrsEWE44/mrpbox-android-open/git/blobs/122acccec14d1ac4e75ae910a2671cef570b6e95"
+    },
+    {
+      "path": "app/src/main/java/com/mrpbox/emulator/EmulatorActivity.java",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "435ba0563d88bb8d4e97034a8084b2bd9aac82ba",
+      "size": 62904,
+      "url": "https://api.github.com/repos/MrsEWE44/mrpbox-android-open/git/blobs/435ba0563d88bb8d4e97034a8084b2bd9aac82ba"
+    },
+    {
+      "path": "app/src/main/java/com/mrpbox/emulator/GameView.java",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "29db3c95fe44e4b6d49eb8f659a291f3c525fb11",
+      "size": 10577,
+      "url": "https://api.github.com/repos/MrsEWE44/mrpbox-android-open/git/blobs/29db3c95fe44e4b6d49eb8f659a291f3c525fb11"
+    },
+    {
+      "path": "app/src/main/java/com/mrpbox/emulator/MrpInfoReader.java",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "ea3e08d92982ee9964ce30af7b166f1ada4b904e",
+      "size": 5671,
+      "url": "https://api.github.com/repos/MrsEWE44/mrpbox-android-open/git/blobs/ea3e08d92982ee9964ce30af7b166f1ada4b904e"
+    },
+    {
+      "path": "app/src/main/java/com/mrpbox/emulator/SoundPlayer.java",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "6350e8a614f188e2923d58e4559bd29fdbf65af7",
+      "size": 23259,
+      "url": "https://api.github.com/repos/MrsEWE44/mrpbox-android-open/git/blobs/6350e8a614f188e2923d58e4559bd29fdbf65af7"
+    },
+    {
+      "path": "app/src/main/jni/CMakeLists.txt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "6cfcbab1d1c0cfb62ca2d0e1df327cd097462735",
+      "size": 1675,
+      "url": "https://api.github.com/repos/MrsEWE44/mrpbox-android-open/git/blobs/6cfcbab1d1c0cfb62ca2d0e1df327cd097462735"
+    },
+    {
+      "path": "app/src/main/jni/android_platform.c",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "f3e9c14c0e8e04902a479f504718fc3dfb6d56e2",
+      "size": 32234,
+      "url": "https://api.github.com/repos/MrsEWE44/mrpbox-android-open/git/blobs/f3e9c14c0e8e04902a479f504718fc3dfb6d56e2"
+    },
+    {
+      "path": "app/src/main/jni/core/bridge.c",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "ae98d27fd956e8b97f0c4dd4144b1f626caf24db",
+      "size": 126809,
+      "url": "https://api.github.com/repos/MrsEWE44/mrpbox-android-open/git/blobs/ae98d27fd956e8b97f0c4dd4144b1f626caf24db"
+    },
+    {
+      "path": "app/src/main/jni/core/emulator.c",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "67c5945a76719069a7e22882d1c8fad36012bcff",
+      "size": 12254,
+      "url": "https://api.github.com/repos/MrsEWE44/mrpbox-android-open/git/blobs/67c5945a76719069a7e22882d1c8fad36012bcff"
+    },
+    {
+      "path": "app/src/main/jni/core/fileLib.c",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "17236cf0a9850535ec9ca614b2d5a2e5d8d1b8ce",
+      "size": 8416,
+      "url": "https://api.github.com/repos/MrsEWE44/mrpbox-android-open/git/blobs/17236cf0a9850535ec9ca614b2d5a2e5d8d1b8ce"
+    },
+    {
+      "path": "app/src/main/jni/core/header/bridge.h",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "e1d805c941dcf28d042f83d7d2dfebe2e5d0d4d4",
+      "size": 2264,
+      "url": "https://api.github.com/repos/MrsEWE44/mrpbox-android-open/git/blobs/e1d805c941dcf28d042f83d7d2dfebe2e5d0d4d4"
+    },
+    {
+      "path": "app/src/main/jni/core/header/emulator.h",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "f98a11d124e087eb329269f4ad64ee7d55bed132",
+      "size": 1509,
+      "url": "https://api.github.com/repos/MrsEWE44/mrpbox-android-open/git/blobs/f98a11d124e087eb329269f4ad64ee7d55bed132"
+    },
+    {
+      "path": "app/src/main/jni/core/header/fileLib.h",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "22d81f73b57f4bfb8c4d87c219ca06ea175c8121",
+      "size": 1237,
+      "url": "https://api.github.com/repos/MrsEWE44/mrpbox-android-open/git/blobs/22d81f73b57f4bfb8c4d87c219ca06ea175c8121"
+    },
+    {
+      "path": "app/src/main/jni/core/header/memory.h",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "322d6d0e31264f8348da13670c6c207fffc81353",
+      "size": 399,
+      "url": "https://api.github.com/repos/MrsEWE44/mrpbox-android-open/git/blobs/322d6d0e31264f8348da13670c6c207fffc81353"
+    },
+    {
+      "path": "app/src/main/jni/core/header/network.h",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "850803d8926e565b498b1f5099ca901912e3b0ba",
+      "size": 722,
+      "url": "https://api.github.com/repos/MrsEWE44/mrpbox-android-open/git/blobs/850803d8926e565b498b1f5099ca901912e3b0ba"
+    },
+    {
+      "path": "app/src/main/jni/core/header/posix_sockets.h",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "93c2294d263aa088061afbb2f7906f60f8b13203",
+      "size": 1204,
+      "url": "https://api.github.com/repos/MrsEWE44/mrpbox-android-open/git/blobs/93c2294d263aa088061afbb2f7906f60f8b13203"
+    },
+    {
+      "path": "app/src/main/jni/core/header/rbtree.h",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "ef8f5785fcb48cf93b21765c4d834c1049be3aaf",
+      "size": 5456,
+      "url": "https://api.github.com/repos/MrsEWE44/mrpbox-android-open/git/blobs/ef8f5785fcb48cf93b21765c4d834c1049be3aaf"
+    },
+    {
+      "path": "app/src/main/jni/core/header/types.h",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "f9ff2dfde739053ae57b76cbdd4b9b5fb3fe832a",
+      "size": 2940,
+      "url": "https://api.github.com/repos/MrsEWE44/mrpbox-android-open/git/blobs/f9ff2dfde739053ae57b76cbdd4b9b5fb3fe832a"
+    },
+    {
+      "path": "app/src/main/jni/core/header/utils.h",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "b5879d8eaae203db18e9e9868d2f9588269f8dae",
+      "size": 2045,
+      "url": "https://api.github.com/repos/MrsEWE44/mrpbox-android-open/git/blobs/b5879d8eaae203db18e9e9868d2f9588269f8dae"
+    },
+    {
+      "path": "app/src/main/jni/core/memory.c",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "99a20341750c4d53b3be456ad62486670b513e47",
+      "size": 5201,
+      "url": "https://api.github.com/repos/MrsEWE44/mrpbox-android-open/git/blobs/99a20341750c4d53b3be456ad62486670b513e47"
+    },
+    {
+      "path": "app/src/main/jni/core/mythroad/include/dsm.h",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "330d73a1cbea5e15be8b88c3ead9bdf7dd2b7fb8",
+      "size": 3864,
+      "url": "https://api.github.com/repos/MrsEWE44/mrpbox-android-open/git/blobs/330d73a1cbea5e15be8b88c3ead9bdf7dd2b7fb8"
+    },
+    {
+      "path": "app/src/main/jni/core/mythroad/include/encode.h",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "af35fffa8873d8a1b95e70b9348d89187ed9c6c1",
+      "size": 545,
+      "url": "https://api.github.com/repos/MrsEWE44/mrpbox-android-open/git/blobs/af35fffa8873d8a1b95e70b9348d89187ed9c6c1"
+    },
+    {
+      "path": "app/src/main/jni/core/mythroad/include/fixR9.h",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "e6e1a68734703c66de31bc648868bdb91d053c4c",
+      "size": 9648,
+      "url": "https://api.github.com/repos/MrsEWE44/mrpbox-android-open/git/blobs/e6e1a68734703c66de31bc648868bdb91d053c4c"
+    },
+    {
+      "path": "app/src/main/jni/core/mythroad/include/md5.h",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "1d20feef858732e73714dbd1083b26599b35bb45",
+      "size": 3216,
+      "url": "https://api.github.com/repos/MrsEWE44/mrpbox-android-open/git/blobs/1d20feef858732e73714dbd1083b26599b35bb45"
+    },
+    {
+      "path": "app/src/main/jni/core/mythroad/include/mem.h",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "7571fb2241eb6edaaacc2b5c0076f749643a89ed",
+      "size": 720,
+      "url": "https://api.github.com/repos/MrsEWE44/mrpbox-android-open/git/blobs/7571fb2241eb6edaaacc2b5c0076f749643a89ed"
+    },
+    {
+      "path": "app/src/main/jni/core/mythroad/include/mr.h",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "43be608913af48d372b8a65a5d1f80a94aadbb68",
+      "size": 14683,
+      "url": "https://api.github.com/repos/MrsEWE44/mrpbox-android-open/git/blobs/43be608913af48d372b8a65a5d1f80a94aadbb68"
+    },
+    {
+      "path": "app/src/main/jni/core/mythroad/include/mr_auxiliar.h",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "10c629d36b5179dae1d2b63afe69254f8c9e5eb3",
+      "size": 741,
+      "url": "https://api.github.com/repos/MrsEWE44/mrpbox-android-open/git/blobs/10c629d36b5179dae1d2b63afe69254f8c9e5eb3"
+    },
+    {
+      "path": "app/src/main/jni/core/mythroad/include/mr_auxlib.h",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "318f993bf5cf0d09bccbc8167d1d700bc49dfce8",
+      "size": 4448,
+      "url": "https://api.github.com/repos/MrsEWE44/mrpbox-android-open/git/blobs/318f993bf5cf0d09bccbc8167d1d700bc49dfce8"
+    },
+    {
+      "path": "app/src/main/jni/core/mythroad/include/mr_base64.h",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "e6bad9a344a643b448f1d05e71d99c4b7eba282e",
+      "size": 423,
+      "url": "https://api.github.com/repos/MrsEWE44/mrpbox-android-open/git/blobs/e6bad9a344a643b448f1d05e71d99c4b7eba282e"
+    },
+    {
+      "path": "app/src/main/jni/core/mythroad/include/mr_conf.h",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "ae8d4908340e82870a09c0b77e3e700d4bc239ba",
+      "size": 6377,
+      "url": "https://api.github.com/repos/MrsEWE44/mrpbox-android-open/git/blobs/ae8d4908340e82870a09c0b77e3e700d4bc239ba"
+    },
+    {
+      "path": "app/src/main/jni/core/mythroad/include/mr_formaketo.h",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "dc371619cf98bc9ed6dbd787d5c43a31db1ec967",
+      "size": 2354,
+      "url": "https://api.github.com/repos/MrsEWE44/mrpbox-android-open/git/blobs/dc371619cf98bc9ed6dbd787d5c43a31db1ec967"
+    },
+    {
+      "path": "app/src/main/jni/core/mythroad/include/mr_graphics.h",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "c228ed95939c17ec73cfcd66d82c6db13b13081e",
+      "size": 2792,
+      "url": "https://api.github.com/repos/MrsEWE44/mrpbox-android-open/git/blobs/c228ed95939c17ec73cfcd66d82c6db13b13081e"
+    },
+    {
+      "path": "app/src/main/jni/core/mythroad/include/mr_gzip.h",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "eb809b54e22acd8069e4b974393ee1be2e7d2d55",
+      "size": 6359,
+      "url": "https://api.github.com/repos/MrsEWE44/mrpbox-android-open/git/blobs/eb809b54e22acd8069e4b974393ee1be2e7d2d55"
+    },
+    {
+      "path": "app/src/main/jni/core/mythroad/include/mr_helper.h",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "68ec2698bbea3efa54d8bef884bdbb7d398b2caf",
+      "size": 21313,
+      "url": "https://api.github.com/repos/MrsEWE44/mrpbox-android-open/git/blobs/68ec2698bbea3efa54d8bef884bdbb7d398b2caf"
+    },
+    {
+      "path": "app/src/main/jni/core/mythroad/include/mr_lib.h",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "13d9d589e1c92bdde1b1d2837134f9229ee7edda",
+      "size": 1456,
+      "url": "https://api.github.com/repos/MrsEWE44/mrpbox-android-open/git/blobs/13d9d589e1c92bdde1b1d2837134f9229ee7edda"
+    },
+    {
+      "path": "app/src/main/jni/core/mythroad/include/mr_socket_target.h",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "4c389cfa7f71170b6cb095d13c7c381548f7f0ab",
+      "size": 1227,
+      "url": "https://api.github.com/repos/MrsEWE44/mrpbox-android-open/git/blobs/4c389cfa7f71170b6cb095d13c7c381548f7f0ab"
+    },
+    {
+      "path": "app/src/main/jni/core/mythroad/include/mr_store.h",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "25498b8430b4019b215da2fb09baa479487c5575",
+      "size": 538,
+      "url": "https://api.github.com/repos/MrsEWE44/mrpbox-android-open/git/blobs/25498b8430b4019b215da2fb09baa479487c5575"
+    },
+    {
+      "path": "app/src/main/jni/core/mythroad/include/mr_tcp_target.h",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "62c31c6c905a49855fc8fb0269a3186ec941d1d7",
+      "size": 1474,
+      "url": "https://api.github.com/repos/MrsEWE44/mrpbox-android-open/git/blobs/62c31c6c905a49855fc8fb0269a3186ec941d1d7"
+    },
+    {
+      "path": "app/src/main/jni/core/mythroad/include/mrporting.h",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "c8dd2b9f6d6a877523d963b96eeb7b210251876f",
+      "size": 28405,
+      "url": "https://api.github.com/repos/MrsEWE44/mrpbox-android-open/git/blobs/c8dd2b9f6d6a877523d963b96eeb7b210251876f"
+    },
+    {
+      "path": "app/src/main/jni/core/mythroad/include/mythroad.h",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "b92eca12e4e4a41ef28aa1e99265607a3c583778",
+      "size": 4308,
+      "url": "https://api.github.com/repos/MrsEWE44/mrpbox-android-open/git/blobs/b92eca12e4e4a41ef28aa1e99265607a3c583778"
+    },
+    {
+      "path": "app/src/main/jni/core/mythroad/include/other.h",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "f3024d71f9530bc4e5012b8786e8419e983e8a9a",
+      "size": 492,
+      "url": "https://api.github.com/repos/MrsEWE44/mrpbox-android-open/git/blobs/f3024d71f9530bc4e5012b8786e8419e983e8a9a"
+    },
+    {
+      "path": "app/src/main/jni/core/mythroad/include/printf.h",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "991b99fe1108ce06d8ba34ed9bbf49830979e9d6",
+      "size": 5221,
+      "url": "https://api.github.com/repos/MrsEWE44/mrpbox-android-open/git/blobs/991b99fe1108ce06d8ba34ed9bbf49830979e9d6"
+    },
+    {
+      "path": "app/src/main/jni/core/mythroad/include/string.h",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "ffaf0e40d93faef2d1628ae53975753c7fd009ac",
+      "size": 936,
+      "url": "https://api.github.com/repos/MrsEWE44/mrpbox-android-open/git/blobs/ffaf0e40d93faef2d1628ae53975753c7fd009ac"
+    },
+    {
+      "path": "app/src/main/jni/core/mythroad/include/tables.h",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "98cce77ff5604d8de5a16a237385038281e55dcb",
+      "size": 657694,
+      "url": "https://api.github.com/repos/MrsEWE44/mrpbox-android-open/git/blobs/98cce77ff5604d8de5a16a237385038281e55dcb"
+    },
+    {
+      "path": "app/src/main/jni/core/mythroad/include/type.h",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "e5d3b41ac25bd67b5a8d748c48040176238eb545",
+      "size": 921,
+      "url": "https://api.github.com/repos/MrsEWE44/mrpbox-android-open/git/blobs/e5d3b41ac25bd67b5a8d748c48040176238eb545"
+    },
+    {
+      "path": "app/src/main/jni/core/network.c",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "eec0823ff89fd5fc140396ea7c5cc8f797ed8cd7",
+      "size": 14509,
+      "url": "https://api.github.com/repos/MrsEWE44/mrpbox-android-open/git/blobs/eec0823ff89fd5fc140396ea7c5cc8f797ed8cd7"
+    },
+    {
+      "path": "app/src/main/jni/core/rbtree.c",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "8582ac2de7ee4f8e6fb47481cb627b9fd0490d04",
+      "size": 10370,
+      "url": "https://api.github.com/repos/MrsEWE44/mrpbox-android-open/git/blobs/8582ac2de7ee4f8e6fb47481cb627b9fd0490d04"
+    },
+    {
+      "path": "app/src/main/jni/core/utils.c",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "e708d85404196c6d447579900fed1a78b7b6fd59",
+      "size": 5242,
+      "url": "https://api.github.com/repos/MrsEWE44/mrpbox-android-open/git/blobs/e708d85404196c6d447579900fed1a78b7b6fd59"
+    },
+    {
+      "path": "app/src/main/jni/stb_image.h",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "9eedabedc45b3e6fd88fae6f14a160b4d53272ec",
+      "size": 283010,
+      "url": "https://api.github.com/repos/MrsEWE44/mrpbox-android-open/git/blobs/9eedabedc45b3e6fd88fae6f14a160b4d53272ec"
+    },
+    {
+      "path": "app/src/main/jni/stb_image_impl.c",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "1136e2ae86c0e46c100fa0dc1c73b56cb12d01c5",
+      "size": 310,
+      "url": "https://api.github.com/repos/MrsEWE44/mrpbox-android-open/git/blobs/1136e2ae86c0e46c100fa0dc1c73b56cb12d01c5"
+    },
+    {
+      "path": "app/src/main/jni/unicorn/include/unicorn/arm.h",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "ea77a44d5e77615b6c93e8f04b8b43a7e4565bd2",
+      "size": 5379,
+      "url": "https://api.github.com/repos/MrsEWE44/mrpbox-android-open/git/blobs/ea77a44d5e77615b6c93e8f04b8b43a7e4565bd2"
+    },
+    {
+      "path": "app/src/main/jni/unicorn/include/unicorn/arm64.h",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "fd8192fb479ce2f342b5b2e10216b35bb10427b6",
+      "size": 8969,
+      "url": "https://api.github.com/repos/MrsEWE44/mrpbox-android-open/git/blobs/fd8192fb479ce2f342b5b2e10216b35bb10427b6"
+    },
+    {
+      "path": "app/src/main/jni/unicorn/include/unicorn/m68k.h",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "3e2c52a4f0323f2a97afc817f95d8c45c90575e3",
+      "size": 1548,
+      "url": "https://api.github.com/repos/MrsEWE44/mrpbox-android-open/git/blobs/3e2c52a4f0323f2a97afc817f95d8c45c90575e3"
+    },
+    {
+      "path": "app/src/main/jni/unicorn/include/unicorn/mips.h",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "5b8ac26be5ec7f6e80d36018cb93c00479dab75d",
+      "size": 6464,
+      "url": "https://api.github.com/repos/MrsEWE44/mrpbox-android-open/git/blobs/5b8ac26be5ec7f6e80d36018cb93c00479dab75d"
+    },
+    {
+      "path": "app/src/main/jni/unicorn/include/unicorn/platform.h",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "25d3562eca14f33d02ce6cbdfe69958c7af4935b",
+      "size": 6813,
+      "url": "https://api.github.com/repos/MrsEWE44/mrpbox-android-open/git/blobs/25d3562eca14f33d02ce6cbdfe69958c7af4935b"
+    },
+    {
+      "path": "app/src/main/jni/unicorn/include/unicorn/ppc.h",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "f421e5e68379d5a8284de3e737b1f277c0d78b7c",
+      "size": 10791,
+      "url": "https://api.github.com/repos/MrsEWE44/mrpbox-android-open/git/blobs/f421e5e68379d5a8284de3e737b1f277c0d78b7c"
+    },
+    {
+      "path": "app/src/main/jni/unicorn/include/unicorn/riscv.h",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "cf1595ae4f579957e3f33fd20dcc9d4b4d1e77f8",
+      "size": 9603,
+      "url": "https://api.github.com/repos/MrsEWE44/mrpbox-android-open/git/blobs/cf1595ae4f579957e3f33fd20dcc9d4b4d1e77f8"
+    },
+    {
+      "path": "app/src/main/jni/unicorn/include/unicorn/s390x.h",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "c53c4cf591eff42b69559786d8e1f53546b1a00f",
+      "size": 4318,
+      "url": "https://api.github.com/repos/MrsEWE44/mrpbox-android-open/git/blobs/c53c4cf591eff42b69559786d8e1f53546b1a00f"
+    },
+    {
+      "path": "app/src/main/jni/unicorn/include/unicorn/sparc.h",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "d3e7417e6936cb637b7064ad15ed6252a0ea6f60",
+      "size": 4054,
+      "url": "https://api.github.com/repos/MrsEWE44/mrpbox-android-open/git/blobs/d3e7417e6936cb637b7064ad15ed6252a0ea6f60"
+    },
+    {
+      "path": "app/src/main/jni/unicorn/include/unicorn/tricore.h",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "bb9aa9d1584bf7bd3a11a7702f1b0861bbbac65c",
+      "size": 3973,
+      "url": "https://api.github.com/repos/MrsEWE44/mrpbox-android-open/git/blobs/bb9aa9d1584bf7bd3a11a7702f1b0861bbbac65c"
+    },
+    {
+      "path": "app/src/main/jni/unicorn/include/unicorn/unicorn.h",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "b4ffc6bc75ff865f04fa8cfc12b6743404599ecf",
+      "size": 52576,
+      "url": "https://api.github.com/repos/MrsEWE44/mrpbox-android-open/git/blobs/b4ffc6bc75ff865f04fa8cfc12b6743404599ecf"
+    },
+    {
+      "path": "app/src/main/jni/unicorn/include/unicorn/x86.h",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "51917431338133097a035d4f5514f5e215b5fe07",
+      "size": 40041,
+      "url": "https://api.github.com/repos/MrsEWE44/mrpbox-android-open/git/blobs/51917431338133097a035d4f5514f5e215b5fe07"
+    },
+    {
+      "path": "app/src/main/jni/unicorn/lib/arm64-v8a/libarm-softmmu.a",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "7a591ad6f8394e8c589a3767d999c20d929132cf",
+      "size": 8469052,
+      "url": "https://api.github.com/repos/MrsEWE44/mrpbox-android-open/git/blobs/7a591ad6f8394e8c589a3767d999c20d929132cf"
+    },
+    {
+      "path": "app/src/main/jni/unicorn/lib/arm64-v8a/libunicorn.a",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "e31ef0cb8607c0d2543df9f9760b9b97c224bd7e",
+      "size": 17184502,
+      "url": "https://api.github.com/repos/MrsEWE44/mrpbox-android-open/git/blobs/e31ef0cb8607c0d2543df9f9760b9b97c224bd7e"
+    },
+    {
+      "path": "app/src/main/jni/unicorn/lib/armeabi-v7a/libarm-softmmu.a",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "f7b1f9efa1297d35c3a98efaa8e641255a95846c",
+      "size": 5071736,
+      "url": "https://api.github.com/repos/MrsEWE44/mrpbox-android-open/git/blobs/f7b1f9efa1297d35c3a98efaa8e641255a95846c"
+    },
+    {
+      "path": "app/src/main/jni/unicorn/lib/armeabi-v7a/libunicorn.a",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "e7994f76325a2b23cb695a8b9f35a271fc205089",
+      "size": 10516730,
+      "url": "https://api.github.com/repos/MrsEWE44/mrpbox-android-open/git/blobs/e7994f76325a2b23cb695a8b9f35a271fc205089"
+    },
+    {
+      "path": "app/src/main/jni/unicorn/lib/x86/libarm-softmmu.a",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "3daa20d74817fbff97fd298ce0621816d201fd10",
+      "size": 5085428,
+      "url": "https://api.github.com/repos/MrsEWE44/mrpbox-android-open/git/blobs/3daa20d74817fbff97fd298ce0621816d201fd10"
+    },
+    {
+      "path": "app/src/main/jni/unicorn/lib/x86/libunicorn.a",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "017dcf92f239ef8a2586c074920e7c7b1ddc00c5",
+      "size": 10215316,
+      "url": "https://api.github.com/repos/MrsEWE44/mrpbox-android-open/git/blobs/017dcf92f239ef8a2586c074920e7c7b1ddc00c5"
+    },
+    {
+      "path": "app/src/main/jni/unicorn/lib/x86_64/libarm-softmmu.a",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "5a311e868fc6034332c9598253c25861b8afc8ce",
+      "size": 7018844,
+      "url": "https://api.github.com/repos/MrsEWE44/mrpbox-android-open/git/blobs/5a311e868fc6034332c9598253c25861b8afc8ce"
+    },
+    {
+      "path": "app/src/main/jni/unicorn/lib/x86_64/libunicorn.a",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "6ae6656196f978674bcd5eacabc84101ca28a900",
+      "size": 16230854,
+      "url": "https://api.github.com/repos/MrsEWE44/mrpbox-android-open/git/blobs/6ae6656196f978674bcd5eacabc84101ca28a900"
+    }
+  ]
+}

@@ -28,7 +28,7 @@ public final class HandsetGuideView extends ViewGroup {
   private static final int LCD_HEIGHT = 416;
   private static final int CARD_WIDTH = 320;
   private static final int CARD_HEIGHT = 350;
-  private static final int STEP_COUNT = 5;
+  private static final int STEP_COUNT = 6;
   private static final int INK = Color.rgb(233, 243, 250);
   private static final int ACCENT = Color.rgb(154, 218, 255);
 
@@ -213,9 +213,13 @@ public final class HandsetGuideView extends ViewGroup {
         title = "菜单和返回";
         body = "菜单键打开主菜单。\n返回／清除键用于退回或删除输入；右软键也可按屏幕提示返回。\n指南中按返回或 ESC 可关闭。";
         break;
+      case 4:
+        title = "更换机身外观";
+        body = "开机后进入：\n主菜单 → 工具 → 设置 → 机身外观\n选择 Ultra、N79、5730、5320、N82 或 N-Gage QD。选择后自动保存，QD 自动横屏。";
+        break;
       default:
         title = "设置与帮助";
-        body = "主菜单 → 工具 → 设置\n可切换机身和按键震动。\n待机时连续向下可选中日程与使用说明，确认进入帮助，可随时重看指南。";
+        body = "主菜单 → 工具 → 设置\n可调整按键震动及其他选项。\n待机时连续向下可选中日程与使用说明，确认进入帮助，可随时重看指南。";
         break;
     }
     heading.setText(title);

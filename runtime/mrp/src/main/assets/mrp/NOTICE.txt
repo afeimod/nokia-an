@@ -1,0 +1,27 @@
+Nokia Ultra MRP / Mythroad runtime — sources, adaptations and limits
+
+This runtime adapts MRPBox (mrpbox-android-open) by MrsEWE44 and its upstream contributors:
+https://github.com/MrsEWE44/mrpbox-android-open
+Pinned source commit: 6315fea7cf997ffdef41844656a68f6c50151f7e
+The repository-level GNU GPL version 3 text is preserved in licenses/MRPBox-GPL-3.0.txt and runtime/mrp/LICENSE. Original copyright and license headers remain in the imported C sources. This modified integration is part of Nokia Ultra; it is not an unmodified upstream release or an endorsement by the upstream authors.
+
+Unicorn Engine executes the 32-bit ARM / Thumb guest code:
+https://github.com/unicorn-engine/unicorn
+The Android ARM64 and ARMv7 static archives and public headers came from the pinned MRPBox snapshot above. The snapshot's Git blob IDs and sizes are recorded in runtime/mrp/UPSTREAM.json; the complete native inputs and final shared-library SHA-256 values are recorded in runtime/mrp/NATIVE-BUILD.json. Unicorn and its QEMU-derived code retain their own licensing; the original COPYING, LGPL-2.1 text and AUTHORS are preserved in licenses/Unicorn-COPYING.txt, licenses/Unicorn-COPYING-LGPL-2.1.txt and licenses/Unicorn-AUTHORS.txt. These files do not replace component-specific headers or corresponding-source obligations. Do not assume the repository-level GPL-3.0 text relicenses every dependency.
+
+stb_image by Sean Barrett and contributors is used for image decoding. Its original dual MIT/public-domain license text is preserved in licenses/stb_image-LICENSE.txt and in the source header. The selected header and implementation came from the same pinned MRPBox source snapshot.
+
+Bundled runtime data are the original cfunction.ext ARM Mythroad extension and gb12.uc2 / gb16.uc2 font files from that same snapshot. Their exact paths, Git blob IDs, byte sizes and SHA-256 values are recorded in ASSETS.json; the files are preserved without modification. The extension already contains upstream compatibility behavior, including dynamic screen dimensions. No separate asset-specific license grant was identified for these three binary files in the imported snapshot. Their presence in that repository is recorded as provenance, not a new licensing grant by Nokia Ultra. User-imported MRP programs and their contents retain their respective authors' rights and are not relicensed by this runtime.
+
+Nokia Ultra adaptations (2026-12):
+- JNI entry points and callbacks are connected to the embedded com.nokia.ultra.MrpRuntime host instead of upstream's standalone activity and shell.
+- Start/stop use an owned, joinable emulator thread. Stop wakes blocked execution, joins the thread before native state/frame memory is freed, closes guest file/directory handles, and resets state for the next start.
+- Guest execution is time-sliced so stop and pause requests can be observed during ARM execution; pause waits on a condition and stop wakes it. Runtime faults report through the host instead of terminating the Android process.
+- Guest files resolve under one private runtime root without changing process CWD; parent traversal and escaping symlinks are rejected. Heap, bridge, timer, event queue and framebuffer teardown are integrated with the host lifecycle.
+- Screen contents use the host LCD and handset keys; the upstream app theme, ads, downloader and standalone screens are not imported. Sound, text entry and dialogs cross the host callbacks; device media support still controls audible output.
+- Guest network support is intentionally disabled in this build. DNS, socket and connect APIs fail rather than retaining upstream asynchronous callbacks after Unicorn teardown. This is an offline runtime; online MRP services, payments, SMS billing and a working legacy community server are not supplied or claimed.
+
+Build and verification:
+Rebuild instructions and dependency checks are in runtime/mrp/README.md. Android libraries are supplied for arm64-v8a and armeabi-v7a, API 23+, with 16 KiB maximum ELF segment alignment. The build inventory must be regenerated whenever native sources change; an unchanged inventory is checked against both installed .so files. Host Linux smoke tests use separately supplied native Linux Unicorn plus JNI/bitmap test doubles. They do not load the Android .so and do not establish Android graphics, sound, IME, GPU, performance or compatibility with every MRP title. See the README and test output for the exact checks actually run.
+
+Redistributors must retain these notices and applicable original licenses, provide the corresponding modified source and build information required by those licenses, and separately verify rights for bundled runtime data and imported games. No warranty is provided; see the original license texts.

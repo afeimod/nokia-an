@@ -24,6 +24,7 @@ import android.util.Log;
 import javax.microedition.lcdui.Canvas;
 import javax.microedition.lcdui.Displayable;
 import javax.microedition.midlet.MIDlet;
+import javax.microedition.media.RuntimeAudio;
 import javax.microedition.midlet.MIDletStateChangeException;
 import javax.microedition.util.ContextHolder;
 
@@ -46,30 +47,38 @@ public class MidletThread extends HandlerThread implements Handler.Callback {
 	private static final int STARTED = 2;
 	private static final int PAUSED = 3;
 	private static final int DESTROYED = 4;
-	private static MidletThread instance;
+	private static volatile MidletThread instance;
 	private final MicroLoader microLoader;
 	private final String mainClass;
+	private final long audioSession;
 	private final LifecycleEventObserver activityLifecycleObserver = this::onActivityStateChanged;
 	private MIDlet midlet;
 	private Handler handler;
-	private int state;
+	private volatile int state;
 
 	MidletThread(MicroLoader microLoader, String mainClass) {
 		super("MidletMain");
 		this.microLoader = microLoader;
 		this.mainClass = mainClass;
+		audioSession = RuntimeAudio.begin();
 		instance = this;
 		MicroActivity host = ContextHolder.getActivity();
 		if (host != null && host.isInlineHostMode()) setUncaughtExceptionHandler((thread, error) -> {
 			Log.e(TAG, "Inline MIDlet failed", error);
-			notifyDestroyed();
+			// run() has restored its thread binding before the JVM invokes this handler.
+			// Keep a retiring game's crash from finishing a replacement session.
+			if (instance != this) return;
+			Long previous = RuntimeAudio.enter(audioSession);
+			try { notifyDestroyed(); }
+			finally { RuntimeAudio.restore(previous); }
 			host.runOnUiThread(() -> host.onInlineRuntimeError(error.toString(), error));
 		});
 	}
 
 	public static synchronized void notifyDestroyed() {
 		MidletThread retiring = instance;
-		if (retiring == null) return;
+		if (retiring == null || retiring.audioSession != RuntimeAudio.currentSession()) return;
+		RuntimeAudio.end(retiring.audioSession);
 		instance = null;
 		retiring.state = DESTROYED;
 		MicroActivity activity = ContextHolder.getActivity();
@@ -82,16 +91,19 @@ public class MidletThread extends HandlerThread implements Handler.Callback {
 	}
 
 	public static void notifyPaused() {
-		instance.state = PAUSED;
+		MidletThread current = instance;
+		if (current != null && current.audioSession == RuntimeAudio.currentSession()) current.state = PAUSED;
 	}
 
 	public static void resumeRequest() {
 		MicroActivity activity = ContextHolder.getActivity();
-		if (instance != null && activity != null && activity.isVisible())
+		if (instance != null && instance.audioSession == RuntimeAudio.currentSession() && activity != null && activity.isVisible())
 			instance.handler.obtainMessage(START).sendToTarget();
 	}
 
 	static void destroyApp() {
+		MidletThread retiring = instance;
+		if (retiring != null) RuntimeAudio.end(retiring.audioSession);
 		MicroActivity activity = ContextHolder.getActivity();
 		if (activity != null && !activity.isInlineHostMode()) Thread.setDefaultUncaughtExceptionHandler(uncaughtExceptionHandler);
 		if (activity != null) {
@@ -101,9 +113,16 @@ public class MidletThread extends HandlerThread implements Handler.Callback {
 				canvas.postKeyReleased(Canvas.KEY_END);
 			}
 		}
-		if (instance != null) {
-			instance.handler.obtainMessage(DESTROY).sendToTarget();
+		if (retiring != null) {
+			retiring.handler.obtainMessage(DESTROY).sendToTarget();
 		}
+	}
+
+	@Override
+	public void run() {
+		Long previous = RuntimeAudio.enter(audioSession);
+		try { super.run(); }
+		finally { RuntimeAudio.restore(previous); }
 	}
 
 	@Override

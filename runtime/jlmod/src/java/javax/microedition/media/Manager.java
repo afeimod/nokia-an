@@ -48,6 +48,11 @@ public class Manager {
 	private static final List<Plugin> PLUGINS = new ArrayList<>();
 
 	public static Player createPlayer(String locator) throws IOException, MediaException {
+		long ticket = RuntimeAudio.creationTicket();
+		return RuntimeAudio.track(ticket, createPlayerImpl(locator));
+	}
+
+	private static Player createPlayerImpl(String locator) throws IOException, MediaException {
 		if (locator == null) {
 			throw new IllegalArgumentException();
 		}
@@ -74,6 +79,11 @@ public class Manager {
 	}
 
 	public static Player createPlayer(DataSource source) throws IOException, MediaException {
+		long ticket = RuntimeAudio.creationTicket();
+		return RuntimeAudio.track(ticket, createPlayerImpl(source));
+	}
+
+	private static Player createPlayerImpl(DataSource source) throws IOException, MediaException {
 		if (source == null) {
 			throw new IllegalArgumentException();
 		}
@@ -96,6 +106,12 @@ public class Manager {
 	}
 
 	public static Player createPlayer(final InputStream stream, String type)
+			throws IOException, MediaException {
+		long ticket = RuntimeAudio.creationTicket();
+		return RuntimeAudio.track(ticket, createPlayerImpl(stream, type));
+	}
+
+	private static Player createPlayerImpl(final InputStream stream, String type)
 			throws IOException, MediaException {
 		if (stream == null) {
 			throw new IllegalArgumentException();

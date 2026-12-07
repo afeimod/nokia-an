@@ -1,6 +1,8 @@
 package com.nokia.mid.payment;
 
 import java.io.InputStream;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * <p>
@@ -126,6 +128,50 @@ import java.io.InputStream;
  * <p>
  */
 public final class IAPClientPaymentManager extends Object {
+	private static final Object requestLock = new Object();
+	private static IAPClientPaymentListener listener;
+	private static boolean pending;
+	private static long listenerGeneration;
+	private static final ExecutorService callbacks = Executors.newSingleThreadExecutor(task -> {
+		Thread thread = new Thread(task, "MIDlet-IAP-unavailable");
+		thread.setDaemon(true);
+		return thread;
+	});
+
+	/** A request may be accepted, but this runtime has no Nokia billing backend.
+	 * Always complete with SERVICE_UNAVAILABLE; never invent products, receipts, or entitlements.
+	 * The callback is not guest code on Android's UI thread or under requestLock.
+	 */
+	private interface Completion { void accept(IAPClientPaymentListener target); }
+
+	private int unavailable(Completion completion) {
+		IAPClientPaymentListener target;
+		long generation;
+		synchronized (requestLock) {
+			target = listener;
+			if (target == null) return GENERAL_FAIL;
+			if (pending) return PENDING_REQUEST;
+			pending = true;
+			generation = listenerGeneration;
+		}
+		callbacks.execute(() -> {
+			synchronized (requestLock) {
+				if (generation != listenerGeneration || target != listener) return;
+				pending = false;
+			}
+			try { completion.accept(target); }
+			catch (Throwable failure) {
+				// A broken game callback must not kill the executor or the host UI thread.
+				System.err.println("MIDlet IAP failure callback: " + failure.getClass().getName());
+			}
+		});
+		return SUCCESS;
+	}
+
+	/** Drop old MIDlet listeners and outstanding completions when a runtime is replaced. */
+	public static void resetRuntime() {
+		setIAPClientPaymentListener(null);
+	}
 
 	/**
 	 * The operation is executed as a normal one. The user authentication is requested when necessary.
@@ -188,7 +234,11 @@ public final class IAPClientPaymentManager extends Object {
 	 * @param iapListener of type IAPClientPaymentListener
 	 */
 	public static void setIAPClientPaymentListener(IAPClientPaymentListener iapListener) {
-
+		synchronized (requestLock) {
+			listener = iapListener;
+			listenerGeneration++;
+			pending = false;
+		}
 	}
 
 	/**
@@ -204,7 +254,8 @@ public final class IAPClientPaymentManager extends Object {
 	 * <li> FAIL: The method call failed. IAP API does not send the productDataReceived() callback to the publisher application.
 	 */
 	public int getProductData(String productId) {
-		return FAIL;
+		if (productId == null) return NULL_INPUT_PARAMETER;
+		return unavailable(target -> target.productDataReceived(IAPClientPaymentListener.SERVICE_UNAVAILABLE, null));
 	}
 
 	/**
@@ -220,7 +271,8 @@ public final class IAPClientPaymentManager extends Object {
 	 * <li> FAIL: The method call failed. IAP API does not send the productDataListReceived() callback to the publisher application.
 	 */
 	public int getProductData(String[] productIdList) {
-		return FAIL;
+		if (productIdList == null) return NULL_INPUT_PARAMETER;
+		return unavailable(target -> target.productDataListReceived(IAPClientPaymentListener.SERVICE_UNAVAILABLE, null));
 	}
 
 	/**
@@ -241,7 +293,8 @@ public final class IAPClientPaymentManager extends Object {
 	 * <li> {@link #FAIL}: The method call failed. IAP API does not send the purchaseCompleted() callback to the publisher application.
 	 */
 	public int purchaseProduct(String productId, int forceRestorationFlag) {
-		return FAIL;
+		if (productId == null) return NULL_INPUT_PARAMETER;
+		return unavailable(target -> target.purchaseCompleted(IAPClientPaymentListener.SERVICE_UNAVAILABLE, null));
 	}
 
 	/**
@@ -261,7 +314,8 @@ public final class IAPClientPaymentManager extends Object {
 	 * <li> FAIL: The method call failed. IAP API does not send the restorationCompleted() callback to the publisher application.
 	 */
 	public int restoreProduct(String productId, int authenticationMode) {
-		return FAIL;
+		if (productId == null) return NULL_INPUT_PARAMETER;
+		return unavailable(target -> target.restorationCompleted(IAPClientPaymentListener.SERVICE_UNAVAILABLE, null));
 	}
 
 	/**
@@ -277,7 +331,7 @@ public final class IAPClientPaymentManager extends Object {
 	 * <li> FAIL: The method call failed. IAP API does not send the restorableProductsReceived() callback to the publisher application.
 	 */
 	public int getRestorableProducts(int authenticationMode) {
-		return FAIL;
+		return unavailable(target -> target.restorableProductsReceived(IAPClientPaymentListener.SERVICE_UNAVAILABLE, null));
 	}
 
 	/**
@@ -293,7 +347,7 @@ public final class IAPClientPaymentManager extends Object {
 	 * <li> FAIL: The method call failed. IAP API does not send the userAndDeviceDataReceived() callback to the publisher application.
 	 */
 	public int getUserAndDeviceId(int authenticationMode) {
-		return FAIL;
+		return unavailable(target -> target.userAndDeviceDataReceived(IAPClientPaymentListener.SERVICE_UNAVAILABLE, null));
 	}
 
 	/**

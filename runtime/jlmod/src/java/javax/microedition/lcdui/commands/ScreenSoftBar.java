@@ -19,14 +19,20 @@ package javax.microedition.lcdui.commands;
 import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.View;
+import android.view.KeyEvent;
 import android.view.ViewGroup;
+import android.widget.Button;
+import android.widget.LinearLayout;
 import android.widget.PopupWindow;
 
 import java.util.Collections;
 import java.util.List;
 
 import javax.microedition.lcdui.Command;
+import javax.microedition.lcdui.Form;
 import javax.microedition.lcdui.Screen;
+import javax.microedition.lcdui.TextBox;
+import javax.microedition.shell.MicroActivity;
 import javax.microedition.util.ContextHolder;
 
 import ru.playsoftware.j2meloader.R;
@@ -37,6 +43,17 @@ public class ScreenSoftBar extends AbstractSoftKeysBar {
 
 	public ScreenSoftBar(Screen target, ViewGroup root, List<Command> commands) {
 		super(target);
+		MicroActivity host = ContextHolder.getActivity();
+		if (host.isInlineHostMode() && (target instanceof TextBox || target instanceof Form)) {
+			Button done = new Button(root.getContext());
+			done.setText("完成输入");
+			done.setAllCaps(false);
+			done.setOnClickListener(view -> {
+				if (host.getCurrent() == target) host.finishInlineTextInput();
+			});
+			root.addView(done, new LinearLayout.LayoutParams(-1, -2));
+			host.prepareInlineScreenView(done);
+		}
 		binding = JlmodSoftButtonBarBinding.inflate(LayoutInflater.from(root.getContext()), root, true);
 		binding.softLeft.setOnClickListener(this::onClick);
 		binding.softMiddle.setOnClickListener(this::onClick);
@@ -50,8 +67,16 @@ public class ScreenSoftBar extends AbstractSoftKeysBar {
 		if (tag == null) {
 			showMenu();
 		} else {
-			target.fireCommandAction((Command) tag);
+			fireCommand((Command) tag);
 		}
+	}
+
+	public boolean dispatchHostSoftKey(int keyCode) {
+		if (commands.isEmpty()) return false;
+		if (keyCode == KeyEvent.KEYCODE_SOFT_LEFT) return binding.softLeft.performClick();
+		if (keyCode == KeyEvent.KEYCODE_SOFT_RIGHT && binding.softRight.getVisibility() == View.VISIBLE)
+			return binding.softRight.performClick();
+		return false;
 	}
 
 	@Override

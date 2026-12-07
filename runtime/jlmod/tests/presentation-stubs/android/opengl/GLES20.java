@@ -20,7 +20,9 @@ public final class GLES20 {
 	public static int next=100, texture, framebuffer, program, error, maxTextureSize=4096, activeTexture=GL_TEXTURE0;
 	public static final Map<Integer,Integer> boundTextures = new HashMap<>();
 	public static final Map<String,Integer> textureParameters = new HashMap<>();
-	public static int failAllocations, allocationCalls, viewportWidth, viewportHeight;
+	public static int failAllocations, allocationCalls, viewportWidth, viewportHeight, attribQueries, uniformQueries;
+	public static long allocatedBytes, liveTargetBytes, peakTargetBytes;
+	public static final Map<Integer,Long> targetBytes = new HashMap<>();
 	public static String failShaderContaining;
 	public static FloatBuffer attributes;
 	public static final Map<Integer,String> sources = new HashMap<>();
@@ -41,22 +43,23 @@ public final class GLES20 {
 		public final float[] quad = new float[16];
 		Draw() {
 			program = GLES20.program;
-			for (int row=0;row<5;row++) lcd[row] = vectors.get(glGetUniformLocation(program, row==4 ? "u_lcdBias" : "u_lcdRow"+row));
+			for (int row=0;row<5;row++) lcd[row] = vectors.get(location(program, row==4 ? "u_lcdBias" : "u_lcdRow"+row));
 			List<Integer> shaderIds = attached.get(program);
 			fragment = sources.get(shaderIds.get(shaderIds.size()-1));
-			matrix = matrices.get(glGetUniformLocation(program,"matrix"));
-			size = vectors.get(glGetUniformLocation(program,"size"));
-			extent = vectors.get(glGetUniformLocation(program,"extent"));
-			pixelScale = vectors.get(glGetUniformLocation(program,"displayPixelScale"));
-			origin = vectors.get(glGetUniformLocation(program,"displayPixelOrigin"));
+			matrix = matrices.get(location(program,"matrix"));
+			size = vectors.get(location(program,"size"));
+			extent = vectors.get(location(program,"extent"));
+			pixelScale = vectors.get(location(program,"displayPixelScale"));
+			origin = vectors.get(location(program,"displayPixelOrigin"));
 			texture=boundTextures.getOrDefault(GL_TEXTURE0,GLES20.texture); framebuffer=GLES20.framebuffer;
 			width=viewportWidth; height=viewportHeight;
-			mode=ints.getOrDefault(glGetUniformLocation(program,"mode"),-1);
+			mode=ints.getOrDefault(location(program,"mode"),-1);
 			for(int i=0;i<16;i++)quad[i]=attributes.get(i);
 		}
 	}
 	public static void reset() {
 		next=100; texture=framebuffer=program=error=failAllocations=allocationCalls=failDrawNumber=0;activeTexture=GL_TEXTURE0;
+		attribQueries=uniformQueries=0; allocatedBytes=liveTargetBytes=peakTargetBytes=0;targetBytes.clear();
 		vectors.clear(); matrices.clear();
 		boundTextures.clear();textureParameters.clear();
 		maxTextureSize=4096; failShaderContaining=null;
@@ -91,8 +94,9 @@ public final class GLES20 {
 	}
 	public static int glGetError(){int result=error;error=0;return result;}
 	public static void glUseProgram(int p){program=p;}
-	public static int glGetAttribLocation(int p,String name){return name.equals("a_position")?0:1;}
-	public static int glGetUniformLocation(int p,String name){return locations.computeIfAbsent(p+":"+name,k->locations.size()+1);}
+	public static int glGetAttribLocation(int p,String name){attribQueries++;return name.equals("a_position")?0:1;}
+	public static int glGetUniformLocation(int p,String name){uniformQueries++;return location(p,name);}
+	private static int location(int p,String name){return locations.computeIfAbsent(p+":"+name,k->locations.size()+1);}
 	public static void glVertexAttribPointer(int index,int size,int type,boolean normalized,int stride,Buffer buffer){if(index==0)attributes=(FloatBuffer)buffer;}
 	public static void glEnableVertexAttribArray(int index){}
 	public static void glUniform1i(int location,int value){ints.put(location,value);}
@@ -102,7 +106,8 @@ public final class GLES20 {
 	public static void glUniform1f(int location,float value){}
 	public static void glGenTextures(int count,int[] result,int offset){result[offset]=next++;textures.add(result[offset]);}
 	public static void glTexImage2D(int target,int level,int format,int width,int height,int border,int type,int storage,Buffer pixels){
-		allocationCalls++;
+		allocationCalls++; allocatedBytes+=(long)width*height*4;
+		if(pixels==null){long bytes=(long)width*height*4;Long old=targetBytes.put(boundTextureActive(),bytes);liveTargetBytes+=bytes-(old==null?0:old);peakTargetBytes=Math.max(peakTargetBytes,liveTargetBytes);}
 		if(width>maxTextureSize||height>maxTextureSize)throw new AssertionError("Texture size exceeded");
 		if((long)width*height>4*1024*1024)throw new AssertionError("Pixel budget exceeded");
 		if(failAllocations>0){failAllocations--;error=1285;}
@@ -111,5 +116,5 @@ public final class GLES20 {
 	public static void glFramebufferTexture2D(int target,int attachment,int textureTarget,int id,int level){attachments.put(framebuffer,boundTexture0());}
 	public static int glCheckFramebufferStatus(int target){return GL_FRAMEBUFFER_COMPLETE;}
 	public static void glDeleteFramebuffers(int count,int[] ids,int offset){framebuffers.remove(ids[offset]);attachments.remove(ids[offset]);}
-	public static void glDeleteTextures(int count,int[] ids,int offset){textures.remove(ids[offset]);}
+	public static void glDeleteTextures(int count,int[] ids,int offset){textures.remove(ids[offset]);Long bytes=targetBytes.remove(ids[offset]);if(bytes!=null)liveTargetBytes-=bytes;}
 }

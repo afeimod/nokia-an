@@ -18,12 +18,14 @@ public final class PresentationPostProcessor {
 	private int presentProgram, reconstructionProgram;
 	private int framebuffer, intermediate, hqLookup;
 	private int targetWidth, targetHeight, attemptedWidth = -1, attemptedHeight = -1;
+	private int intermediateSourceWidth, intermediateSourceHeight;
+	private int[] intermediateSize;
 	private int maxTextureSize;
 	private float displayPixelScaleX = 1f, displayPixelScaleY = 1f;
 
 	// Explicit per-instance opt-in: SIS TextureView keeps identity and inherits the parent matrix.
 	private LcdColorMatrix colorMatrix = LcdColorMatrix.IDENTITY;
-	private final java.util.Map<Integer, LcdColorUniforms> lcdUniforms = new java.util.HashMap<>();
+	private ProgramBindings presentBindings, reconstructionBindings;
 	private final ChainPipeline chain;
 	private String appliedFilterChain, fallbackReason = "";
 
@@ -56,6 +58,8 @@ public final class PresentationPostProcessor {
 			presentProgram = reconstructionProgram = 0;
 			presentProgram = link(PresentationShaders.fragment("nearest", false, false));
 		}
+		presentBindings = new ProgramBindings(presentProgram);
+		if (reconstructionProgram != 0) reconstructionBindings = new ProgramBindings(reconstructionProgram);
 		glGetIntegerv(GL_MAX_TEXTURE_SIZE, ids, 0);
 		maxTextureSize = Math.max(1, ids[0]);
 	}
@@ -78,13 +82,12 @@ public final class PresentationPostProcessor {
 				|| vertices == null || vertices.limit() < 16 || viewportWidth < 1 || viewportHeight < 1) return;
 		if (chain != null) {
 			chain.draw(sourceTexture, bitmapWidth, bitmapHeight, activeWidth, activeHeight,
-					vertices, null, 0, 0, viewportWidth, viewportHeight);
+					vertices, null, 0, 0, viewportWidth, viewportHeight, true);
 			return;
 		}
 		// Producers may leave their FloatBuffer cursor at limit after sequential writes;
 		// presentation consumes the fixed 16-float record by absolute indices only.
-		FloatBuffer vertexData = vertices.duplicate();
-		vertexData.position(0).limit(16);
+
 		float extentX = Math.min(1f, (float) activeWidth / bitmapWidth);
 		float extentY = Math.min(1f, (float) activeHeight / bitmapHeight);
 		glDisable(GL_SCISSOR_TEST);
@@ -99,9 +102,8 @@ public final class PresentationPostProcessor {
 			textureFilter(true); // every algorithm tap is an exact source texel
 			glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
 			glViewport(0, 0, targetWidth, targetHeight);
-			quad.clear();
-			quad.put(new float[]{-1,-1,0,0, -1,1,0,extentY, 1,-1,extentX,0, 1,1,extentX,extentY});
-			bind(reconstructionProgram, bitmapWidth, bitmapHeight, extentX, extentY, true, false);
+			fullQuad(extentX, extentY);
+			bind(reconstructionBindings, bitmapWidth, bitmapHeight, extentX, extentY, true, false);
 			glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
 			if (glGetError() == GL_NO_ERROR) scaled = true;
 			else {
@@ -122,11 +124,11 @@ public final class PresentationPostProcessor {
 		textureFilter(scaled || !"linear".equals(policy.filterKey));
 		quad.clear();
 		for (int i = 0; i < 4; i++) {
-			quad.put(vertexData.get(i * 4)).put(vertexData.get(i * 4 + 1));
+			quad.put(vertices.get(i * 4)).put(vertices.get(i * 4 + 1));
 			quad.put(i >= 2 ? outputExtentX : 0).put((i & 1) != 0 ? outputExtentY : 0);
 		}
-		int outputProgram = scaled ? presentProgram : policy.needsScaling && reconstructionProgram != 0
-				? reconstructionProgram : presentProgram;
+		ProgramBindings outputProgram = scaled ? presentBindings : policy.needsScaling && reconstructionProgram != 0
+				? reconstructionBindings : presentBindings;
 		bind(outputProgram, outputWidth, outputHeight, outputExtentX, outputExtentY,
 				!scaled && policy.needsScaling, true);
 		glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
@@ -135,30 +137,52 @@ public final class PresentationPostProcessor {
 		glBindTexture(GL_TEXTURE_2D, sourceTexture);
 	}
 
-	private void bind(int program, int width, int height, float extentX, float extentY, boolean bindHqx, boolean output) {
-		glUseProgram(program);
-		LcdColorUniforms uniforms = lcdUniforms.get(program);
-		if (uniforms == null) {
-			uniforms = new LcdColorUniforms(program);
-			lcdUniforms.put(program, uniforms);
+	/** Locations belong to a linked program and never change during its lifetime. */
+	private static final class ProgramBindings {
+		final int id, position, uv, image, size, extent, pixelScale, origin, matrix, lookup;
+		final LcdColorUniforms color;
+		ProgramBindings(int program) {
+			id = program;
+			position = glGetAttribLocation(program, "a_position");
+			uv = glGetAttribLocation(program, "a_texcoord0");
+			image = glGetUniformLocation(program, "image");
+			size = glGetUniformLocation(program, "size");
+			extent = glGetUniformLocation(program, "extent");
+			pixelScale = glGetUniformLocation(program, "displayPixelScale");
+			origin = glGetUniformLocation(program, "displayPixelOrigin");
+			matrix = glGetUniformLocation(program, "matrix");
+			lookup = glGetUniformLocation(program, "hqLut");
+			color = new LcdColorUniforms(program);
 		}
-		uniforms.bind(output ? colorMatrix : LcdColorMatrix.IDENTITY);
-		int position = glGetAttribLocation(program, "a_position");
-		int uv = glGetAttribLocation(program, "a_texcoord0");
+	}
+
+	private void fullQuad(float extentX, float extentY) {
+		quad.clear();
+		quad.put(-1).put(-1).put(0).put(0).put(-1).put(1).put(0).put(extentY)
+				.put(1).put(-1).put(extentX).put(0).put(1).put(1).put(extentX).put(extentY);
+	}
+
+	private void attributes(ProgramBindings program) {
 		quad.position(0);
-		glVertexAttribPointer(position, 2, GL_FLOAT, false, 16, quad);
-		glEnableVertexAttribArray(position);
+		glVertexAttribPointer(program.position, 2, GL_FLOAT, false, 16, quad);
+		glEnableVertexAttribArray(program.position);
 		quad.position(2);
-		glVertexAttribPointer(uv, 2, GL_FLOAT, false, 16, quad);
-		glEnableVertexAttribArray(uv);
-		glUniform1i(glGetUniformLocation(program, "image"), 0);
-		glUniform2f(glGetUniformLocation(program, "size"), width, height);
-		glUniform2f(glGetUniformLocation(program, "extent"), extentX, extentY);
-		glUniform2f(glGetUniformLocation(program, "displayPixelScale"), displayPixelScaleX, displayPixelScaleY);
+		glVertexAttribPointer(program.uv, 2, GL_FLOAT, false, 16, quad);
+		glEnableVertexAttribArray(program.uv);
+	}
+
+	private void bind(ProgramBindings program, int width, int height, float extentX, float extentY, boolean bindHqx, boolean output) {
+		glUseProgram(program.id);
+		program.color.bind(output ? colorMatrix : LcdColorMatrix.IDENTITY);
+		attributes(program);
+		glUniform1i(program.image, 0);
+		glUniform2f(program.size, width, height);
+		glUniform2f(program.extent, extentX, extentY);
+		glUniform2f(program.pixelScale, displayPixelScaleX, displayPixelScaleY);
 		if (bindHqx && hqLookup != 0) {
 			glActiveTexture(GL_TEXTURE0 + 1);
 			glBindTexture(GL_TEXTURE_2D, hqLookup);
-			glUniform1i(glGetUniformLocation(program, "hqLut"), 1);
+			glUniform1i(program.lookup, 1);
 			glActiveTexture(GL_TEXTURE0);
 		}
 	}
@@ -183,7 +207,11 @@ public final class PresentationPostProcessor {
 	}
 
 	private boolean ensureIntermediate(int width, int height) {
-		int[] size = PresentationPolicy.exactIntermediateSize(width, height, policy.filterScale, maxTextureSize);
+		if (intermediateSize == null || intermediateSourceWidth != width || intermediateSourceHeight != height) {
+			intermediateSize = PresentationPolicy.exactIntermediateSize(width, height, policy.filterScale, maxTextureSize);
+			intermediateSourceWidth = width; intermediateSourceHeight = height;
+		}
+		int[] size = intermediateSize;
 		if (size[0] == 0) {
 			fallbackReason = "Exact filter enlargement exceeds texture/4MP limit; selected rule applied directly";
 			return false;
@@ -230,7 +258,7 @@ public final class PresentationPostProcessor {
 	}
 
 	public void release() {
-		lcdUniforms.clear();
+		presentBindings = reconstructionBindings = null;
 		if (chain != null) { chain.release(); return; }
 		deleteIntermediate();
 		if (presentProgram != 0) glDeleteProgram(presentProgram);
@@ -247,8 +275,17 @@ public final class PresentationPostProcessor {
 			int viewportX, int viewportY, int viewportWidth, int viewportHeight) {
 		if (chain == null || !chain.external) throw new IllegalStateException("Not an external pipeline");
 		if (textureMatrix == null || textureMatrix.length < 16) throw new IllegalArgumentException("Texture matrix");
+		drawExternal(sourceTexture, width, height, textureMatrix, viewportX, viewportY,
+				viewportWidth, viewportHeight, true);
+	}
+
+	/** False is an explicit promise that updateTexImage has not consumed another producer buffer. */
+	public void drawExternal(int sourceTexture, int width, int height, float[] textureMatrix,
+			int viewportX, int viewportY, int viewportWidth, int viewportHeight, boolean sourceChanged) {
+		if (chain == null || !chain.external) throw new IllegalStateException("Not an external pipeline");
+		if (textureMatrix == null || textureMatrix.length < 16) throw new IllegalArgumentException("Texture matrix");
 		chain.draw(sourceTexture, width, height, width, height, null, textureMatrix,
-				viewportX, viewportY, viewportWidth, viewportHeight);
+				viewportX, viewportY, viewportWidth, viewportHeight, sourceChanged);
 	}
 
 	private final class ChainPipeline {
@@ -258,7 +295,12 @@ public final class PresentationPostProcessor {
 		final int[] textures = new int[2], fbos = new int[2], widths = new int[2], heights = new int[2];
 		final String[] requested = policy.filters();
 		String compileReason = "", failedAllocation = "";
-		PresentationRenderPlan cachedPlan;
+		PresentationRenderPlan cachedPlan, retainedPlan;
+		Effect[] passEffects;
+		String actualChain;
+		boolean retainedValid;
+		int retainedSource, retainedBitmapWidth, retainedBitmapHeight, retainedX, retainedY;
+		final float[] retainedMatrix = new float[16];
 		int cachedSourceWidth, cachedSourceHeight, cachedOutputWidth, cachedOutputHeight;
 		String allocationKey = "";
 		int limit;
@@ -289,7 +331,7 @@ public final class PresentationPostProcessor {
 		}
 
 		void draw(int sourceTexture, int bitmapWidth, int bitmapHeight, int activeWidth, int activeHeight,
-				FloatBuffer vertices, float[] matrix, int x, int y, int outputWidth, int outputHeight) {
+				FloatBuffer vertices, float[] matrix, int x, int y, int outputWidth, int outputHeight, boolean sourceChanged) {
 			if (sourceTexture == 0 || bitmapWidth < 1 || bitmapHeight < 1 || activeWidth < 1
 					|| activeHeight < 1 || outputWidth < 1 || outputHeight < 1) return;
 			int fittedWidth = outputWidth, fittedHeight = outputHeight;
@@ -312,6 +354,15 @@ public final class PresentationPostProcessor {
 				cachedSourceWidth = activeWidth; cachedSourceHeight = activeHeight;
 				cachedOutputWidth = fittedWidth; cachedOutputHeight = fittedHeight;
 				allocationKey = java.util.Arrays.toString(cachedPlan.slotWidths) + java.util.Arrays.toString(cachedPlan.slotHeights);
+				passEffects = new Effect[cachedPlan.passes.length];
+				StringBuilder actual = new StringBuilder();
+				for (int i = 0; i < passEffects.length; i++) {
+					passEffects[i] = effect(cachedPlan.passes[i].filter, external && i == 0);
+					if (i == passEffects.length - 1 && i >= requested.length) continue;
+					if (actual.length() != 0) actual.append('+');
+					actual.append(passEffects[i].key);
+				}
+				actualChain = actual.toString();
 			}
 			PresentationRenderPlan plan = cachedPlan;
 			boolean allocated = !allocationKey.equals(failedAllocation) && allocate(plan);
@@ -319,6 +370,7 @@ public final class PresentationPostProcessor {
 			fallbackReason = appendReason(compileReason, plan.fallbackReason);
 			appliedFilterChain = plan.appliedFilterChain;
 			if (!allocated) {
+				retainedValid = false;
 				String last = requested[requested.length - 1];
 				fallbackReason = appendReason(fallbackReason, "Framebuffer allocation failed; only " + last + " applied directly");
 				appliedFilterChain = last;
@@ -334,12 +386,23 @@ public final class PresentationPostProcessor {
 			int texture = sourceTexture, width = bitmapWidth, height = bitmapHeight;
 			float extentX = Math.min(1f, (float) activeWidth / bitmapWidth);
 			float extentY = Math.min(1f, (float) activeHeight / bitmapHeight);
-			StringBuilder actual = new StringBuilder();
-			for (int i = 0; i < plan.passes.length; i++) {
+			// Retained OES frames keep the last intermediate result. The output pass still runs
+			// after a host expose/swap; no extra full-size cache or producer buffer is needed.
+			boolean reuse = external && !sourceChanged && retainedValid && retainedPlan == plan
+					&& retainedSource == sourceTexture && retainedBitmapWidth == bitmapWidth
+					&& retainedBitmapHeight == bitmapHeight && retainedX == x && retainedY == y
+					&& java.util.Arrays.equals(retainedMatrix, matrix);
+			retainedValid = false;
+			int firstPass = reuse ? plan.passes.length - 1 : 0;
+			if (reuse && firstPass > 0) {
+				int slot = (firstPass - 1) & 1;
+				texture = textures[slot]; width = widths[slot]; height = heights[slot];
+				extentX = (float) plan.passes[firstPass - 1].width / width;
+				extentY = (float) plan.passes[firstPass - 1].height / height;
+			}
+			for (int i = firstPass; i < plan.passes.length; i++) {
 				PresentationRenderPlan.Pass pass = plan.passes[i];
-				Effect effect = effect(pass.filter, external && i == 0);
-				boolean copy = i == plan.passes.length - 1 && i >= requested.length;
-				if (!copy) { if (actual.length() != 0) actual.append('+'); actual.append(effect.key); }
+				Effect effect = passEffects[i];
 				int slot = i & 1;
 				drawPass(effect, texture, external && i == 0 ? EXTERNAL_OES : GL_TEXTURE_2D,
 						width, height, extentX, extentY, i == 0 ? matrix : null,
@@ -362,8 +425,14 @@ public final class PresentationPostProcessor {
 					extentX = (float) pass.width / width; extentY = (float) pass.height / height;
 				}
 			}
-			appliedFilterChain = actual.toString();
+			appliedFilterChain = actualChain;
 			fallbackReason = appendReason(compileReason, fallbackReason);
+			if (external) {
+				retainedValid = true; retainedPlan = plan; retainedSource = sourceTexture;
+				retainedBitmapWidth = bitmapWidth; retainedBitmapHeight = bitmapHeight;
+				retainedX = x; retainedY = y;
+				System.arraycopy(matrix, 0, retainedMatrix, 0, 16);
+			}
 			finish(sourceTexture);
 		}
 
@@ -386,29 +455,27 @@ public final class PresentationPostProcessor {
 			if (output && !external) {
 				for (int i = 0; i < 4; i++) quad.put(vertices.get(i * 4)).put(vertices.get(i * 4 + 1))
 						.put(i >= 2 ? extentX : 0).put((i & 1) != 0 ? extentY : 0);
-			} else quad.put(new float[]{-1,-1,0,0, -1,1,0,extentY,
-					1,-1,extentX,0, 1,1,extentX,extentY});
+			} else fullQuad(extentX, extentY);
+			ProgramBindings program = effect.bindings;
 			glUseProgram(effect.id);
-			effect.lcdColor.bind(output ? colorMatrix : LcdColorMatrix.IDENTITY);
-			int position = glGetAttribLocation(effect.id, "a_position"), uv = glGetAttribLocation(effect.id, "a_texcoord0");
-			quad.position(0); glVertexAttribPointer(position, 2, GL_FLOAT, false, 16, quad); glEnableVertexAttribArray(position);
-			quad.position(2); glVertexAttribPointer(uv, 2, GL_FLOAT, false, 16, quad); glEnableVertexAttribArray(uv);
-			glUniform1i(glGetUniformLocation(effect.id, "image"), 0);
-			glUniform2f(glGetUniformLocation(effect.id, "size"), width, height);
-			glUniform2f(glGetUniformLocation(effect.id, "extent"), extentX, extentY);
+			program.color.bind(output ? colorMatrix : LcdColorMatrix.IDENTITY);
+			attributes(program);
+			glUniform1i(program.image, 0);
+			glUniform2f(program.size, width, height);
+			glUniform2f(program.extent, extentX, extentY);
 			// Java's top-UV-zero final quad mirrors the FBO's bottom-UV-zero storage.
 			// Map intermediate mask coordinates to their eventual physical screen pixel,
 			// without changing image UVs or reflecting the OES producer matrix again.
 			boolean mirrorMaskY = !external && !output && vertices.get(1) > vertices.get(5);
 			float pixelScaleY = external ? 1f : displayPixelScaleY;
-			glUniform2f(glGetUniformLocation(effect.id, "displayPixelScale"), external ? 1f : displayPixelScaleX,
+			glUniform2f(program.pixelScale, external ? 1f : displayPixelScaleX,
 					mirrorMaskY ? -pixelScaleY : pixelScaleY);
-			glUniform2f(glGetUniformLocation(effect.id, "displayPixelOrigin"), originX,
+			glUniform2f(program.origin, originX,
 					mirrorMaskY ? -originY - passHeight : originY);
-			if (effect.oes) glUniformMatrix4fv(glGetUniformLocation(effect.id, "matrix"), 1, false, matrix, 0);
+			if (effect.oes) glUniformMatrix4fv(program.matrix, 1, false, matrix, 0);
 			if (effect.lookup != 0) {
 				glActiveTexture(GL_TEXTURE0 + 1); glBindTexture(GL_TEXTURE_2D, effect.lookup);
-				glUniform1i(glGetUniformLocation(effect.id, "hqLut"), 1); glActiveTexture(GL_TEXTURE0);
+				glUniform1i(program.lookup, 1); glActiveTexture(GL_TEXTURE0);
 			}
 			glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
 		}
@@ -417,8 +484,15 @@ public final class PresentationPostProcessor {
 			boolean same = true;
 			for (int i = 0; i < 2; i++) same &= widths[i] == plan.slotWidths[i] && heights[i] == plan.slotHeights[i];
 			if (same) return true;
-			deleteTargets(); drainErrors();
+			retainedValid = false;
+			drainErrors();
+			// Drop changed storage first so switching the larger slot cannot transiently
+			// keep both old and new allocations above the combined pixel budget.
 			for (int i = 0; i < 2; i++) {
+				if (widths[i] != plan.slotWidths[i] || heights[i] != plan.slotHeights[i]) deleteTarget(i);
+			}
+			for (int i = 0; i < 2; i++) {
+				if (widths[i] == plan.slotWidths[i] && heights[i] == plan.slotHeights[i]) continue;
 				if (plan.slotWidths[i] == 0) continue;
 				glGenTextures(1, ids, 0); textures[i] = ids[0];
 				glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, textures[i]); textureFilter(true);
@@ -437,12 +511,14 @@ public final class PresentationPostProcessor {
 			glBindFramebuffer(GL_FRAMEBUFFER, 0); return true;
 		}
 
+		void deleteTarget(int i) {
+			if (fbos[i] != 0) { ids[0] = fbos[i]; glDeleteFramebuffers(1, ids, 0); }
+			if (textures[i] != 0) { ids[0] = textures[i]; glDeleteTextures(1, ids, 0); }
+			fbos[i] = textures[i] = widths[i] = heights[i] = 0;
+		}
 		void deleteTargets() {
-			for (int i = 0; i < 2; i++) {
-				if (fbos[i] != 0) { ids[0] = fbos[i]; glDeleteFramebuffers(1, ids, 0); }
-				if (textures[i] != 0) { ids[0] = textures[i]; glDeleteTextures(1, ids, 0); }
-				fbos[i] = textures[i] = widths[i] = heights[i] = 0;
-			}
+			retainedValid = false;
+			for (int i = 0; i < 2; i++) deleteTarget(i);
 		}
 		void release() { deleteTargets(); for (Effect effect : effects.values()) effect.delete(); effects.clear(); }
 
@@ -450,12 +526,12 @@ public final class PresentationPostProcessor {
 			final String key;
 			final boolean oes;
 			int id, lookup;
-			LcdColorUniforms lcdColor;
+			ProgramBindings bindings;
 			Effect(String key, boolean oes) {
 				this.key = key; this.oes = oes;
 				try {
 					id = link(PresentationShaders.fragment(key, oes, oes));
-					lcdColor = new LcdColorUniforms(id);
+					bindings = new ProgramBindings(id);
 					if (key.startsWith("hq")) {
 						glGenTextures(1, ids, 0); lookup = ids[0];
 						glActiveTexture(GL_TEXTURE0 + 1); glBindTexture(GL_TEXTURE_2D, lookup); textureFilter(true);

@@ -115,10 +115,24 @@ public class SisPresentationMathTest {
     }
   }
 
+  @Test public void stretchUsesActualWindowAcrossRestoreAndCanReturnToFit() {
+    SisPresentationMath.OutputGeometry geometry = new SisPresentationMath.OutputGeometry(800, 400);
+    geometry.requestBacking(.5f, 2f);
+    for (int repeat = 0; repeat < 10; repeat++) {
+      geometry.setWindowSize(800, 400);
+      assertArrayEquals(new int[] {0, 0, 800, 400}, geometry.viewport(240, 320, true));
+      assertArrayEquals(new int[] {250, 0, 300, 400}, geometry.viewport(240, 320, false));
+      geometry.setWindowSize(400, 800);
+      assertArrayEquals(new int[] {0, 0, 400, 800}, geometry.viewport(240, 320, true));
+      assertArrayEquals(new int[] {0, 133, 400, 533}, geometry.viewport(240, 320, false));
+    }
+    assertEquals(400, geometry.requestedWidth); assertEquals(800, geometry.requestedHeight);
+  }
+
   @Test public void optionsAndInvalidScaleAreBounded() {
     assertEquals(1, SisPresentationMath.clampUpscale(-1));
     assertEquals(4, SisPresentationMath.clampUpscale(Integer.MAX_VALUE));
-    assertEquals("linear", SisPresentationMath.normalizeFilter(null));
+    assertEquals("nearest", SisPresentationMath.normalizeFilter(null));
     assertEquals("nearest", SisPresentationMath.normalizeFilter("nearest"));
     assertEquals("sharp", SisPresentationMath.normalizeFilter("sharp"));
     assertEquals("crt", SisPresentationMath.normalizeFilter("crt"));

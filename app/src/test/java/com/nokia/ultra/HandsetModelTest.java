@@ -39,7 +39,7 @@ public class HandsetModelTest {
     }
     HandsetModel[] models = HandsetModel.all();
     assertArrayEquals(new HandsetModel[] {HandsetModel.ULTRA, HandsetModel.N79,
-        HandsetModel.N5730, HandsetModel.N5320}, models);
+        HandsetModel.N5730, HandsetModel.N5320, HandsetModel.N82, HandsetModel.NGAGE_QD}, models);
     assertNotSame(models, HandsetModel.all());
     models[0] = null;
     assertSame(HandsetModel.ULTRA, HandsetModel.all()[0]);
