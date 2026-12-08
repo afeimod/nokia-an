@@ -1,6 +1,10 @@
 package com.nokia.ultra;
 
 import android.content.Context;
+import android.content.ComponentName;
+import android.content.Intent;
+import android.content.ServiceConnection;
+import android.os.IBinder;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
@@ -45,7 +49,7 @@ import java.util.concurrent.Executors;
 /**
  * Small, embeddable local audio/video player for the LCD body. All dimensions and text sizes here
  * are logical pixels; the owning shell is responsible for scaling the containing view. This class
- * never takes over the window or starts a background service.
+ * keeps video scoped to the window while service-owned music can continue in the background.
  */
 public final class MediaPlayerPanel extends FrameLayout
     implements TextureView.SurfaceTextureListener {
@@ -126,6 +130,12 @@ public final class MediaPlayerPanel extends FrameLayout
 
     /** Optional host navigation callback used by the player back soft key. */
     default void onBack() {}
+
+    default void onToggleFullscreen() {}
+
+    default void onToggleOrientation() {}
+
+    default void onEditText(android.widget.EditText field, Runnable onDone) {}
   }
 
   private static final int BG = 0xe90a0d12;
@@ -142,13 +152,51 @@ public final class MediaPlayerPanel extends FrameLayout
   private final MediaPresentationPolicy presentation;
   private final Handler main = new Handler(Looper.getMainLooper());
   private final ExecutorService metadataWorker = Executors.newSingleThreadExecutor();
+  private final ExecutorService lyricWorker = Executors.newSingleThreadExecutor();
+  private TextView lyricText;
+  private List<TtpodLyrics.Line> lyricLines = Collections.emptyList();
+  private String lyricPlain = "", lyricStatus = "暂无歌词";
+  private int lyricGeneration, lyricIndex = -2;
+  private boolean fullscreen, videoLandscape;
+  private TextView fullscreenButton, videoRestoreButton;
+  private LinearLayout videoScreen;
+  private final Runnable hideVideoRestore = () -> {
+    if (videoRestoreButton != null) videoRestoreButton.setVisibility(View.GONE);
+  };
+  private View settingsOverlay;
+  private final ArrayList<View> videoHeaderViews = new ArrayList<>();
   private final Random random = new Random();
   private final ArrayList<Track> queue = new ArrayList<>();
   private final AudioManager audioManager;
   private final AudioManager.OnAudioFocusChangeListener audioFocusListener;
   private AudioFocusRequest audioFocusRequest;
   private boolean focusHeld, ducked, pausedForFocus;
-  private MediaPlayer player;
+  private MediaPlayer player; // Video only. Music's player and queue are owned by the Service.
+  private MusicPlaybackService musicService;
+  private boolean musicBound, preserveMusicOnDestroy;
+  private interface MusicCommand { void accept(MusicPlaybackService service); }
+  private final ArrayList<MusicCommand> musicCommands = new ArrayList<>();
+  private final MusicPlaybackService.Listener musicListener = this::syncMusic;
+  private final ServiceConnection musicConnection = new ServiceConnection() {
+    @Override public void onServiceConnected(ComponentName name, IBinder binder) {
+      MusicPlaybackService connected = ((MusicPlaybackService.LocalBinder) binder).service();
+      if (destroyed) {
+        // Explicit exit can precede this callback: finish STOP before releasing the binding.
+        if (!preserveMusicOnDestroy) connected.stopPlayback();
+        unbindMusicService();
+        return;
+      }
+      musicService = connected;
+      ArrayList<MusicCommand> pending = new ArrayList<>(musicCommands);
+      musicCommands.clear();
+      for (MusicCommand command : pending) command.accept(musicService);
+      if (resumed) musicService.addListener(musicListener);
+      else syncMusic(musicService);
+    }
+    @Override public void onServiceDisconnected(ComponentName name) {
+      musicService = null;
+    }
+  };
   private boolean playerPrepared;
   private int playerGeneration;
   private int queueIndex = -1;
@@ -258,7 +306,7 @@ public final class MediaPlayerPanel extends FrameLayout
       statusParams.leftMargin = 8;
       statusParams.rightMargin = 8;
       mediaViewport.addView(statusText, statusParams);
-      mediaViewport.setOnClickListener(v -> userAction(this::toggle));
+      mediaViewport.setOnClickListener(v -> userAction(this::onVideoViewportClick));
       elapsedText = makeText("0:00", 12, MUTED_FG, Gravity.CENTER_VERTICAL | Gravity.LEFT, false);
       durationText =
           makeText("--:--", 12, MUTED_FG, Gravity.CENTER_VERTICAL | Gravity.RIGHT, false);
@@ -407,6 +455,67 @@ public final class MediaPlayerPanel extends FrameLayout
 
     refreshLabels();
     buildTtpodPlaybackUi();
+    bindMusicService();
+  }
+
+  private void bindMusicService() {
+    if (destroyed || isVideoMode() || musicBound) return;
+    Context app = context.getApplicationContext();
+    musicBound = app.bindService(new Intent(app, MusicPlaybackService.class), musicConnection, Context.BIND_AUTO_CREATE);
+  }
+
+  private void musicCommand(MusicCommand command) {
+    if (destroyed || isVideoMode()) return;
+    if (musicService != null) command.accept(musicService);
+    else { musicCommands.add(command); bindMusicService(); }
+  }
+
+  private void syncMusic(MusicPlaybackService service) {
+    if (destroyed) return;
+    Track before = getCurrentTrack();
+    queue.clear();
+    queue.addAll(service.tracks());
+    queueIndex = service.queueIndex();
+    mode = service.mode();
+    volume = service.volume();
+    muted = service.muted();
+    durationMs = service.duration();
+    if (before != getCurrentTrack()) {
+      playerGeneration++;
+      renderTrack();
+      Track track = getCurrentTrack();
+      if (track != null) loadMetadata(track, playerGeneration);
+    }
+    State beforeState = state;
+    setState(service.state());
+    refreshLabels();
+    refreshTimeAndCallback();
+    if (state == State.ERROR && beforeState != State.ERROR) {
+      statusText.setText("播放失败\n" + service.error());
+      try { host.onError(getCurrentTrack(), service.error()); } catch (RuntimeException ignored) {}
+    }
+  }
+
+  /** Reattach the existing service queue after Activity recreation without restarting a song. */
+  public void restoreMusicPlayback() {
+    ensureAlive();
+    musicCommand(service -> syncMusic(service));
+  }
+
+  /** Resolve after binding, so a live service queue wins over restored or default tracks. */
+  public void restoreMusicPlaybackOrSetQueue(List<Track> tracks, int startIndex, boolean autoplay) {
+    ensureAlive();
+    if (isVideoMode()) { setQueue(tracks, startIndex, autoplay); return; }
+    ArrayList<Track> fallback = new ArrayList<>();
+    if (tracks != null) fallback.addAll(tracks);
+    final PlaybackPolicy.Mode fallbackMode = mode;
+    musicCommand(service -> {
+      if (service.currentTrack() == null) {
+        service.setMode(fallbackMode);
+        service.setQueue(fallback, startIndex, autoplay);
+      }
+      syncMusic(service);
+    });
   }
 
   private void configureSeekBar() {
@@ -422,6 +531,10 @@ public final class MediaPlayerPanel extends FrameLayout
 
           @Override
           public void onStopTrackingTouch(SeekBar bar) {
+            if (!isVideoMode()) {
+              musicCommand(service -> service.seekTo(bar.getProgress()));
+              return;
+            }
             if (player == null || state == State.LOADING || durationMs <= 0) return;
             try {
               player.seekTo((int) PlaybackPolicy.clampPosition(bar.getProgress(), durationMs));
@@ -437,6 +550,7 @@ public final class MediaPlayerPanel extends FrameLayout
     setBackgroundColor(0xff121a24);
     setFocusableInTouchMode(true);
     LinearLayout screen = new LinearLayout(context);
+    videoScreen = screen;
     screen.setOrientation(LinearLayout.VERTICAL);
     screen.setSoundEffectsEnabled(false);
     addView(
@@ -447,6 +561,7 @@ public final class MediaPlayerPanel extends FrameLayout
     title.setPadding(9, 0, 9, 0);
     title.setBackgroundColor(0xff34495e);
     screen.addView(title, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, 30));
+    videoHeaderViews.add(title);
 
     LinearLayout fileRow = new LinearLayout(context);
     fileRow.setGravity(Gravity.CENTER_VERTICAL);
@@ -454,6 +569,7 @@ public final class MediaPlayerPanel extends FrameLayout
     fileRow.addView(trackTitle, new LinearLayout.LayoutParams(0, 24, 1f));
     fileRow.addView(trackDetail, new LinearLayout.LayoutParams(48, 24));
     screen.addView(fileRow, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, 24));
+    videoHeaderViews.add(fileRow);
     screen.addView(mediaViewport, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f));
 
     LinearLayout timeRow = new LinearLayout(context);
@@ -495,8 +611,27 @@ public final class MediaPlayerPanel extends FrameLayout
     LinearLayout softKeys = new LinearLayout(context);
     softKeys.setBackgroundColor(0xff293a4b);
     softKeys.addView(playerButton("选项", 13, () -> host.onOptions()), weightedButton());
-    softKeys.addView(playerButton("返回", 13, () -> host.onBack()), weightedButton());
+    softKeys.addView(playerButton("返回", 13, this::backFromPlayer), weightedButton());
+    fullscreenButton = playerButton("全屏", 13, () -> host.onToggleFullscreen());
+    softKeys.addView(fullscreenButton, weightedButton());
+    softKeys.addView(playerButton("横/竖屏", 13, () -> host.onToggleOrientation()), weightedButton());
     screen.addView(softKeys, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, 28));
+    videoRestoreButton = makeText("恢复窗口", 10, FG, Gravity.CENTER, false);
+    videoRestoreButton.setMinWidth(0);
+    videoRestoreButton.setMinHeight(0);
+    videoRestoreButton.setMinimumWidth(0);
+    videoRestoreButton.setMinimumHeight(0);
+    videoRestoreButton.setSingleLine(true);
+    videoRestoreButton.setPadding(4, 2, 4, 2);
+    videoRestoreButton.setBackground(videoButtonBackground(false));
+    videoRestoreButton.setContentDescription("退出LCD全屏，恢复视频菜单");
+    videoRestoreButton.setOnClickListener(v -> userAction(this::backFromPlayer));
+    videoRestoreButton.setVisibility(View.GONE);
+    FrameLayout.LayoutParams restoreParams = new FrameLayout.LayoutParams(
+        LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.RIGHT);
+    restoreParams.topMargin = 3;
+    restoreParams.rightMargin = 3;
+    mediaViewport.addView(videoRestoreButton, restoreParams);
     renderTrack();
     refreshLabels();
     updatePlayerButtonSelection();
@@ -532,6 +667,12 @@ public final class MediaPlayerPanel extends FrameLayout
         new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f);
     viewportParams.topMargin = 2;
     viewportParams.bottomMargin = 1;
+    lyricText = makeText("选择歌曲后显示同步歌词", 16, TtpodUi.FG, Gravity.CENTER, false);
+    lyricText.setPadding(8, 4, 8, 4);
+    lyricText.setBackgroundColor(0xee102632);
+    lyricText.setOnClickListener(v -> userAction(this::toggle));
+    mediaViewport.addView(lyricText, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+    applyLyricPreferences();
     screen.addView(mediaViewport, viewportParams);
 
     detach(elapsedText);
@@ -691,6 +832,11 @@ public final class MediaPlayerPanel extends FrameLayout
    */
   public void setQueue(List<Track> tracks, int startIndex, boolean autoplay) {
     ensureAlive();
+    if (!isVideoMode()) {
+      List<Track> copy = tracks == null ? Collections.emptyList() : new ArrayList<>(tracks);
+      musicCommand(service -> { service.setMode(mode); service.setQueue(copy, startIndex, autoplay); });
+      return;
+    }
     releasePlayer();
     queue.clear();
     if (tracks != null) for (Track track : tracks) if (track != null) queue.add(track);
@@ -719,6 +865,7 @@ public final class MediaPlayerPanel extends FrameLayout
   /** Play an entry in the current queue. */
   public void play(int index) {
     ensureAlive();
+    if (!isVideoMode()) { musicCommand(service -> service.play(index)); return; }
     if (index < 0 || index >= queue.size()) return;
     if (index == queueIndex && player != null && state != State.ERROR) {
       if (state == State.PAUSED || state == State.COMPLETED) toggle();
@@ -731,6 +878,7 @@ public final class MediaPlayerPanel extends FrameLayout
 
   public void toggle() {
     ensureAlive();
+    if (!isVideoMode()) { musicCommand(MusicPlaybackService::toggle); return; }
     if (player == null) {
       if (!queue.isEmpty() && queueIndex >= 0) {
         wantedPlaying = true;
@@ -766,6 +914,7 @@ public final class MediaPlayerPanel extends FrameLayout
 
   public void seekBy(long deltaMs) {
     ensureAlive();
+    if (!isVideoMode()) { musicCommand(service -> service.seekBy(deltaMs)); return; }
     if (player == null || durationMs <= 0 || state == State.LOADING || state == State.ERROR) return;
     try {
       long target = PlaybackPolicy.seekTarget(player.getCurrentPosition(), durationMs, deltaMs);
@@ -777,6 +926,7 @@ public final class MediaPlayerPanel extends FrameLayout
 
   public void previous() {
     ensureAlive();
+    if (!isVideoMode()) { musicCommand(MusicPlaybackService::previous); return; }
     if (player == null || queueIndex < 0 || queue.isEmpty()) return;
     long position = safePosition(player);
     if (!isVideoMode() && position > 3000L) {
@@ -789,6 +939,7 @@ public final class MediaPlayerPanel extends FrameLayout
 
   public void next() {
     ensureAlive();
+    if (!isVideoMode()) { musicCommand(MusicPlaybackService::next); return; }
     if (player == null || queueIndex < 0 || queue.isEmpty()) return;
     int index = PlaybackPolicy.manualNextIndex(queueIndex, queue.size(), mode, random);
     if (index >= 0) play(index);
@@ -843,6 +994,7 @@ public final class MediaPlayerPanel extends FrameLayout
           .putString(presentation.playbackModePreferenceKey(), selected.name())
           .apply();
     }
+    if (!isVideoMode()) musicCommand(service -> service.setMode(selected));
     refreshLabels();
   }
 
@@ -866,16 +1018,36 @@ public final class MediaPlayerPanel extends FrameLayout
     if (key == null) return false;
     String normalized = key.trim().toUpperCase(Locale.ROOT);
     if (normalized.isEmpty()) return false;
+    if (isVideoMode() && fullscreen) {
+      if (normalized.equals("BACK") || normalized.equals("ESC") || normalized.equals("ESCAPE")
+          || normalized.equals("CLEAR") || normalized.equals("MENU") || normalized.equals("OPTIONS")) {
+        if (down) userAction(this::backFromPlayer);
+        return true;
+      }
+      if (normalized.equals("OK") || normalized.equals("DPAD_CENTER") || normalized.equals("ENTER")
+          || normalized.equals("UP") || normalized.equals("DOWN") || normalized.equals("LEFT")
+          || normalized.equals("RIGHT") || normalized.startsWith("DPAD_")) {
+        if (down) onVideoViewportClick();
+        return true;
+      }
+    }
+    if (settingsOverlay != null) {
+      if (down) {
+        if (normalized.equals("BACK") || normalized.equals("ESC") || normalized.equals("ESCAPE") || normalized.equals("CLEAR")) dismissSettings();
+        else TtpodSettings.handleKey(settingsOverlay, normalized);
+      }
+      return true;
+    }
     if (normalized.equals("MENU") || normalized.equals("OPTIONS")) {
       if (down) userAction(() -> host.onOptions());
       return true;
     }
     if (normalized.equals("BACK") || normalized.equals("ESC") || normalized.equals("ESCAPE")) {
-      if (down) userAction(() -> host.onBack());
+      if (down) userAction(this::backFromPlayer);
       return true;
     }
     if (normalized.equals("CLEAR")) {
-      if (down) userAction(() -> host.onBack());
+      if (down) userAction(this::backFromPlayer);
       return true;
     }
     if (normalized.equals("4") || normalized.equals("NUMPAD_4") || normalized.equals("KEYCODE_4")) {
@@ -997,7 +1169,7 @@ public final class MediaPlayerPanel extends FrameLayout
     int current = Math.max(0, Math.min(playerButtons.size() - 1, selectedPlayerButton));
     if (vertical == 0) {
       int first = current <= 4 ? 0 : (current <= 7 ? 5 : 8);
-      int count = current <= 4 ? 5 : (current <= 7 ? 3 : 2);
+      int count = current <= 4 ? 5 : (current <= 7 ? 3 : playerButtons.size() - 8);
       int offset = current - first;
       focusPlayerButton(first + (offset + horizontal + count) % count);
       return;
@@ -1019,23 +1191,34 @@ public final class MediaPlayerPanel extends FrameLayout
     if (selected != null) selected.performClick();
   }
 
-  /** Resume playback only if it was requested before the activity was paused. */
+  /** Music observes the Service; video resumes only when its Activity is visible. */
   public void onResume() {
     if (destroyed) return;
     resumed = true;
+    if (!isVideoMode()) {
+      if (musicService != null) musicService.addListener(musicListener);
+      else bindMusicService();
+      startTicker();
+      return;
+    }
     if (resumeAfterLifecycle || wantedPlaying) {
       resumeAfterLifecycle = false;
       if (player != null && isPrepared(player)) startPreparedPlayer(player, playerGeneration);
     }
   }
 
-  /** Pause in-place and relinquish audio focus; no playback is kept alive in the background. */
+  /** HOME, another Android app and screen lock leave service-owned music playing. */
   public void onPause() {
     if (destroyed) return;
     resumed = false;
-    resumeAfterLifecycle = wantedPlaying;
+    hideVideoRestoreControl();
     cancelHeldSeek();
     main.removeCallbacks(ticker);
+    if (!isVideoMode()) {
+      if (musicService != null) musicService.removeListener(musicListener);
+      return;
+    }
+    resumeAfterLifecycle = wantedPlaying;
     if (player != null && isPlaying(player)) {
       try {
         player.pause();
@@ -1046,16 +1229,41 @@ public final class MediaPlayerPanel extends FrameLayout
     abandonAudioFocus();
   }
 
-  /** Release all native media, surface, focus and worker resources. Safe to call more than once. */
+  /** Call before normal host cleanup when Android destroys the Activity, not on user task exit. */
+  public void detachForHostDestroy() {
+    if (destroyed) return;
+    preserveMusicOnDestroy = true;
+    destroy();
+  }
+
+  /** Explicit task exit stops music; host destruction only detaches its observer. */
   public void destroy() {
     if (destroyed) return;
     destroyed = true;
     resumed = false;
     wantedPlaying = false;
+    hideVideoRestoreControl();
+    cancelHeldSeek();
     main.removeCallbacks(ticker);
+    destroyLyrics();
     metadataWorker.shutdownNow();
-    releasePlayer();
+    if (!isVideoMode()) {
+      if (musicService != null) {
+        musicService.removeListener(musicListener);
+        if (!preserveMusicOnDestroy) musicService.stopPlayback();
+      }
+      musicCommands.clear();
+      // Keep an outstanding bind only until its callback can stop the existing service.
+      if (musicService != null || preserveMusicOnDestroy) unbindMusicService();
+      musicService = null;
+    } else releasePlayer();
     releaseSurface();
+  }
+
+  private void unbindMusicService() {
+    if (!musicBound) return;
+    context.getApplicationContext().unbindService(musicConnection);
+    musicBound = false;
   }
 
   @Override
@@ -1086,7 +1294,7 @@ public final class MediaPlayerPanel extends FrameLayout
   public void onSurfaceTextureUpdated(SurfaceTexture surfaceTexture) {}
 
   private void startTrack(int index) {
-    if (destroyed || index < 0 || index >= queue.size()) return;
+    if (destroyed || !isVideoMode() || index < 0 || index >= queue.size()) return;
     releasePlayer();
     queueIndex = index;
     Track track = queue.get(index);
@@ -1409,12 +1617,180 @@ public final class MediaPlayerPanel extends FrameLayout
     }
   }
 
+  /** Expand only the video surface inside this LCD panel, keeping all window controls hidden. */
+  public void setFullscreen(boolean value) {
+    if (!isVideoMode()) return;
+    hideVideoRestoreControl();
+    if (fullscreen != value) {
+      fullscreen = value;
+      detach(mediaViewport);
+      if (fullscreen) {
+        videoScreen.setVisibility(View.GONE);
+        addView(mediaViewport, new FrameLayout.LayoutParams(
+            LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+      } else {
+        videoScreen.addView(mediaViewport, 2, new LinearLayout.LayoutParams(
+            LayoutParams.MATCH_PARENT, 0, 1f));
+        videoScreen.setVisibility(View.VISIBLE);
+      }
+    }
+    statusText.setVisibility(fullscreen || state == State.PLAYING ? View.GONE : View.VISIBLE);
+    if (fullscreenButton != null) fullscreenButton.setText(fullscreen ? "恢复窗口" : "全屏");
+    requestLayout();
+    applyVideoTransform(videoView.getWidth(), videoView.getHeight());
+  }
+
+  public boolean isFullscreen() { return fullscreen; }
+
+  /** Rotate decoded pixels inside the unchanged LCD; never rotate the Android Activity. */
+  public void setVideoLandscape(boolean landscape) {
+    if (!isVideoMode()) return;
+    videoLandscape = landscape;
+    applyVideoTransform(videoView.getWidth(), videoView.getHeight());
+  }
+
+  public boolean isVideoLandscape() { return videoLandscape; }
+
+  private void onVideoViewportClick() {
+    if (!fullscreen) { toggle(); return; }
+    if (videoRestoreButton == null) return;
+    main.removeCallbacks(hideVideoRestore);
+    videoRestoreButton.setVisibility(View.VISIBLE);
+    videoRestoreButton.bringToFront();
+    main.postDelayed(hideVideoRestore, 3000);
+  }
+
+  private void hideVideoRestoreControl() {
+    main.removeCallbacks(hideVideoRestore);
+    if (videoRestoreButton != null) videoRestoreButton.setVisibility(View.GONE);
+  }
+
+  public List<Track> getTracks() { return new ArrayList<>(queue); }
+
+  private void backFromPlayer() {
+    if (dismissSettings()) return;
+    if (isVideoMode() && fullscreen) {
+      host.onToggleFullscreen();
+      setFullscreen(false);
+    } else host.onBack();
+  }
+
+  public void showLyrics() {
+    if (isVideoMode()) return;
+    new TtpodPreferences(context).showLyrics(true);
+    applyLyricPreferences();
+    updateLyrics(Math.max(0, seekBar.getProgress()));
+  }
+
+  public void showSettings() {
+    if (isVideoMode()) return;
+    dismissSettings();
+    settingsOverlay = TtpodSettings.createView(context, this::dismissSettings);
+    android.widget.EditText endpoint = settingsOverlay.findViewWithTag("ttpod-source-endpoint");
+    if (endpoint != null) endpoint.setOnClickListener(v -> host.onEditText(endpoint, () -> {}));
+    addView(settingsOverlay, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+  }
+
+  public boolean isSettingsVisible() { return settingsOverlay != null; }
+
+  public boolean dismissSettings() {
+    if (settingsOverlay == null) return false;
+    removeView(settingsOverlay); settingsOverlay = null; applyLyricPreferences(); return true;
+  }
+
+  /** Import an explicitly selected LRC/text document for the current track. */
+  public void importLyrics(Uri uri) {
+    Track track = getCurrentTrack();
+    if (isVideoMode() || track == null || uri == null || destroyed) return;
+    int token = ++lyricGeneration;
+    lyricWorker.execute(() -> {
+      try (InputStream input = context.getContentResolver().openInputStream(uri)) {
+        if (input == null) throw new java.io.IOException("无法读取歌词文件");
+        String text = TtpodMusicApi.readText(input);
+        if (text.trim().isEmpty()) throw new java.io.IOException("歌词文件为空");
+        main.post(() -> {
+          if (destroyed || token != lyricGeneration || getCurrentTrack() != track) return;
+          new TtpodPreferences(context).importedLyrics(track.key, text);
+          acceptLyrics(text, "已导入歌词");
+          showLyrics();
+        });
+      } catch (Exception error) {
+        main.post(() -> { if (!destroyed && token == lyricGeneration) { lyricLines = Collections.emptyList(); lyricPlain = ""; lyricStatus = "导入失败：" + TtpodMusicApi.message(error); lyricIndex = -2; showLyrics(); } });
+      }
+    });
+  }
+
+  private void applyLyricPreferences() {
+    if (lyricText == null) return;
+    TtpodPreferences prefs = new TtpodPreferences(context);
+    lyricText.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, prefs.fontSize());
+    lyricText.setVisibility(prefs.showLyrics() ? View.VISIBLE : View.GONE);
+    lyricIndex = -2;
+    updateLyrics(Math.max(0, seekBar.getProgress()));
+  }
+
+  private void loadLyrics(Track track) {
+    if (isVideoMode() || destroyed) return;
+    int token = ++lyricGeneration;
+    lyricLines = Collections.emptyList(); lyricPlain = ""; lyricStatus = track == null ? "请选择歌曲" : "正在读取歌词…"; lyricIndex = -2;
+    updateLyrics(0);
+    if (track == null) return;
+    lyricWorker.execute(() -> {
+      String text = "", status = "暂无歌词 · 可导入同名 .lrc 文件";
+      try {
+        text = new TtpodPreferences(context).importedLyrics(track.key);
+        if (text.isEmpty()) {
+          String path = track.uri != null && "file".equals(track.uri.getScheme()) ? track.uri.getPath() : track.key.startsWith("/") ? track.key : null;
+          if (path != null) {
+            int dot = path.lastIndexOf('.');
+            File sidecar = new File((dot > path.lastIndexOf('/') ? path.substring(0, dot) : path) + ".lrc");
+            if (!sidecar.isFile()) sidecar = new File(sidecar.getPath().replaceAll("\\.lrc$", ".LRC"));
+            if (sidecar.isFile()) try (InputStream input = new java.io.FileInputStream(sidecar)) { text = TtpodMusicApi.readText(input); }
+          }
+        }
+        if (text.isEmpty() && track.key.startsWith("online:")) text = new TtpodMusicApi(new TtpodPreferences(context)).lyrics(track.key);
+      } catch (Exception error) { status = "歌词读取失败：" + TtpodMusicApi.message(error) + " · 可导入本地歌词"; }
+      String loaded = text, resultStatus = status;
+      main.post(() -> { if (!destroyed && token == lyricGeneration && getCurrentTrack() == track) acceptLyrics(loaded, resultStatus); });
+    });
+  }
+
+  private void acceptLyrics(String text, String fallback) {
+    lyricLines = TtpodLyrics.parse(text);
+    lyricPlain = lyricLines.isEmpty() ? text.trim() : "";
+    lyricStatus = fallback; lyricIndex = -2;
+    updateLyrics(Math.max(0, seekBar.getProgress()));
+  }
+
+  private void updateLyrics(long position) {
+    if (lyricText == null || lyricText.getVisibility() != View.VISIBLE) return;
+    int index = TtpodLyrics.currentLine(lyricLines, position);
+    if (index == lyricIndex) return;
+    lyricIndex = index;
+    Track track = getCurrentTrack();
+    String heading = track == null ? "天天动听" : track.title;
+    if (lyricLines.isEmpty()) { lyricText.setText(heading + "\n\n" + (lyricPlain.isEmpty() ? lyricStatus : lyricPlain)); return; }
+    android.text.SpannableStringBuilder text = new android.text.SpannableStringBuilder(heading + "\n\n");
+    int center = Math.max(0, index), from = Math.max(0, center - 2), to = Math.min(lyricLines.size(), center + 3);
+    for (int i = from; i < to; i++) {
+      int start = text.length(); text.append(lyricLines.get(i).text).append('\n');
+      text.setSpan(new android.text.style.ForegroundColorSpan(i == index ? 0xff65e6f4 : 0xffc3d0d6), start, text.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+    }
+    lyricText.setText(text);
+  }
+
+  private void destroyLyrics() {
+    lyricGeneration++;
+    lyricWorker.shutdownNow();
+  }
+
   private void renderTrack() {
     if (isVideoMode()) {
       renderVideoTrack();
       return;
     }
     Track track = getCurrentTrack();
+    loadLyrics(track);
     coverView.setImageDrawable(null);
     coverView.setVisibility(View.GONE);
     vinylView.setVisibility(View.VISIBLE);
@@ -1453,7 +1829,7 @@ public final class MediaPlayerPanel extends FrameLayout
     trackTitle.setText(track == null ? "选择本地视频" : track.title);
     trackDetail.setText(track == null ? "" : (queueIndex + 1) + "/" + queue.size());
     statusText.setText(track == null ? "请从视频媒体库选择文件" : "正在加载视频…");
-    statusText.setVisibility(View.VISIBLE);
+    statusText.setVisibility(fullscreen ? View.GONE : View.VISIBLE);
     elapsedText.setText("0:00");
     durationText.setText("--:--");
     seekBar.setMax(0);
@@ -1471,7 +1847,8 @@ public final class MediaPlayerPanel extends FrameLayout
     else if (value == State.COMPLETED) statusText.setText("播放完成");
     else if (value == State.PAUSED) statusText.setText("已暂停");
     else if (value == State.PLAYING) statusText.setText("");
-    statusText.setVisibility(value == State.PLAYING ? View.GONE : View.VISIBLE);
+    statusText.setVisibility(isVideoMode() && fullscreen || value == State.PLAYING
+        ? View.GONE : View.VISIBLE);
     toggleText.setText(value == State.PLAYING || value == State.BUFFERING ? "Ⅱ" : "▶");
     if (isVideoMode())
       toggleText.setContentDescription(
@@ -1483,8 +1860,8 @@ public final class MediaPlayerPanel extends FrameLayout
 
   private void refreshTimeAndCallback() {
     if (destroyed) return;
-    long position = safePosition(player);
-    durationMs = safeDuration(player);
+    long position = !isVideoMode() && musicService != null ? musicService.position() : safePosition(player);
+    durationMs = !isVideoMode() && musicService != null ? musicService.duration() : safeDuration(player);
     if (durationMs > Integer.MAX_VALUE) durationMs = Integer.MAX_VALUE;
     elapsedText.setText(PlaybackPolicy.formatTime(position));
     durationText.setText(durationMs < 0 ? "--:--" : PlaybackPolicy.formatTime(durationMs));
@@ -1496,10 +1873,11 @@ public final class MediaPlayerPanel extends FrameLayout
   }
 
   private void notifyState() {
-    notifyState(safePosition(player), durationMs);
+    notifyState(!isVideoMode() && musicService != null ? musicService.position() : safePosition(player), durationMs);
   }
 
   private void notifyState(long position, long duration) {
+    updateLyrics(position);
     try {
       host.onPlaybackState(getCurrentTrack(), state, position, duration);
     } catch (RuntimeException ignored) {
@@ -1520,6 +1898,12 @@ public final class MediaPlayerPanel extends FrameLayout
   }
 
   private void applyVolume() {
+    if (!isVideoMode()) {
+      final float gain = volume;
+      final boolean silence = muted;
+      musicCommand(service -> service.setGain(gain, silence));
+      return;
+    }
     if (player != null) {
       try {
         player.setVolume(effectiveVolume(), effectiveVolume());
@@ -1538,7 +1922,7 @@ public final class MediaPlayerPanel extends FrameLayout
 
   private void startTicker() {
     main.removeCallbacks(ticker);
-    if (!destroyed) main.post(ticker);
+    if (!destroyed && resumed) main.post(ticker);
   }
 
   private void attachSurfaceIfReady(MediaPlayer candidate, int generation) {
@@ -1565,11 +1949,13 @@ public final class MediaPlayerPanel extends FrameLayout
 
   private void applyVideoTransform(int width, int height) {
     if (width <= 0 || height <= 0 || videoWidth <= 0 || videoHeight <= 0) return;
-    float scale = Math.min(width / (float) videoWidth, height / (float) videoHeight);
-    float scaleX = videoWidth * scale / width;
-    float scaleY = videoHeight * scale / height;
+    float rotatedWidth = videoLandscape ? videoHeight : videoWidth;
+    float rotatedHeight = videoLandscape ? videoWidth : videoHeight;
+    float scale = Math.min(width / rotatedWidth, height / rotatedHeight);
     Matrix transform = new Matrix();
-    transform.setScale(scaleX, scaleY, width / 2f, height / 2f);
+    transform.setScale(videoWidth * scale / width, videoHeight * scale / height,
+        width / 2f, height / 2f);
+    if (videoLandscape) transform.postRotate(90, width / 2f, height / 2f);
     videoView.setTransform(transform);
   }
 

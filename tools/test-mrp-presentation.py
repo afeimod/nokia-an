@@ -58,7 +58,7 @@ sources = {
 'com/nokia/ultra/MrpRuntime.java': '''package com.nokia.ultra;class MrpRuntime{
  boolean fresh=true;int copies;boolean copyFrame(android.graphics.Bitmap b){if(!fresh)return false;fresh=false;copies++;return true;} }''',
 'com/nokia/ultra/GameGraphicsPolicy.java': '''package com.nokia.ultra;class GameGraphicsPolicy{
- static String normalizeFilter(String f){return f;}static int normalizeUpscale(int s){return Math.max(1,Math.min(4,s));} }''',
+ static String normalizeFilter(String f){return f;}static String effectiveFilter(String f,int s){return s==1?"nearest":f;}static int normalizeUpscale(int s){return Math.max(1,Math.min(4,s));} }''',
 'com/nokia/ultra/SisPresentationView.java': '''package com.nokia.ultra;class SisPresentationView extends android.view.View{
  interface Listener{void onSurfaceReady(android.view.Surface s);void onSurfaceSizeChanged();void onSurfaceDestroyed();void onRenderError(String m);default void onRenderFatal(String m){}}
  static SisPresentationView last;final Listener listener;final android.graphics.SurfaceTexture texture=new android.graphics.SurfaceTexture();

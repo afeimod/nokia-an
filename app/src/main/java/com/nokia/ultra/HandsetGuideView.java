@@ -198,7 +198,8 @@ public final class HandsetGuideView extends ViewGroup {
         title = "长按电源开机";
         String hint = model == null ? "长按箭头所指的电源键开机。" : model.powerHint();
         String location =
-            model != null && model.usesEndAsPower() ? "箭头指向红色挂机键。" : "电源键是方向键右侧的方形大键。";
+            model != null && model.isFrameless() ? "使用可拖动和缩放的虚拟按键。"
+                : model != null && model.usesEndAsPower() ? "箭头指向红色挂机键。" : "电源键是方向键右侧的方形大键。";
         body = location + "\n" + hint;
         break;
       case 1:
@@ -215,7 +216,7 @@ public final class HandsetGuideView extends ViewGroup {
         break;
       case 4:
         title = "更换机身外观";
-        body = "开机后进入：\n主菜单 → 工具 → 设置 → 机身外观\n选择 Ultra、N79、5730、5320、N82 或 N-Gage QD。选择后自动保存，QD 自动横屏。";
+        body = "开机后进入：\n主菜单 → 工具 → 设置 → 机身外观\n选择 Ultra、N79、5730、5320、N82、N-Gage QD 或无机身模式。选择后自动保存，QD 自动横屏。无机身模式可用布局工具栏拖动屏幕、四角缩放并调整虚拟键。";
         break;
       default:
         title = "设置与帮助";
@@ -253,6 +254,12 @@ public final class HandsetGuideView extends ViewGroup {
     float sy = model.lcdHeight * scale / LCD_HEIGHT;
     float x = ox + model.lcdLeft * scale + (LCD_WIDTH - CARD_WIDTH) * .5f * sx;
     float y = oy + model.lcdTop * scale + (LCD_HEIGHT - CARD_HEIGHT) * .5f * sy;
+    if (model.isFrameless()) {
+      sx = sy = Math.max(.01f, Math.min((right - left) * .9f / CARD_WIDTH,
+          (bottom - top) * .9f / CARD_HEIGHT));
+      x = ((right - left) - CARD_WIDTH * sx) * .5f;
+      y = ((bottom - top) - CARD_HEIGHT * sy) * .5f;
+    }
     card.setPivotX(0);
     card.setPivotY(0);
     card.setScaleX(sx);
@@ -276,7 +283,7 @@ public final class HandsetGuideView extends ViewGroup {
   protected void onDraw(Canvas canvas) {
     super.onDraw(canvas);
     canvas.drawColor(Color.argb(76, 0, 0, 0));
-    if (!hasGeometry() || cardBounds.isEmpty()) return;
+    if (!hasGeometry() || cardBounds.isEmpty() || model.isFrameless()) return;
     paint.setColor(ACCENT);
     paint.setStyle(Paint.Style.STROKE);
     paint.setStrokeWidth(1.6f);

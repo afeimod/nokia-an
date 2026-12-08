@@ -37,7 +37,7 @@ def block(text, signature):
 SHELL = block(SOURCE, 'private final class Shell extends ViewGroup')
 ROOT_METHODS = ['private interface TouchContactAction', 'private void applyLcdGeometry()', 'private int lcdContentWidth()',
                 'private int lcdContentHeight()']
-SHELL_METHODS = ['protected void onLayout(boolean changed, int l, int t, int r, int b)',
+SHELL_METHODS = ['String touchKeyAt(float x, float y)', 'protected void onLayout(boolean changed, int l, int t, int r, int b)',
                  'protected void onDraw(Canvas canvas)',
                  'public boolean onTouchEvent(android.view.MotionEvent e)',
                  'private boolean isDirectionKey(String key)',
@@ -71,6 +71,8 @@ public final class MainActivity {
  static void check(boolean ok,String why){checks++;if(!ok)throw new AssertionError(why);}
  static void near(float a,float b,String why){check(Math.abs(a-b)<.002f,why+": "+a+" != "+b);}
  static final class SystemClock {static long uptimeMillis(){return 100;}}
+ static class View {static final int VISIBLE=0,GONE=8;}
+ static class MeasureSpec {static final int EXACTLY=1;static int makeMeasureSpec(int size,int mode){return size;}}
  static class ViewGroup {
  int width,height;int getWidth(){return width;}int getHeight(){return height;}
  protected void onDraw(Canvas c){}boolean onTouchEvent(MotionEvent e){return false;}
@@ -91,12 +93,13 @@ public final class MainActivity {
  }
  final Lcd lcd=new Lcd();final Guide handsetGuide=new Guide();final Shell shell=new Shell();
  final Map<String,Bitmap> assets=new HashMap<>();HandsetModel handset;int lcdRotation;
- boolean powered=true,booting;final java.util.List<String> commands=new ArrayList<>();
+ boolean mediaWindowFullscreen;boolean powered=true,booting;final java.util.List<String> commands=new ArrayList<>();
  void key(String k){commands.add(k);}
  void fitOverlayToLcd(){}
  /*ROOT_METHODS*/
  final class Shell extends ViewGroup {
- final Paint paint=new Paint();float scale,ox,oy,downX,downY,releaseStrength;long pressAt,releaseAt;
+ final FramelessLayout framelessLayout=new FramelessLayout();final FramelessView framelessView=new FramelessView();
+  final Paint paint=new Paint();float scale,ox,oy,downX,downY,releaseStrength;long pressAt,releaseAt;
  String pressed="",released="",captured="";boolean holding,fired;
   int holdPointer=-1;boolean directionHoldGesture;
   final Set<Integer> runtimeDirectionPointers=new LinkedHashSet<>(),browserDirectionPointers=new LinkedHashSet<>(),brickDirectionPointers=new LinkedHashSet<>(),mrpDirectionPointers=new LinkedHashSet<>();
@@ -114,7 +117,8 @@ public final class MainActivity {
  void beginRuntimeTouch(MotionEvent e,int i){throw new AssertionError();}void beginMrpTouch(MotionEvent e,int i){throw new AssertionError();}
  void beginBrickTouch(MotionEvent e,int i){throw new AssertionError();}void beginBrowserTouch(MotionEvent e,int i){throw new AssertionError();}
  void beginHold(String k,float x,float y){cancelHold();captured=k;downX=x;downY=y;pressed=k;holding=true;fired=false;}
- void cancelHold(){holding=false;pressed="";holdPointer=-1;directionHoldGesture=false;}
+ void cancelHold(){cancelHold(true);}
+  void cancelHold(boolean releaseExternal){holding=false;pressed="";holdPointer=-1;directionHoldGesture=false;}
   void endHold(boolean valid){check(valid||!holding,"touch release maps same physical key or neutral");cancelHold();}
  /*SHELL_METHODS*/
  }
@@ -237,7 +241,7 @@ public final class MainActivity {
  int[][] qd={{1920,1080},{2400,1080},{2520,1080},{1648,730},{1648,954},{1600,1200},{1280,1024},{1024,768},{3840,1080},{1080,2400},{1080,1080}};
  for(int[] viewport:qd)for(int rotation:new int[]{0,90,180,270})
  a.verify(HandsetModel.NGAGE_QD,viewport[0],viewport[1],rotation,viewport[0]>viewport[1],true);
- for(HandsetModel m:HandsetModel.all())if(!m.isQd())for(int[] viewport:new int[][]{{1080,2400},{1920,1080},{1080,1080}})
+ for(HandsetModel m:HandsetModel.all())if(!m.isQd()&&!m.isFrameless())for(int[] viewport:new int[][]{{1080,2400},{1920,1080},{1080,1080}})
  for(int rotation:new int[]{0,90,180,270})a.verify(m,viewport[0],viewport[1],rotation,false,true);
  for(int rotation:new int[]{0,90,180,270})a.verify(HandsetModel.N82,705,1579,rotation,false,true);
  if(args.length>1){File output=new File(args[1]);output.mkdirs();for(int[] viewport:new int[][]{{1920,1080},{2400,1080},{1648,730},{1280,1024},{1024,768},{3840,1080}}){
@@ -284,6 +288,8 @@ def main():
     args = parser.parse_args()
     host = HOST.replace('/*ROOT_METHODS*/', '\n'.join(block(SOURCE, s) for s in ROOT_METHODS))
     host = host.replace('/*SHELL_METHODS*/', '\n'.join(block(SHELL, s) for s in SHELL_METHODS))
+    from frameless_host_test_support import support as frameless_support
+    host = frameless_support(host, viewport=True)
     with tempfile.TemporaryDirectory(prefix='nokia-shell-viewport-') as temporary:
         directory = Path(temporary)
         inputs = []

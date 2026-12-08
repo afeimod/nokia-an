@@ -43,6 +43,8 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
   private volatile long javaSessionGeneration;
   private volatile String javaTaskId = "";
   private FrameLayout guestServiceInputWindow;
+  private FrameLayout javaInlineInputWindow;
+  private EditText javaInlineInputEditor;
   private final Map<Integer, EditText> javaEditorHandsetKeys = new HashMap<>();
   private final Map<Integer, EditText> javaEditorHardwareKeys = new HashMap<>();
   private FrameLayout nativeInputOverlay;
@@ -163,7 +165,13 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
   private MediaLibrary mediaLibrary;
   private List<MediaPlayerPanel.Track> activeMediaTracks = Collections.emptyList();
   private boolean pendingMediaVideo, ttpodScreen;
+  // Temporary display override belongs to the current media page, never the handset preference.
+  private boolean mediaWindowFullscreen;
+  private int mediaPreviousLcdRotation = -1;
+  private int mediaPreviousOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED;
   private String mediaHeld = "";
+  private FlashPanel flashPlayer;
+  private TtpodOnlinePage onlineMusicPage;
   private ThemeBackdrop themeBackdrop;
   private String backdropKey = "", wallpaperError = "";
   private int wallpaperImportGeneration;
@@ -380,9 +388,10 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     if (mrpGame != null && overlay == null) mrpGame.onHostResume();
     if (brickGame != null && overlay == null) brickGame.onHostResume();
     if (browser != null) browser.onResume();
+    if (flashPlayer != null) flashPlayer.onResume();
     if (mediaPanel != null) mediaPanel.onResume();
     for (ShellTaskSnapshot snapshot : retainedShellTasks.values())
-      if (snapshot.media != null) snapshot.media.onResume();
+      if (snapshot.media != null && !snapshot.media.isVideoMode()) snapshot.media.onResume();
     updateBackdropPlayback();
     if (camera != null) camera.resume();
     if (powered
@@ -415,6 +424,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     releaseBrickInput();
     if (brickGame != null) brickGame.onHostPause();
     if (browser != null) browser.onPause();
+    if (flashPlayer != null) flashPlayer.onPause();
     detachNativeSurface();
     if (camera != null) camera.close();
     if (recorder != null) stopRecording();
@@ -437,6 +447,10 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     UltraCallService.audioChanged = null;
     if (lcdOrientationListener != null) lcdOrientationListener.disable();
     resetLcdAutoRotation();
+    // An Activity can be recreated while its foreground audio service keeps playing.
+    if (mediaPanel != null) mediaPanel.detachForHostDestroy();
+    for (ShellTaskSnapshot snapshot : retainedShellTasks.values())
+      if (snapshot.media != null) snapshot.media.detachForHostDestroy();
     discardTaskSessions();
     releaseContent();
     releaseBackdrop();
@@ -646,6 +660,8 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     final TextView savedLunar = calendarLunarLabel;
     final List<DeviceServices.Row> rows = folderRows;
     final MediaPlayerPanel media = mediaPanel;
+    final FlashPanel flash = flashPlayer;
+    final TtpodOnlinePage online = onlineMusicPage;
     final List<MediaPlayerPanel.Track> tracks = activeMediaTracks;
     final CameraPanel savedCamera = camera;
     MediaRecorder savedRecorder = recorder;
@@ -668,7 +684,12 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       if (brick != null) brick.onHostPause();
       if (media != null && !mediaHeld.isEmpty()) media.handleKey(mediaHeld, false);
       mediaHeld = "";
-      // A task switch leaves audio playing; actual Activity pause is handled separately.
+      // Music is owned by its media service; visual runtimes pause when parked.
+      if (media != null) media.onPause();
+      if (flash != null) flash.pauseForTaskSwitch();
+      resetMediaDisplay();
+      flashPlayer = null;
+      onlineMusicPage = null;
       if (savedCamera != null) savedCamera.close();
       if (savedPage != null && savedPage.getParent() instanceof ViewGroup)
         ((ViewGroup) savedPage.getParent()).removeView(savedPage);
@@ -698,7 +719,8 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       dial = savedDial; messageAddress = savedAddress; filter = savedFilter; editingDraftIndex = savedDraftIndex;
       ttpodScreen = savedTtpod; pendingMediaVideo = savedPendingVideo;
       calendarMonth = savedMonth; calendarLunarLabel = savedLunar; folderRows = rows;
-      mediaPanel = media; activeMediaTracks = tracks; camera = savedCamera; recorder = savedRecorder;
+      mediaPanel = media; flashPlayer = flash; onlineMusicPage = online;
+      activeMediaTracks = tracks; camera = savedCamera; recorder = savedRecorder;
       videoSurface = savedVideoSurface; brickGame = brick; mrpGame = mrp; mrpAppId = savedMrpId;
       snakeView = snake; maopaoCommunity = community;
       mediaMenuRoot = savedMediaMenu; mediaMenuRootIndex = savedMediaMenuIndex;
@@ -707,6 +729,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       lcd.addView(page, new FrameLayout.LayoutParams(-1, -1));
       if (resumed) {
         if (media != null) media.onResume();
+        if (flash != null) flash.resumeFromTaskSwitch();
         if (savedCamera != null) savedCamera.resume();
         if (mrp != null) mrp.onHostResume();
         if (brick != null) brick.onHostResume();
@@ -727,6 +750,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
 
     void pauseForActivity() {
       if (media != null) media.onPause();
+      if (flash != null) flash.onPause();
       if (savedCamera != null) savedCamera.close();
       if (savedRecorder != null) {
         try { savedRecorder.stop(); } catch (RuntimeException ignored) {}
@@ -741,6 +765,8 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       pendingMrpUi.clear();
       pendingPageResults.clear();
       if (media != null) media.destroy();
+      if (flash != null) flash.destroy();
+      if (online != null) online.destroy();
       if (savedCamera != null) savedCamera.close();
       if (mrp != null) mrp.release();
       if (brick != null) brick.release();
@@ -783,6 +809,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       ShellTaskSnapshot snapshot = entry.getValue();
       boolean matches = ("music".equals(kind) && snapshot.media != null && !snapshot.media.isVideoMode())
           || ("video".equals(kind) && snapshot.media != null && snapshot.media.isVideoMode())
+          || ("flash".equals(kind) && snapshot.flash != null)
           || ("camera".equals(kind) && snapshot.savedCamera != null)
           || ("recorder".equals(kind) && "录音器".equals(snapshot.name))
           || ("brick".equals(kind) && snapshot.brick != null)
@@ -848,6 +875,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     }
     if (icon != null && !icon.isRecycled()) retainedTaskIcons.put(id, icon);
     activeTaskId = id;
+    applyEffectiveLcdScreenFilter();
   }
 
   private void finishTask(String id) {
@@ -859,6 +887,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     ShellTaskSnapshot snapshot = retainedShellTasks.remove(id);
     if (snapshot != null) snapshot.destroy();
     if (id != null && id.equals(activeTaskId)) activeTaskId = "";
+    applyEffectiveLcdScreenFilter();
   }
 
   /** Keep the real host/view object alive while the ordinary LCD page is replaced. */
@@ -901,6 +930,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     }
     session.background();
     activeTaskId = "";
+    applyEffectiveLcdScreenFilter();
     updateBackdropPlayback();
   }
 
@@ -924,10 +954,15 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
   }
 
   private void releaseContent() {
+    // A restored shell snapshot also owns this panel; detach before finishing that snapshot.
+    if (mediaPanel != null && !mediaPanel.isVideoMode()) mediaPanel.detachForHostDestroy();
     TaskSession leaving = taskSessions.get(activeTaskId);
     // Ordinary navigation is an exit for a restored built-in page; only END/switch parks it.
     if (leaving != null && leaving.kind == TaskSession.Kind.SHELL) finishTask(activeTaskId);
     parkActiveTask();
+    resetMediaDisplay();
+    if (onlineMusicPage != null) { onlineMusicPage.destroy(); onlineMusicPage = null; }
+    if (flashPlayer != null) { flashPlayer.destroy(); flashPlayer = null; }
     pageEpoch = ++pageEpochSequence;
     handler.removeCallbacks(qdClockTick);
     qdShell = null;
@@ -949,7 +984,8 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     if (mediaPanel != null) {
       if (!mediaHeld.isEmpty()) mediaPanel.handleKey(mediaHeld, false);
       mediaHeld = "";
-      mediaPanel.destroy();
+      if (!mediaPanel.isVideoMode()) mediaPanel.detachForHostDestroy();
+      else mediaPanel.destroy();
       mediaPanel = null;
       activeMediaTracks = Collections.emptyList();
     }
@@ -1066,6 +1102,18 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     if (mrpGame != null) { mrpCommand("SOFT_RIGHT"); return; }
     if (maopaoCommunity != null && maopaoCommunity.back()) return;
     if (camera != null && camera.handleKey("BACK")) return;
+    if (mediaPanel != null && mediaPanel.isVideoMode() && mediaPanel.isFullscreen()) {
+      setMediaFullscreen(false);
+      return;
+    }
+    if (mediaWindowFullscreen) {
+      if (browser != null && browser.exitFullscreenForBack()) return;
+      setMediaFullscreen(false);
+      return;
+    }
+    if (mediaPanel != null && mediaPanel.dismissSettings()) return;
+    if (onlineMusicPage != null && onlineMusicPage.dismissSettings()) return;
+    if (flashPlayer != null && flashPlayer.onBackPressed()) return;
     if (browser != null && browser.onBackPressed()) return;
     if (!history.isEmpty()) history.pop().run();
     else home();
@@ -1145,6 +1193,57 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     lcdRotation = handset.isQd() ? 0
         : LcdDisplayPolicy.rotation(lcdRotationMode, lcdSensorRotation);
     if (lcd != null) restoreLcdGeometry();
+  }
+
+  private void rememberMediaDisplay() {
+    if (mediaPreviousLcdRotation >= 0) return;
+    mediaPreviousOrientation = getRequestedOrientation();
+    mediaPreviousLcdRotation = lcdRotation;
+  }
+
+  private void setMediaFullscreen(boolean fullscreen) {
+    if (mediaPanel != null && mediaPanel.isVideoMode()) {
+      mediaPanel.setFullscreen(fullscreen);
+      if (shell != null) { shell.cancelHold(); shell.requestLayout(); shell.invalidate(); }
+      return;
+    }
+    if (fullscreen) rememberMediaDisplay();
+    mediaWindowFullscreen = fullscreen;
+    if (fullscreen) lcdRotation = 0;
+    else if (mediaPreviousLcdRotation >= 0) {
+      lcdRotation = mediaPreviousLcdRotation;
+      mediaPreviousLcdRotation = -1;
+      setRequestedOrientation(mediaPreviousOrientation);
+    }
+    if (browser != null) {
+      if (title != null) title.setVisibility(fullscreen ? View.GONE : View.VISIBLE);
+      if (left != null && left.getParent() instanceof View)
+        ((View) left.getParent()).setVisibility(fullscreen ? View.GONE : View.VISIBLE);
+    }
+    if (shell != null) { shell.cancelHold(); restoreLcdGeometry(); }
+  }
+
+  private void setMediaOrientation(boolean landscape) {
+    if (mediaPanel != null && mediaPanel.isVideoMode()) {
+      mediaPanel.setVideoLandscape(landscape);
+      setMediaFullscreen(true);
+      return;
+    }
+    rememberMediaDisplay();
+    setMediaFullscreen(true);
+    setRequestedOrientation(landscape ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        : ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT);
+  }
+
+  private void resetMediaDisplay() {
+    if (!mediaWindowFullscreen && mediaPreviousLcdRotation < 0) return;
+    mediaWindowFullscreen = false;
+    if (mediaPreviousLcdRotation >= 0) {
+      lcdRotation = mediaPreviousLcdRotation;
+      mediaPreviousLcdRotation = -1;
+      setRequestedOrientation(mediaPreviousOrientation);
+    }
+    restoreLcdGeometry();
   }
 
   private void updateQdStatus() {
@@ -1614,6 +1713,12 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       guestServiceInputWindow = null;
       setGuestEditorImeEnabled(false);
     }
+    if (closing != null && closing == javaInlineInputWindow) {
+      javaInlineInputWindow = null;
+      javaInlineInputEditor = null;
+      // Runtime ownership is cleared before a later click can reopen the same editor.
+      dismissInlineHostTextInput();
+    }
     if (closing == nativeInputOverlay) {
       nativeInputOverlay = null;
       nativeInputRequestId = 0;
@@ -1642,7 +1747,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
   private void restoreRuntimePresentationAfterOverlay() {
     if (!resumed || !powered || overlay != null) return;
     if (javaRunning && javaTaskId.equals(activeTaskId)) {
-      setGuestEditorImeEnabled(isJavaNativeScreen());
+      setGuestEditorImeEnabled(isJavaNativeScreen() && !isInlineHostKeyboardEnabled());
       resumeInlinePresentationAfterInput();
     }
     if (nativeRunning && nativeTaskId.equals(activeTaskId) && nativeTexture != null) {
@@ -1755,14 +1860,14 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       overlay.addView(parentMenu, pp);
     }
     overlay.addView(card, cp);
-    TextView heading = label(name, 25, ttpodScreen ? TtpodUi.FG : fg);
+    TextView heading = label(name, ttpodScreen ? 14 : 25, ttpodScreen ? TtpodUi.FG : fg);
     heading.setSingleLine(true);
     heading.setEllipsize(TextUtils.TruncateAt.END);
     heading.setTypeface(ThemeTypography.load(MainActivity.this, themeFont), Typeface.BOLD);
     if (!floatingMediaMenu) card.addView(heading, new LinearLayout.LayoutParams(-1, 36));
     if (!text.isEmpty()) {
       ScrollView messageScroll = new ScrollView(this);
-      TextView message = label(text, 20, ttpodScreen ? TtpodUi.FG : fg);
+      TextView message = label(text, ttpodScreen ? 13 : 20, ttpodScreen ? TtpodUi.FG : fg);
       message.setGravity(Gravity.TOP);
       message.setPadding(0, 5, 0, 8);
       messageScroll.addView(message, new ScrollView.LayoutParams(-1, -2));
@@ -1781,11 +1886,16 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       TextView button =
           label(
               labels[i],
-              floatingMediaMenu ? 18 : ttpodScreen ? 20 : 22,
+              ttpodScreen ? 14 : 22,
               ttpodScreen ? TtpodUi.FG : fg);
       button.setGravity(Gravity.CENTER_VERTICAL);
       button.setPadding(8, 3, 8, 3);
       button.setMinHeight(floatingMediaMenu ? 30 : 36);
+      if (ttpodScreen) {
+        button.setSingleLine(false);
+        button.setHorizontallyScrolling(false);
+        button.setIncludeFontPadding(false);
+      }
       LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-1, -2);
       bp.topMargin = floatingMediaMenu ? 4 : 5;
       content.addView(button, bp);
@@ -1924,7 +2034,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
         mediaHome(true);
         break;
       case "Flash播...":
-        webPage(null, true);
+        flashPage();
         break;
       case "备忘录":
         notes();
@@ -2229,6 +2339,11 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       installPackage(row);
       return;
     }
+    if (row.title.toLowerCase(Locale.ROOT).endsWith(".swf")) {
+      flashPage();
+      openFlashFile(row.title, row.key);
+      return;
+    }
     String mime = device.mime(row.key);
     if (mime.startsWith("audio/") || mime.startsWith("video/")) {
       playFile(row, mime.startsWith("video/"));
@@ -2318,29 +2433,44 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
   }
 
   private void playQueue(List<MediaLibrary.Entry> source, int selected) {
-    if (source.isEmpty()) return;
-    ArrayList<MediaLibrary.Entry> queue = new ArrayList<>(source);
-    int start = Math.max(0, Math.min(queue.size() - 1, selected));
-    final boolean video = queue.get(start).isVideo();
-    if (resumeRetainedShellResource(video ? "video" : "music")) return;
-    base(video ? "RealPlayer · 视频播放" : "天天动听 · 播放", () -> playQueue(queue, start));
+    ArrayList<MediaPlayerPanel.Track> tracks = new ArrayList<>();
+    for (MediaLibrary.Entry entry : source)
+      tracks.add(new MediaPlayerPanel.Track(entry.title, entry.key, device.uri(entry.key),
+          entry.mime, null, entry.artist, entry.album));
+    playTracks(tracks, selected);
+  }
+
+  /** Online tracks already contain their resolved HTTP URI; never reinterpret their keys. */
+  private void playTracks(List<MediaPlayerPanel.Track> source, int selected) {
+    if (source == null || source.isEmpty()) return;
+    ArrayList<MediaPlayerPanel.Track> tracks = new ArrayList<>(source);
+    int start = Math.max(0, Math.min(tracks.size() - 1, selected));
+    boolean video = tracks.get(start).isVideo();
+    if (resumeRetainedShellResource(video ? "video" : "music") && mediaPanel != null) {
+      activeMediaTracks = tracks;
+      mediaPanel.setQueue(tracks, start, true);
+      return;
+    }
+    showMediaPlayer(tracks, start, video, false);
+  }
+
+  private void showCurrentMusic() {
+    if (resumeRetainedShellResource("music")) return;
+    showMediaPlayer(Collections.emptyList(), 0, false, true);
+  }
+
+  private void showMediaPlayer(List<MediaPlayerPanel.Track> source, int selected,
+      boolean video, boolean restore) {
+    ArrayList<MediaPlayerPanel.Track> tracks = new ArrayList<>(source);
+    int start = tracks.isEmpty() ? 0 : Math.max(0, Math.min(tracks.size() - 1, selected));
+    base(video ? "RealPlayer · 视频播放" : "天天动听 · 播放",
+        () -> showMediaPlayer(tracks, start, video, !video));
     ttpodScreen = !video;
     if (video) page.setBackgroundColor(Color.BLACK);
     else page.setBackground(TtpodUi.createBackground());
     title.setVisibility(View.GONE);
     ((View) left.getParent()).setVisibility(View.GONE);
     final int epoch = pageEpoch;
-    ArrayList<MediaPlayerPanel.Track> tracks = new ArrayList<>();
-    for (MediaLibrary.Entry entry : queue)
-      tracks.add(
-          new MediaPlayerPanel.Track(
-              entry.title,
-              entry.key,
-              device.uri(entry.key),
-              entry.mime,
-              null,
-              entry.artist,
-              entry.album));
     activeMediaTracks = tracks;
     mediaPanel =
         new MediaPlayerPanel(
@@ -2360,12 +2490,33 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
 
               @Override
               public void onOpenLibrary() {
-                if (epoch == pageEpoch) push(() -> mediaHome(queue.get(start).isVideo()));
+                if (epoch == pageEpoch) push(() -> mediaHome(video));
               }
 
               @Override
               public void onOpenList() {
                 showCurrentMediaQueue(epoch);
+              }
+
+              @Override
+              public void onToggleFullscreen() {
+                if (epoch == pageEpoch && mediaPanel != null) setMediaFullscreen(!mediaPanel.isFullscreen());
+              }
+
+              @Override
+              public void onToggleOrientation() {
+                if (epoch == pageEpoch && mediaPanel != null)
+                  setMediaOrientation(!mediaPanel.isVideoLandscape());
+              }
+
+              @Override
+              public void onEditText(EditText field, Runnable complete) {
+                if (epoch != pageEpoch) return;
+                field.setShowSoftInputOnFocus(false);
+                inputOverlay("音乐源地址", field.getText().toString(), value -> {
+                  if (epoch == pageEpoch) { field.setText(value.trim()); complete.run(); }
+                  return true;
+                }, () -> {});
               }
 
               @Override
@@ -2395,7 +2546,8 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
             video);
     body.addView(mediaPanel, new FrameLayout.LayoutParams(-1, -1));
     mediaPanel.setMuted(muted);
-    mediaPanel.setQueue(tracks, start, true);
+    if (!video && restore) mediaPanel.restoreMusicPlaybackOrSetQueue(tracks, start, false);
+    else mediaPanel.setQueue(tracks, start, true);
     if (resumed) mediaPanel.onResume();
     updateBackdropPlayback();
     acceptAction = this::toggleMedia;
@@ -2412,7 +2564,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     if (mediaPanel.isVideoMode()) {
       sheet(
           "RealPlayer 选项",
-          new String[] {"暂停 / 继续", "上一个视频", "下一个视频", "视频播放列表", "视频库", "添加文件", "添加文件夹", "播放模式", "播放工具", "退出"},
+          new String[] {"暂停 / 继续", "上一个视频", "下一个视频", "视频播放列表", "视频库", "添加文件", "添加文件夹", "播放模式", "播放工具", "全屏 / 窗口", "横屏 / 竖屏", "退出"},
           new Runnable[] {
             this::toggleMedia,
             () -> {
@@ -2427,18 +2579,21 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
             () -> chooseMediaFolder(true),
             () -> mediaModes(epoch, true),
             () -> mediaTools(epoch),
-            this::back
+            () -> { if (mediaPanel != null) setMediaFullscreen(!mediaPanel.isFullscreen()); },
+            () -> { if (mediaPanel != null) setMediaOrientation(!mediaPanel.isVideoLandscape()); },
+            () -> { setMediaFullscreen(false); back(); }
           });
       return;
     }
     sheet(
         "选项",
-        new String[] {"1. 歌曲 ▶", "2. 模式 ▶", "3. 工具 ▶", "4. 退出"},
+        new String[] {"1. 歌曲 ▶", "2. 模式 ▶", "3. 工具 ▶", "4. 在线音乐库", "5. 退出播放器"},
         new Runnable[] {
           () -> mediaSongOptions(epoch),
           () -> mediaModes(epoch),
           () -> mediaTools(epoch),
-          this::back
+          () -> push(this::onlineMusic),
+          this::exitMusicPlayer
         });
   }
 
@@ -2483,7 +2638,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
 
   private void showCurrentMediaQueue(int epoch) {
     if (epoch != pageEpoch || mediaPanel == null) return;
-    List<MediaPlayerPanel.Track> queue = activeMediaTracks;
+    List<MediaPlayerPanel.Track> queue = mediaPanel.getTracks();
     String[] labels = new String[queue.size()];
     Runnable[] callbacks = new Runnable[queue.size()];
     for (int i = 0; i < queue.size(); i++) {
@@ -2501,7 +2656,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     if (epoch != pageEpoch || mediaPanel == null) return;
     sheet(
         "工具",
-        new String[] {"1. 快退 10 秒", "2. 快进 10 秒", "3. 音量 +", "4. 音量 −", "5. 按键说明"},
+        new String[] {"快退 10 秒", "快进 10 秒", "音量 +", "音量 −", "显示歌词", "导入 LRC 歌词", "播放器设置", "按键说明"},
         new Runnable[] {
           () -> {
             if (mediaPanel != null) mediaPanel.seekBy(-10000);
@@ -2515,6 +2670,11 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
           () -> {
             if (mediaPanel != null) mediaPanel.setVolume(mediaPanel.getVolume() - .1f);
           },
+          () -> { if (mediaPanel != null) mediaPanel.showLyrics(); },
+          () -> chooseLcdFile("lrc", (name, key) -> {
+            if (epoch == pageEpoch && mediaPanel != null) mediaPanel.importLyrics(device.uri(key));
+          }),
+          () -> { if (mediaPanel != null) { mediaPanel.showSettings(); bindMusicSettingsEditor(mediaPanel); } },
           () ->
               notice(
                   "按键操作说明",
@@ -2607,7 +2767,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     scroll.addView(content);
     body.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
     if (rows.isEmpty()) {
-      TextView empty = label("列表为空\n选项 → 添加文件 / 扫描媒体", 20, TtpodUi.MUTED);
+      TextView empty = label("列表为空\n选项 → 添加文件 / 扫描媒体", 14, TtpodUi.MUTED);
       empty.setGravity(Gravity.CENTER);
       content.addView(empty, new LinearLayout.LayoutParams(-1, 150));
     }
@@ -2639,6 +2799,11 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
             "默认列表",
             mediaLibrary.entries(video).size() + " 个本地" + (video ? "视频" : "音频"),
             "default"));
+    if (!video) {
+      rows.add(0, new DeviceServices.Row("正在播放", "恢复后台音乐与当前播放列表", "now-playing"));
+      rows.add(1, new DeviceServices.Row("在线音乐库", "搜索歌曲、歌手与在线歌词", "online"));
+      rows.add(new DeviceServices.Row("播放器设置", "歌词字号、显示与音乐源", "settings"));
+    }
     rows.add(new DeviceServices.Row("自定义列表", "自己收藏的播放项目", "custom"));
     rows.add(
         new DeviceServices.Row(
@@ -2657,6 +2822,12 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
         rows,
         row -> {
           switch (row.key) {
+            case "now-playing":
+              push(this::showCurrentMusic); break;
+            case "online":
+              push(this::onlineMusic); break;
+            case "settings":
+              push(this::musicSettings); break;
             case "default":
             case "custom":
             case "recent":
@@ -2685,6 +2856,101 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
         () -> mediaHome(video));
     optionAction = () -> mediaLibraryOptions(video);
     foot("选项", optionAction, "返回", this::back);
+  }
+
+  private void exitMusicPlayer() {
+    if (mediaPanel != null && !mediaPanel.isVideoMode()) mediaPanel.destroy();
+    mediaPanel = null;
+    activeMediaTracks = Collections.emptyList();
+    back();
+  }
+
+  private void onlineMusic() {
+    base("天天动听 · 在线音乐库", this::onlineMusic);
+    mediaChrome("在线音乐库");
+    final int epoch = pageEpoch;
+    onlineMusicPage = new TtpodOnlinePage(this, new TtpodOnlinePage.Host() {
+      public void onPlay(MediaPlayerPanel.Track track) {
+        if (epoch == pageEpoch && track != null)
+          push(() -> playTracks(Collections.singletonList(track), 0));
+      }
+      public void onBack() { if (epoch == pageEpoch) back(); }
+      public void onEditText(EditText field, Runnable complete) {
+        if (epoch != pageEpoch) return;
+        field.setShowSoftInputOnFocus(false);
+        inputOverlay("音乐源地址", field.getText().toString(), value -> {
+          if (epoch == pageEpoch) { field.setText(value.trim()); complete.run(); }
+          return true;
+        }, () -> {});
+      }
+      public void onUserOperation() {
+        if (epoch == pageEpoch) playEffect(NokiaSoundEffects.Effect.CONFIRM);
+      }
+    });
+    body.addView(onlineMusicPage, new FrameLayout.LayoutParams(-1, -1));
+    TtpodOnlinePage owner = onlineMusicPage;
+    EditText query = owner.getQueryField();
+    query.setShowSoftInputOnFocus(false);
+    query.setOnClickListener(v -> inputOverlay("搜索在线音乐", query.getText().toString(), value -> {
+      if (epoch == pageEpoch && onlineMusicPage == owner) {
+        owner.setQueryText(value);
+        owner.submitSearch();
+      }
+      return true;
+    }, () -> {}));
+    acceptAction = owner::submitSearch;
+    optionAction = () -> sheet("在线音乐", new String[] {"搜索", "音乐源与歌词设置", "返回"},
+        new Runnable[] {owner::submitSearch, () -> push(this::musicSettings), this::back});
+    foot("选项", optionAction, "返回", this::back);
+  }
+
+  private void musicSettings() {
+    base("天天动听 · 设置", this::musicSettings);
+    mediaChrome("播放器设置");
+    View settings = TtpodSettings.createView(this, this::back);
+    body.addView(settings, new FrameLayout.LayoutParams(-1, -1));
+    bindMusicSettingsEditor(settings);
+    foot("返回", this::back, "返回", this::back);
+  }
+
+  private boolean embeddedMusicKey(View root, String key) {
+    boolean direction = "UP".equals(key) || "DOWN".equals(key)
+        || "LEFT".equals(key) || "RIGHT".equals(key);
+    if (!direction && !"OK".equals(key)) return false;
+    ArrayList<View> controls = root.getFocusables(View.FOCUS_FORWARD);
+    for (int i = controls.size() - 1; i >= 0; i--) {
+      View control = controls.get(i);
+      if (!control.isShown() || !control.isEnabled() || !control.isClickable()) controls.remove(i);
+    }
+    if (controls.isEmpty()) return true;
+    View focused = root.findFocus();
+    int selected = controls.indexOf(focused);
+    if ("OK".equals(key)) {
+      if (selected < 0) focused = controls.get(0);
+      focused.performClick();
+      return true;
+    }
+    int step = "UP".equals(key) || "LEFT".equals(key) ? -1 : 1;
+    int next = selected < 0 ? (step < 0 ? controls.size() - 1 : 0)
+        : (selected + step + controls.size()) % controls.size();
+    View target = controls.get(next);
+    for (View control : controls) if (control instanceof TextView && !(control instanceof EditText))
+      ((TextView) control).setTextColor(control == target ? 0xff71e7ff : Color.WHITE);
+    target.requestFocusFromTouch();
+    target.requestRectangleOnScreen(new Rect(0, 0, target.getWidth(), target.getHeight()));
+    return true;
+  }
+
+  private void bindMusicSettingsEditor(View root) {
+    View target = root.findViewWithTag("ttpod-source-endpoint");
+    if (!(target instanceof EditText)) return;
+    EditText field = (EditText) target;
+    field.setShowSoftInputOnFocus(false);
+    int epoch = pageEpoch;
+    field.setOnClickListener(v -> inputOverlay("音乐源地址", field.getText().toString(), value -> {
+      if (epoch == pageEpoch) field.setText(value.trim());
+      return true;
+    }, () -> {}));
   }
 
   private void mediaLibraryOptions(boolean video) {
@@ -3766,9 +4032,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     EditText edit = new EditText(this);
     edit.setTextSize(TypedValue.COMPLEX_UNIT_PX, 21);
     edit.setTypeface(ThemeTypography.load(this, themeFont));
-    edit.setTextColor(ink);
-    edit.setHintTextColor(0xff466578);
-    edit.setBackground(gradient(0xffefffff, accent));
+    TtpodSettings.styleInput(edit);
     edit.setPadding(6, 3, 6, 3);
     edit.setHint(hint);
     edit.setText(initial);
@@ -4095,9 +4359,15 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       for (View v : row) {
         boolean chosen = v == selected;
         v.setSelected(chosen);
-        GradientDrawable background = gradient(0xffefffff, accent);
-        if (chosen) background.setStroke(3, ink);
-        v.setBackground(background);
+        if (v instanceof EditText) {
+          // Focus/navigation runs after field creation and after every keyboard tap.
+          // Keep the editor's opaque, readable palette instead of the theme gradient.
+          TtpodSettings.styleInput((EditText) v);
+        } else {
+          GradientDrawable background = gradient(0xffefffff, accent);
+          if (chosen) background.setStroke(3, ink);
+          v.setBackground(background);
+        }
       }
     }
     if (selected != null)
@@ -4818,9 +5088,23 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
 
   private void setLcdScreenFilter(LcdScreenFilter filter, boolean save) {
     lcdScreenFilter = filter;
-    lcd.setScreenFilter(filter);
-    LcdRuntimeColorBridge.apply(filter);
+    applyEffectiveLcdScreenFilter();
     if (save) saveLcdScreenFilter();
+  }
+
+  /** A raw 1x game frame bypasses both pixel filters and the optional LCD glass layer. */
+  private boolean foregroundGameIsRaw1x() {
+    GameGraphicsSettings graphics = new GameGraphicsSettings(this);
+    if (javaRunning && javaTaskId.equals(activeTaskId)) return graphics.getUpscale(true) == 1;
+    if (nativeRunning && nativeTaskId.equals(activeTaskId)) return graphics.getUpscale(false) == 1;
+    return mrpGame != null && graphics.getMrpUpscale() == 1;
+  }
+
+  private void applyEffectiveLcdScreenFilter() {
+    boolean raw = foregroundGameIsRaw1x();
+    LcdScreenFilter effective = raw ? LcdScreenFilter.defaults() : lcdScreenFilter;
+    if (lcd != null) lcd.setScreenFilter(effective);
+    LcdRuntimeColorBridge.apply(raw ? null : effective);
   }
 
   private String lcdFilterValue(LcdScreenFilter.Control control) {
@@ -5019,7 +5303,15 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     float top = shell.oy + handset.lcdTop * shell.scale;
     float width = handset.lcdWidth * shell.scale;
     float height = handset.lcdHeight * shell.scale;
-    if (handset.isQd()) {
+    if (handset.isFrameless()) {
+      FramelessLayout.Item item = shell.framelessLayout.item(FramelessLayout.LCD);
+      left = item.left * shell.getWidth(); top = item.top * shell.getHeight();
+      width = item.width * shell.getWidth(); height = item.height * shell.getHeight();
+    }
+    if (mediaWindowFullscreen) {
+      left = 0; top = 0; width = shell.getWidth(); height = shell.getHeight();
+    }
+    if (!mediaWindowFullscreen && handset.isQd()) {
       // The photographed bezel is slightly wider than 176:208. Keep the QD LCD
       // square-pixel and centered rather than stretching the guest framebuffer.
       float fit = Math.min(width / lcdContentWidth(), height / lcdContentHeight());
@@ -5071,6 +5363,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
   }
 
   private void setLcdRotation(int rotation) {
+    if (mediaWindowFullscreen) return;
     int normalized = handset.isQd() ? 0 : LcdDisplayPolicy.normalizeRotation(rotation);
     if (lcdRotation == normalized) return;
     if (shell != null) shell.cancelHold();
@@ -5123,6 +5416,11 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     return "游戏原生帧数";
   }
 
+  private String mrpFilterSummary(String filter, int scale) {
+    String saved = GameGraphicsPolicy.filterLabel(filter);
+    return scale == 1 ? "已保存：" + saved + "；1×时旁路" : saved;
+  }
+
   private void gameSettings() {
     GameGraphicsSettings graphics = new GameGraphicsSettings(this);
     list(
@@ -5132,8 +5430,8 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
                 + " · " + GameGraphicsPolicy.upscaleLabel(graphics.getUpscale(true)), "java"),
             new DeviceServices.Row("SIS 游戏设置", GameGraphicsPolicy.filterLabel(graphics.getFilter(false))
                 + " · " + GameGraphicsPolicy.upscaleLabel(graphics.getUpscale(false)), "sis"),
-            new DeviceServices.Row("冒泡 / MRP 游戏设置", GameGraphicsPolicy.filterLabel(graphics.getMrpFilter())
-                + " · " + GameGraphicsPolicy.upscaleLabel(graphics.getMrpUpscale()), "mrp")),
+            new DeviceServices.Row("冒泡 / MRP 游戏设置", mrpFilterSummary(graphics.getMrpFilter(), graphics.getMrpUpscale())
+                + " · " + GameGraphicsPolicy.mrpPresentationLabel(graphics.getMrpUpscale()), "mrp")),
         row -> push(() -> {
           if ("mrp".equals(row.key)) mrpGraphicsOptions(false);
           else gameTypeSettings("java".equals(row.key));
@@ -5169,13 +5467,11 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
                 : nativePresentation == null ? "尚无运行中的 SIS 画面" : nativePresentation.getGraphicsStatus();
             notice("当前运行状态", status);
           }
-          else notice("分辨率与滤镜", "渲染分辨率倍率与像素滤镜分别设置：2× 表示绘图缓冲宽、高各为原来的 2 倍，像素数为 4 倍。"
-              + "游戏逻辑尺寸、字体布局和 SIS 屏幕模式不变。Java 可在“画面比例”选择保持比例或拉伸全屏。设置实时更新。"
-              + "HQX / xBR 的 2×、3×、4× 是独立的像素画重建滤镜，与绘图缓冲倍率分别设置。"
-              + "Java 高倍率同时为常用静态位图做边缘重建；动态位图、直接帧缓冲 / 3D 路径可能保留原始精度。"
-              + "SIS 的位图素材也可能保持原始细节，可配合 HQX / xBR 改善轮廓。"
-              + "复合滤镜最多三层，按箭头顺序执行，可先重建、再锐化或叠加屏幕纹理；重建倍率不会无限相乘。"
-              + "设备资源不足时会回退；CRT、扫描线、Dot 使用显示像素纹理。原图没有的细节不能凭倍率还原。");
+          else notice("分辨率与滤镜", "倍率与像素滤镜分别设置：1× 强制旁路游戏重建滤镜及全局 LCD 质感层，保留原生像素；选定滤镜偏好保存在设置中，切换到 2× 以上才恢复。"
+              + "Java 2×/3×/4× 会提高 Canvas 文字、矢量与绘图缓冲的栅格精度，逻辑布局尺寸不变；固定分辨率位图只保留源像素，不再偷偷自动做 xBR 类重建。"
+              + "SIS 倍率向 EKA 请求原生渲染缓冲宽高等比扩展，运行状态会显示实际缓冲及兼容回退；游戏的源素材本身没有的细节仍不能凭倍率恢复。"
+              + "HQX / xBR 是可单独选择的像素边缘重建滤镜，不等同于原生超分辨率；1× 时旁路。复合滤镜最多三层，按顺序执行。"
+              + "MRP 的 Mythroad 客体画面保持固定逻辑帧缓冲，1×—4× 只改变呈现/重采样尺寸，并不生成原素材没有的真实超分细节。资源限制和各运行时回退见当前运行状态。");
         },
         () -> gameTypeSettings(javaGame));
     foot("选择", this::accept, "返回", this::back);
@@ -5294,10 +5590,10 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     GameGraphicsSettings graphics = new GameGraphicsSettings(this);
     int selected = graphics.getUpscale(javaGame);
     List<DeviceServices.Row> rows = Arrays.asList(
-        new DeviceServices.Row("1× 原生渲染", "原生绘图精度，HQX / xBR 滤镜仍可独立使用", "1"),
-        new DeviceServices.Row("2× 渲染分辨率", javaGame ? "高精度文字 / 图形 + 静态位图边缘重建，开销适中" : "绘图缓冲宽高各 2 倍；位图轮廓可叠加 HQX / xBR", "2"),
-        new DeviceServices.Row("3× 渲染分辨率", javaGame ? "高精度绘图 + 3× 位图重建，开销增加" : "绘图缓冲宽高各 3 倍；素材细节受原图限制", "3"),
-        new DeviceServices.Row("4× 渲染分辨率", javaGame ? "高精度绘图 + 位图边缘重建，像素数 16 倍，开销较高" : "绘图缓冲宽高各 4 倍，像素数 16 倍，开销较高", "4"));
+        new DeviceServices.Row("1× 原生渲染", "旁路显式重建滤镜和全局 LCD 质感；暂存的滤镜偏好保留", "1"),
+        new DeviceServices.Row("2× 渲染分辨率", javaGame ? "文字、矢量与Canvas绘图缓冲提升至2×栅格" : "向EKA请求原生2×渲染缓冲；受内核与游戏模式支持情况影响", "2"),
+        new DeviceServices.Row("3× 渲染分辨率", javaGame ? "文字、矢量与Canvas绘图缓冲提升至3×栅格" : "向EKA请求原生3×渲染缓冲；像素数为逻辑画面的9倍", "3"),
+        new DeviceServices.Row("4× 渲染分辨率", javaGame ? "文字、矢量与Canvas绘图缓冲提升至4×栅格" : "向EKA请求原生4×渲染缓冲；像素数为逻辑画面的16倍", "4"));
     list((javaGame ? "Java" : "SIS") + " 渲染分辨率", rows,
         row -> {
           graphics.setUpscale(javaGame, Integer.parseInt(row.key));
@@ -5349,12 +5645,12 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
   private void mrpGraphicsOptions(boolean floating) {
     GameGraphicsSettings graphics = new GameGraphicsSettings(this);
     List<DeviceServices.Row> rows = Arrays.asList(
-        new DeviceServices.Row("画面滤镜", GameGraphicsPolicy.filterLabel(graphics.getMrpFilter()), "filter"),
+        new DeviceServices.Row("画面滤镜", mrpFilterSummary(graphics.getMrpFilter(), graphics.getMrpUpscale()), "filter"),
         new DeviceServices.Row("复合滤镜", "组合预设 / 自定义最多三层", "composite"),
-        new DeviceServices.Row("高清呈现倍数", GameGraphicsPolicy.upscaleLabel(graphics.getMrpUpscale()), "scale"),
+        new DeviceServices.Row("呈现缓冲倍率", GameGraphicsPolicy.mrpPresentationLabel(graphics.getMrpUpscale()), "scale"),
         new DeviceServices.Row("画面比例", graphics.isMrpStretch() ? "拉伸全屏" : "保持比例", "aspect"),
         new DeviceServices.Row("当前运行状态", mrpGame == null ? "尚无运行中的 MRP" : mrpGame.getGraphicsStatus(), "status"),
-        new DeviceServices.Row("滤镜与倍数说明", "MRP 保持原始逻辑分辨率，高清重建呈现画面", "help"));
+        new DeviceServices.Row("滤镜与倍数说明", "MRP 固定逻辑分辨率；倍率只改变呈现缓冲", "help"));
     showMrpGraphicsChoices("冒泡 / MRP 画面设置", rows, row -> {
       if ("filter".equals(row.key)) {
         if (floating) mrpFilterOptions(true); else push(() -> mrpFilterOptions(false));
@@ -5366,7 +5662,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
         if (floating) mrpAspectOptions(true); else push(() -> mrpAspectOptions(false));
       } else if ("status".equals(row.key)) {
         notice("MRP 运行状态", mrpGame == null ? "已保存默认设置，新启动 MRP 时生效。" : mrpGame.getGraphicsStatus());
-      } else notice("MRP 滤镜与高清", "高清呈现倍数可选 1×、2×、3×、4×，真实扩大呈现缓冲；选用 HQX / xBR 时可重建像素边缘。"
+      } else notice("MRP 呈现尺寸", "Mythroad 客体继续使用原逻辑帧缓冲。1×—4×只改变呈现缓冲尺寸并重采样，不产生真实超分细节。1×旁路滤镜及 LCD 质感；选用 HQX / xBR 时仅执行明确选择的边缘重建。"
           + "MRP 的逻辑分辨率与存档不变，可选择保持比例或拉伸全屏，触摸坐标随画面映射。原始素材没有的细节不能凭倍率恢复。"
           + "滤镜可单独选择或按顺序叠加最多三层，与 Java / SIS 共用 HQX、xBR、锐化、CRT 等呈现链。"
           + "设置实时应用；当前有效倍率、滤镜及资源不足时的回退见运行状态。");
@@ -5437,13 +5733,13 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
 
   private void mrpUpscaleOptions(boolean floating) {
     List<DeviceServices.Row> rows = new ArrayList<>();
-    for (int scale = 1; scale <= 4; scale++) rows.add(new DeviceServices.Row(scale + "× 高清呈现",
-        scale == 1 ? "原始像素缓冲，滤镜仍可独立使用" : "呈现缓冲宽高各 " + scale + " 倍，可搭配 HQX / xBR 重建边缘", Integer.toString(scale)));
-    showMrpGraphicsChoices("MRP 高清呈现倍数", rows, row -> {
+    for (int scale = 1; scale <= 4; scale++) rows.add(new DeviceServices.Row(scale + "× 呈现倍率",
+        scale == 1 ? "游戏逻辑帧缓冲原尺寸；1×时绕过滤镜" : "仅扩大呈现缓冲宽高各 " + scale + " 倍；不生成更高分辨率游戏画面，可搭配重建滤镜", Integer.toString(scale)));
+    showMrpGraphicsChoices("MRP 呈现缓冲倍率", rows, row -> {
       new GameGraphicsSettings(this).setMrpUpscale(Integer.parseInt(row.key));
       String result = applyLiveMrpGraphics();
       if (!floating) mrpUpscaleOptions(false);
-      notice("MRP 高清倍数已更新", row.title + "。" + result);
+      notice("MRP 呈现倍率已更新", row.title + "。" + result);
     }, floating, () -> mrpUpscaleOptions(false), () -> mrpGraphicsOptions(true));
   }
 
@@ -5464,6 +5760,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     GameGraphicsSettings graphics = new GameGraphicsSettings(this);
     mrpGame.setStretchToFill(graphics.isMrpStretch());
     mrpGame.updateGraphics(graphics.getMrpFilter(), graphics.getMrpUpscale());
+    applyEffectiveLcdScreenFilter();
     return "已提交当前画面，无需重新启动游戏。";
   }
 
@@ -6061,6 +6358,8 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
 
   private void handsetSettings() {
     ArrayList<DeviceServices.Row> rows = new ArrayList<>();
+    if (handset.isFrameless()) rows.add(new DeviceServices.Row(
+        "编辑屏幕与虚拟键", "拖动、四角缩放、透明度、显示隐藏", "edit-frameless"));
     for (HandsetModel model : HandsetModel.all())
       rows.add(
           new DeviceServices.Row(
@@ -6069,6 +6368,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
         "机身外观",
         rows,
         row -> {
+          if ("edit-frameless".equals(row.key)) { shell.framelessView.setEditing(true); return; }
           HandsetModel next = HandsetModel.fromId(row.key);
           if (handset == next) { handsetSettings(); return; }
           if (runtimePackageBusy) {
@@ -6084,6 +6384,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
             history.clear();
             folderSelections.clear();
           }
+          shell.framelessView.setEditing(false);
           shell.resetFeedback();
           handset = next;
           getPreferences(0).edit().putString("handset-model", handset.id).apply();
@@ -6129,6 +6430,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
   }
 
   private void showHandsetGuide() {
+    if (handset.isFrameless()) { shell.framelessView.setEditing(true); return; }
     if (handsetGuide != null) return;
     shell.cancelHold();
     handsetGuide =
@@ -6443,16 +6745,19 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
   }
 
   private void webPage(String url, boolean flashHome) {
+    if (flashHome) {
+      flashPage();
+      return;
+    }
     final String browserTaskId = "browser";
     if (taskSessions.containsKey(browserTaskId)) {
       if (!browserTaskId.equals(activeTaskId)) switchToTask(browserTaskId);
       if (browser != null) {
-        if (flashHome) browser.openFlashHome();
-        else if (url != null && !url.isEmpty()) browser.open(url);
+        if (url != null && !url.isEmpty()) browser.open(url);
         return;
       }
     }
-    base(flashHome ? "Flash 播放器" : "浏览器", () -> webPage(url, flashHome));
+    base("浏览器", () -> webPage(url));
     setBrowserImeEnabled(false);
     final BrowserPanel[] owner = new BrowserPanel[1];
     BrowserPanel panel =
@@ -6491,9 +6796,24 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
               public void onFullscreenChanged(boolean fullscreen) {
                 if (!isCurrentPanel()) return;
                 retainedBrowserFullscreen.put(browserTaskId, fullscreen);
-                if (title != null) title.setVisibility(fullscreen ? View.GONE : View.VISIBLE);
-                if (left != null && left.getParent() instanceof View)
-                  ((View) left.getParent()).setVisibility(fullscreen ? View.GONE : View.VISIBLE);
+                setMediaFullscreen(fullscreen);
+              }
+
+              @Override
+              public void onOrientationRequested(boolean landscape) {
+                if (isCurrentPanel()) setMediaOrientation(landscape);
+              }
+
+              @Override
+              public void onExitRequested() {
+                if (!isCurrentPanel()) return;
+                browser = null;
+                browserHeld = "";
+                browserLastFocus = null;
+                setBrowserImeEnabled(false);
+                finishTask(browserTaskId);
+                resetMediaDisplay();
+                back();
               }
             });
     owner[0] = panel;
@@ -6502,17 +6822,137 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     registerTask(
         browserTaskId,
         TaskSession.Kind.BROWSER,
-        flashHome ? "Flash 播放器" : "浏览器",
+        "浏览器",
         iconBitmap("浏览器"));
     retainedBrowserFullscreen.put(browserTaskId, false);
     updateBackdropPlayback();
-    if (flashHome) browser.openFlashHome();
-    else if (url != null && !url.isEmpty()) browser.open(url);
+    if (url != null && !url.isEmpty()) browser.open(url);
     optionAction =
         () -> {
           if (browser != null) browser.showMenu();
         };
     foot("选项", optionAction, "返回", this::back);
+  }
+
+  private void flashPage() {
+    if (flashPlayer != null && flashPlayer.isRunning()) return;
+    if (resumeRetainedShellResource("flash")) return;
+    base("Flash 播放器", this::flashPage);
+    setBrowserImeEnabled(false);
+    final String flashTaskId = "flash";
+    final FlashPanel[] owner = new FlashPanel[1];
+    FlashPanel panel = new FlashPanel(this, new FlashPanel.Host() {
+      private boolean isCurrentPanel() {
+        return owner[0] != null && flashPlayer == owner[0];
+      }
+
+      @Override
+      public void onOpenLocalRequested() {
+        if (!isCurrentPanel()) return;
+        chooseLcdFile("swf", (name, key) -> {
+          if (isCurrentPanel()) openFlashFile(name, key);
+        });
+      }
+
+      @Override
+      public void onExitRequested() {
+        if (!isCurrentPanel()) return;
+        flashPlayer = null;
+        browserHeld = "";
+        browserLastFocus = null;
+        finishTask(flashTaskId);
+        resetMediaDisplay();
+        back();
+      }
+
+      @Override
+      public void onOrientationRequested(boolean landscape) {
+        if (isCurrentPanel()) setMediaOrientation(landscape);
+      }
+
+      @Override
+      public void onTitleChanged(String value) {
+        if (!isCurrentPanel()) return;
+        String display = value == null || value.trim().isEmpty() ? "Flash 播放器" : value.trim();
+        if (title != null) title.setText(display);
+        TaskSession session = taskSessions.get(flashTaskId);
+        if (session != null) session.updateTitle(display);
+      }
+
+      @Override
+      public void onUserOperation() {
+        if (isCurrentPanel()) playEffect(NokiaSoundEffects.Effect.CONFIRM);
+      }
+
+      @Override
+      public void showMessage(String heading, String message) {
+        if (isCurrentPanel()) notice(heading, message);
+      }
+    });
+    owner[0] = panel;
+    flashPlayer = panel;
+    body.addView(panel, new FrameLayout.LayoutParams(-1, -1));
+    registerTask(flashTaskId, TaskSession.Kind.SHELL, "Flash 播放器", iconBitmap("Flash 播放器"));
+    if (resumed) panel.onResume();
+    else panel.onPause();
+    optionAction = () -> {
+      if (flashPlayer == panel) panel.showMenu();
+    };
+    foot("选项", optionAction, "返回", this::back);
+    updateBackdropPlayback();
+  }
+
+  private void openFlashFile(String name, String key) {
+    if (key == null || key.isEmpty()) return;
+    if (flashPlayer == null || !flashPlayer.isRunning()) flashPage();
+    if (flashPlayer == null) return;
+    Uri uri = Uri.parse(key);
+    if ("content".equalsIgnoreCase(uri.getScheme())) flashPlayer.openLocalDocument(uri);
+    else if ("http".equalsIgnoreCase(uri.getScheme()) || "https".equalsIgnoreCase(uri.getScheme()))
+      flashPlayer.open(key);
+    else if ("file".equalsIgnoreCase(uri.getScheme())) flashPlayer.openLocal(new File(uri.getPath()));
+    else flashPlayer.openLocal(new File(key));
+  }
+
+  private void chooseLcdFile(String extension, LcdFilePicker.Selection selection) {
+    dismissOverlay();
+    final int epoch = pageEpoch;
+    ArrayList<MediaImportPicker.Root> roots = new ArrayList<>();
+    roots.add(new MediaImportPicker.Root("手机文件 · 应用目录",
+        device.defaultFilesDirectory().getAbsolutePath(), false));
+    try {
+      roots.add(new MediaImportPicker.Root("F: 手机存储",
+          PhoneStorage.primaryRoot().getAbsolutePath(), true));
+    } catch (IOException | SecurityException ignored) {
+    }
+    for (EkaRuntime.Drive drive : eka.driveRoots())
+      roots.add(new MediaImportPicker.Root(drive.letter + ": " + drive.label,
+          drive.root.getAbsolutePath(), false));
+    for (DeviceServices.Row row : device.documentRoots())
+      roots.add(new MediaImportPicker.Root(row.title + " · 已授权目录", row.key, false));
+    LcdFilePicker picker = new LcdFilePicker(this, device, worker, handler,
+        new MediaImportPicker.Host() {
+          @Override
+          public boolean isCurrent() {
+            return powered && epoch == pageEpoch;
+          }
+
+          @Override
+          public void show(String heading, String path, String[] labels, Runnable[] actions,
+              Runnable backAction, Runnable dismissed) {
+            if (!isCurrent()) return;
+            overlayCancel = null;
+            sheetContent(heading, path, labels, actions);
+            overlayMenuBack = backAction;
+            overlayCancel = dismissed;
+          }
+
+          @Override
+          public void close() {
+            if (isCurrent()) dismissOverlay();
+          }
+        }, roots, extension, selection);
+    picker.open();
   }
 
   private void setBrowserImeEnabled(boolean enabled) {
@@ -6567,6 +7007,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     TaskSession session = taskSessions.get(activeTaskId);
     if (session != null) session.releaseInput();
     if (browser != null) browser.releaseInputForOverlay();
+    if (flashPlayer != null) flashPlayer.releaseInputForOverlay();
     browserHeld = "";
     releaseRuntimeInput();
     releaseMrpInput();
@@ -6721,6 +7162,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
         if (lcd.getChildAt(child) != themeBackdrop) lcd.removeViewAt(child);
       activeTaskId = id;
       session.foreground();
+      applyEffectiveLcdScreenFilter();
       snapshot.restore();
       updateBackdropPlayback();
       return;
@@ -6737,6 +7179,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       browser = (BrowserPanel) retained;
       activeTaskId = id;
       session.foreground();
+      applyEffectiveLcdScreenFilter();
       body.addView(browser, new FrameLayout.LayoutParams(-1, -1));
       title.setText(session.title());
       optionAction =
@@ -6745,8 +7188,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
           };
       foot("选项", optionAction, "返回", this::back);
       boolean fullscreen = Boolean.TRUE.equals(retainedBrowserFullscreen.get(id));
-      title.setVisibility(fullscreen ? View.GONE : View.VISIBLE);
-      ((View) left.getParent()).setVisibility(fullscreen ? View.GONE : View.VISIBLE);
+      setMediaFullscreen(fullscreen);
       browser.resumeFromTaskSwitch();
       updateBackdropPlayback();
       return;
@@ -6762,6 +7204,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       nativeTexture = (SisPresentationView) retained;
       activeTaskId = id;
       session.foreground();
+      applyEffectiveLcdScreenFilter();
       body.addView(nativeTexture, new FrameLayout.LayoutParams(-1, -1));
       nativeSurface = nativeTexture.getInputSurface();
       attachNativeSurface();
@@ -6779,9 +7222,10 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       javaViewport = (FrameLayout) retained;
       activeTaskId = id;
       session.foreground();
+      applyEffectiveLcdScreenFilter();
       body.addView(javaViewport, new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));
       setInlineGuestChromeVisible(false);
-      setGuestEditorImeEnabled(isJavaNativeScreen());
+      setGuestEditorImeEnabled(isJavaNativeScreen() && !isInlineHostKeyboardEnabled());
       resumeInlinePresentationAfterInput();
       updateBackdropPlayback();
     }
@@ -6856,6 +7300,12 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       closeInlineMidlet();
       javaViewport = null;
     }
+    if (foreground && selected.kind == TaskSession.Kind.SHELL && mediaPanel != null) {
+      // Closing a task is explicit Stop, unlike ordinary navigation or END parking.
+      mediaPanel.destroy();
+      mediaPanel = null;
+      activeMediaTracks = Collections.emptyList();
+    }
     if (retained != null && retained.getParent() instanceof ViewGroup)
       ((ViewGroup) retained.getParent()).removeView(retained);
     finishTask(id);
@@ -6867,6 +7317,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
   private boolean isBrowserInput(KeyEvent event) {
     int code = event.getKeyCode();
     return (browser != null && browser.isMappedHardwareKey(event))
+        || (flashPlayer != null && flashPlayer.isMappedHardwareKey(event))
         || (code >= KeyEvent.KEYCODE_DPAD_UP && code <= KeyEvent.KEYCODE_DPAD_CENTER)
         || code == KeyEvent.KEYCODE_ENTER
         || code == KeyEvent.KEYCODE_DEL
@@ -6876,19 +7327,21 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
   }
 
   private boolean dispatchBrowserInput(KeyEvent event) {
-    if (browser == null) return false;
-    View focused = browser.getInputFocus();
+    ViewGroup panel = browser != null ? browser : flashPlayer;
+    if (panel == null) return false;
+    View focused = browser != null ? browser.getInputFocus() : panel.findFocus();
     if (focused != null) browserLastFocus = focused;
-    if (browser.dispatchGameKey(event) || browser.dispatchKeyEvent(event)) {
-      focused = browser.getInputFocus();
+    boolean handled = browser != null ? browser.dispatchGameKey(event) : flashPlayer.dispatchGameKey(event);
+    if (handled || panel.dispatchKeyEvent(event)) {
+      focused = browser != null ? browser.getInputFocus() : panel.findFocus();
       if (focused != null) browserLastFocus = focused;
       return true;
     }
-    View scope = browser.findViewWithTag("browser-panel-overlay");
-    if (scope == null) scope = browser;
+    View scope = panel.findViewWithTag(browser != null ? "browser-panel-overlay" : "flash-panel-overlay");
+    if (scope == null) scope = panel;
     ArrayList<View> focusable = scope.getFocusables(View.FOCUS_FORWARD);
     focusable.remove(scope);
-    focused = browser.getInputFocus();
+    focused = browser != null ? browser.getInputFocus() : panel.findFocus();
     if (!focusable.contains(focused))
       focused = focusable.contains(browserLastFocus) ? browserLastFocus : null;
     int direction;
@@ -6928,8 +7381,8 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
   }
 
   private boolean browserKey(String key, boolean down) {
-    if (browser == null) return false;
-    if (browser.dispatchHandsetKey(key, down)) return true;
+    if (browser == null && flashPlayer == null) return false;
+    if (browser != null ? browser.dispatchHandsetKey(key, down) : flashPlayer.dispatchHandsetKey(key, down)) return true;
     int code;
     switch (key) {
       case "UP":
@@ -7068,21 +7521,17 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     scroll.setFillViewport(true);
     scroll.addView(card, new ScrollView.LayoutParams(-1, -2));
     window.addView(scroll, new FrameLayout.LayoutParams(312,
-        Math.min(204, lcdContentHeight() - 16), Gravity.CENTER));
+        lcdContentHeight() - 16, Gravity.CENTER));
     card.addView(label(heading, 20, fg), new LinearLayout.LayoutParams(-1, 30));
     EditText value = field(card, heading, initial, false, 80);
     configure.accept(value);
     value.setTextSize(TypedValue.COMPLEX_UNIT_PX, 19);
     value.setGravity(Gravity.TOP | Gravity.LEFT);
-    value.setShowSoftInputOnFocus(true);
-    value.setOnClickListener(v -> {
-      editing = value;
-      ((InputMethodManager) getSystemService(INPUT_METHOD_SERVICE))
-          .showSoftInput(value, InputMethodManager.SHOW_IMPLICIT);
-    });
+    value.setShowSoftInputOnFocus(false);
+    innerKeyboard(card, value, false);
     final boolean[] completed = {false};
     Runnable submit = () -> {
-      if (overlay != window || completed[0]) return;
+      if (overlay != window || completed[0] || !readyToSubmitText()) return;
       completed[0] = true;
       try {
         if (save.apply(value.getText().toString()) && overlay == window) {
@@ -7099,10 +7548,11 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     addKeyboardButton(controls, "确定", submit);
     addKeyboardButton(controls, "取消", () -> { if (overlay == window) dismissOverlay(); });
     overlaySubmit = submit;
+    keyboardComplete = submit;
     overlayCancel = () -> { if (!completed[0]) { completed[0] = true; cancel.run(); } };
     overlayLastFocus = value;
     value.requestFocus();
-    setGuestEditorImeEnabled(true);
+    setGuestEditorImeEnabled(false);
   }
 
   private void network() {
@@ -8429,9 +8879,62 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
   }
 
   @Override
+  protected boolean isInlineHostKeyboardEnabled() { return true; }
+
+  @Override
+  protected boolean onInlineHostTextInputRequested(EditText editor) {
+    if (!resumed || !powered || !javaRunning || !javaTaskId.equals(activeTaskId)
+        || !isInlineTextInputActive(editor) || overlay != null) return false;
+    inputOverlayFormState = new InputOverlayFormState();
+    releaseRuntimeInput();
+    releaseMrpInput();
+    final FrameLayout window = new FrameLayout(this);
+    overlay = window;
+    javaInlineInputWindow = window;
+    javaInlineInputEditor = editor;
+    // Keep the original TextBox/Form editor attached and visible above this keyboard.
+    // Inserting through its live Editable preserves MIDP TextWatchers, filters and caret.
+    lcd.addView(window, new FrameLayout.LayoutParams(-1, -1));
+    LinearLayout card = vertical();
+    card.setPadding(5, 4, 5, 4);
+    card.setBackground(themeBackground());
+    window.addView(card, new FrameLayout.LayoutParams(-1,
+        Math.min(238, lcdContentHeight() - 48), Gravity.BOTTOM));
+    formFields.add(editor);
+    innerKeyboard(card, editor, false);
+    Runnable complete = () -> {
+      if (overlay != window || javaInlineInputEditor != editor
+          || !isInlineTextInputActive(editor) || !readyToSubmitText()) return;
+      dismissInlineHostTextInput();
+      // Same completion path as the original visible Done/IME action. Form completion
+      // ends a field; TextBox alone may dispatch its unambiguous original OK command.
+      if (isInlineTextInputActive(editor)) finishInlineTextInput();
+    };
+    keyboardComplete = complete;
+    overlaySubmit = complete;
+    overlayCancel = this::dismissInlineHostTextInput;
+    overlayLastFocus = editor;
+    setGuestEditorImeEnabled(false);
+    return true;
+  }
+
+  @Override
+  protected void onInlineHostTextInputClosed(EditText editor) {
+    if (javaInlineInputEditor != editor || javaInlineInputWindow == null) return;
+    if (overlay == javaInlineInputWindow) {
+      overlayCancel = null;
+      dismissOverlay();
+    } else {
+      javaInlineInputWindow = null;
+      javaInlineInputEditor = null;
+    }
+  }
+
+  @Override
   protected void onInlineInputVisibilityChanged(boolean visible) {
-    setGuestEditorImeEnabled(visible && javaRunning && javaTaskId.equals(activeTaskId)
-        && overlay == null);
+    setGuestEditorImeEnabled(visible && !isInlineHostKeyboardEnabled()
+        && javaRunning && javaTaskId.equals(activeTaskId) && overlay == null);
+    if (!visible) dismissInlineHostTextInput();
   }
 
   private boolean isJavaNativeScreen() {
@@ -8854,11 +9357,12 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     if (camera != null && camera.handleKey(key)) return;
     if (browserKey(key, true)) {
       final BrowserPanel target = browser;
+      final FlashPanel flashTarget = flashPlayer;
       final TaskSession owner = taskSessions.get(activeTaskId);
       final long generation = owner == null ? -1 : owner.inputGeneration();
       handler.postDelayed(
           () -> {
-            if (browser == target
+            if (browser == target && flashPlayer == flashTarget
                 && TaskPolicy.canDeliverInput(owner, taskSessions.get(activeTaskId), generation))
               browserKey(key, false);
           },
@@ -8874,6 +9378,9 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       scheduleRuntimeKeyUp(key);
       return;
     }
+    if (onlineMusicPage != null && onlineMusicPage.handleKey(key)) return;
+    if (onlineMusicPage != null && embeddedMusicKey(onlineMusicPage, key)) return;
+    if ("天天动听 · 设置".equals(pageName) && embeddedMusicKey(body, key)) return;
     if (mediaPanel != null && mediaPanel.handleKey(key, true)) {
       final MediaPlayerPanel target = mediaPanel;
       handler.postDelayed(
@@ -9066,6 +9573,10 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
 
   @Override
   public void onBackPressed() {
+    if (shell != null && handset.isFrameless() && shell.framelessView.isEditing()) {
+      shell.framelessView.setEditing(false);
+      return;
+    }
     if (handsetGuide != null) {
       handsetGuide.closeGuide();
       return;
@@ -9077,8 +9588,54 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     back();
   }
 
+  @Override public boolean dispatchGenericMotionEvent(MotionEvent event) {
+    if (shell != null && event.getActionMasked() == MotionEvent.ACTION_MOVE
+        && (event.getSource() & android.view.InputDevice.SOURCE_JOYSTICK)
+            == android.view.InputDevice.SOURCE_JOYSTICK) {
+      ExternalGamepad state = shell.gamepads.get(event.getDeviceId());
+      if (state == null) {
+        state = new ExternalGamepad();
+        shell.gamepads.put(event.getDeviceId(), state);
+      }
+      int oldX = state.horizontal(), oldY = state.vertical();
+      state.update(event.getAxisValue(MotionEvent.AXIS_X), event.getAxisValue(MotionEvent.AXIS_Y),
+          event.getAxisValue(MotionEvent.AXIS_HAT_X), event.getAxisValue(MotionEvent.AXIS_HAT_Y));
+      dispatchJoystickAxis(event, oldX, state.horizontal(), KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT);
+      dispatchJoystickAxis(event, oldY, state.vertical(), KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN);
+      return true;
+    }
+    return super.dispatchGenericMotionEvent(event);
+  }
+
+  private void dispatchJoystickAxis(MotionEvent event, int before, int after, int negative, int positive) {
+    if (before == after) return;
+    if (before != 0) dispatchKeyEvent(new KeyEvent(event.getDownTime(), event.getEventTime(),
+        KeyEvent.ACTION_UP, before < 0 ? negative : positive, 0, 0, event.getDeviceId(), 0,
+        0, android.view.InputDevice.SOURCE_JOYSTICK));
+    if (after != 0) dispatchKeyEvent(new KeyEvent(event.getDownTime(), event.getEventTime(),
+        KeyEvent.ACTION_DOWN, after < 0 ? negative : positive, 0, 0, event.getDeviceId(), 0,
+        0, android.view.InputDevice.SOURCE_JOYSTICK));
+  }
+
   @Override
   public boolean dispatchKeyEvent(KeyEvent event) {
+    String externalSource = event.getDeviceId() + ":"
+        + (((event.getSource() & android.view.InputDevice.SOURCE_JOYSTICK)
+            == android.view.InputDevice.SOURCE_JOYSTICK) ? "axis:" : "") + event.getKeyCode();
+    int mapped = ExternalGamepad.keyCode(event.getKeyCode());
+    if (mapped != event.getKeyCode()) {
+      event = new KeyEvent(event.getDownTime(), event.getEventTime(), event.getAction(), mapped,
+          event.getRepeatCount(), event.getMetaState(), event.getDeviceId(), event.getScanCode(),
+          event.getFlags(), event.getSource());
+    }
+    if (event.getAction() == KeyEvent.ACTION_UP && shell != null
+        && shell.externalRuntimeKeys.containsKey(externalSource)) {
+      String released = shell.externalRuntimeKeys.remove(externalSource);
+      if (!shell.externalRuntimeKeys.containsValue(released)
+          && !shell.runtimeTouchKeys.containsValue(released)) runtimeKey(released, false);
+      shell.invalidate();
+      return true;
+    }
     if (powered && !booting && event.getKeyCode() == KeyEvent.KEYCODE_ENDCALL) {
       if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0)
         endToStandby();
@@ -9100,7 +9657,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
         && !booting
         && overlay == null
         && !taskSwitcherOpen
-        && browser != null
+        && (browser != null || flashPlayer != null)
         && isBrowserInput(event)
         && dispatchBrowserInput(event)) {
       if (event.getAction() == KeyEvent.ACTION_DOWN
@@ -9188,13 +9745,33 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       }
     }
     if (value.isEmpty()) return super.dispatchKeyEvent(event);
+    if (powered && !booting && overlay == null && !taskSwitcherOpen
+        && ((javaRunning && javaTaskId.equals(activeTaskId))
+            || (nativeRunning && nativeTaskId.equals(activeTaskId)))
+        && !value.equals("POWER") && !value.equals("MENU") && !value.equals("END")) {
+      if (event.getAction() == KeyEvent.ACTION_DOWN) {
+        if (!shell.externalRuntimeKeys.containsKey(externalSource)) {
+          boolean alreadyDown = shell.externalRuntimeKeys.containsValue(value)
+              || shell.runtimeTouchKeys.containsValue(value);
+          if (alreadyDown || runtimeKey(value, true)) {
+            shell.externalRuntimeKeys.put(externalSource, value);
+            shell.pulse(value);
+            if (!alreadyDown) { playKeySound(); keyHaptic(false); }
+            return true;
+          }
+        } else return true;
+      }
+    }
     if (powered && !booting && overlay == null && !taskSwitcherOpen && mrpGame != null
         && mrpKeyCode(value) != KeyEvent.KEYCODE_UNKNOWN) {
       if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
         playKeySound(); keyHaptic(false); shell.pulse(value);
-        mrpKey(value, true, "physical:" + event.getKeyCode());
-      } else if (event.getAction() == KeyEvent.ACTION_UP)
-        mrpKey(value, false, "physical:" + event.getKeyCode());
+        if (mrpKey(value, true, "physical:" + externalSource))
+          shell.externalMrpKeys.put(externalSource, value);
+      } else if (event.getAction() == KeyEvent.ACTION_UP) {
+        shell.externalMrpKeys.remove(externalSource);
+        mrpKey(value, false, "physical:" + externalSource);
+      }
       return true;
     }
     if (powered && !booting && overlay == null && !taskSwitcherOpen && brickGame != null
@@ -9204,9 +9781,13 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
           playKeySound();
           keyHaptic(false);
           shell.pulse(value);
-          brickKey(value, true);
+          if (brickKey(value, true, "physical:" + externalSource))
+            shell.externalBrickKeys.put(externalSource, value);
         }
-      } else if (event.getAction() == KeyEvent.ACTION_UP) brickKey(value, false);
+      } else if (event.getAction() == KeyEvent.ACTION_UP) {
+        shell.externalBrickKeys.remove(externalSource);
+        brickKey(value, false, "physical:" + externalSource);
+      }
       return true;
     }
     if (powered
@@ -10316,6 +10897,12 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     final Paint paint = new Paint(3);
     final PowerButton power = new PowerButton();
     final HandsetSkinRenderer skinRenderer = new HandsetSkinRenderer();
+    final FramelessLayout framelessLayout = FramelessLayout.decode(
+        getPreferences(0).getString("frameless-layout-v1", ""));
+    final FramelessView framelessView;
+    final Map<String, String> externalRuntimeKeys = new LinkedHashMap<>();
+    final Map<String, String> externalMrpKeys = new LinkedHashMap<>(), externalBrickKeys = new LinkedHashMap<>();
+    final Map<Integer, ExternalGamepad> gamepads = new LinkedHashMap<>();
     float scale, ox, oy, downX, downY;
     String pressed = "", released = "";
     final Map<Integer, String> runtimeTouchKeys = new LinkedHashMap<>();
@@ -10388,6 +10975,25 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       setFocusable(true);
       setSoundEffectsEnabled(false);
       setHapticFeedbackEnabled(keyVibration);
+      framelessView = new FramelessView(MainActivity.this, framelessLayout, new FramelessView.Host() {
+        public boolean enabled() { return handset.isFrameless(); }
+        public boolean contentFullscreen() { return mediaWindowFullscreen; }
+        public boolean pureVideoFullscreen() {
+          return mediaPanel != null && mediaPanel.isVideoMode() && mediaPanel.isFullscreen();
+        }
+        public boolean keyPressed(String key) {
+          return holding && key.equals(pressed) || runtimeTouchKeys.containsValue(key)
+              || browserTouchKeys.containsValue(key) || mrpTouchKeys.containsValue(key)
+              || brickTouchKeys.containsValue(key) || externalRuntimeKeys.containsValue(key);
+        }
+        public boolean dispatchKeys(MotionEvent event) { return Shell.this.onTouchEvent(event); }
+        public void beginEditing() { cancelHold(); if (mediaWindowFullscreen) setMediaFullscreen(false); }
+        public void geometryChanged() { applyLcdGeometry(); framelessView.invalidate(); }
+        public void saveLayout() {
+          getPreferences(0).edit().putString("frameless-layout-v1", framelessLayout.encode()).apply();
+        }
+      });
+      addView(framelessView);
       setContentDescription(handset.label + " 机身，" + handset.powerHint());
     }
 
@@ -10432,8 +11038,16 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       // Body, LCD, guide, and inverse touch mapping share this centered transform.
       ox = (getWidth() - handset.width * scale) / 2;
       oy = (getHeight() - handset.height * scale) / 2;
+      if (handset.isFrameless()) {
+        scale = 1; ox = 0; oy = 0;
+      }
       lcd.layout(0, 0, lcd.getMeasuredWidth(), lcd.getMeasuredHeight());
       applyLcdGeometry();
+      framelessView.setVisibility(handset.isFrameless() ? View.VISIBLE : View.GONE);
+      framelessView.measure(MeasureSpec.makeMeasureSpec(getWidth(), MeasureSpec.EXACTLY),
+          MeasureSpec.makeMeasureSpec(getHeight(), MeasureSpec.EXACTLY));
+      framelessView.layout(0, 0, getWidth(), getHeight());
+      framelessView.bringToFront();
       if (handsetGuide != null) {
         handsetGuide.updateGeometry(handset, scale, ox, oy);
         handsetGuide.layout(0, 0, getWidth(), getHeight());
@@ -10444,6 +11058,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     protected void onDraw(Canvas canvas) {
       super.onDraw(canvas);
       canvas.drawColor(Color.BLACK);
+      if (handset.isFrameless()) return;
       canvas.save();
       canvas.translate(ox, oy);
       canvas.scale(scale, scale);
@@ -10516,6 +11131,17 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       skinRenderer.drawFeedback(canvas, image, handset, key, downX, downY, amount);
     }
 
+    String touchKeyAt(float x, float y) {
+      if (!handset.isFrameless()) return handset.keyAt(x, y);
+      return getWidth() > 0 && getHeight() > 0
+          ? framelessLayout.keyAt(x / getWidth(), y / getHeight(), false) : "";
+    }
+
+    @Override public void invalidate() {
+      super.invalidate();
+      if (framelessView != null) framelessView.invalidate();
+    }
+
     void resetFeedback() {
       cancelHold();
       released = "";
@@ -10561,7 +11187,22 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       invalidate();
     }
 
-    void cancelHold() {
+    void cancelHold() { cancelHold(true); }
+
+    void cancelHold(boolean releaseExternal) {
+      if (releaseExternal) {
+        for (String key : new java.util.LinkedHashSet<>(externalRuntimeKeys.values()))
+          if (!runtimeTouchKeys.containsValue(key)) runtimeKey(key, false);
+        externalRuntimeKeys.clear();
+        for (Map.Entry<String, String> key : externalMrpKeys.entrySet())
+          mrpKey(key.getValue(), false, "physical:" + key.getKey());
+        externalMrpKeys.clear();
+        for (Map.Entry<String, String> key : externalBrickKeys.entrySet())
+          brickKey(key.getValue(), false, "physical:" + key.getKey());
+        externalBrickKeys.clear();
+        for (ExternalGamepad pad : gamepads.values()) pad.reset();
+        gamepads.clear();
+      }
       releaseRuntimeTouches();
       releaseBrowserTouches();
       releaseMrpTouches();
@@ -10697,7 +11338,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       for (Integer pointer : pointers) {
         int index = event.findPointerIndex(pointer);
         boolean direction = directionPointers.contains(pointer);
-        String next = index < 0 ? "" : handset.keyAt(
+        String next = index < 0 ? "" : touchKeyAt(
             (event.getX(index) - ox) / scale, (event.getY(index) - oy) / scale);
         if (direction && !isDirectionKey(next)) next = "";
         if (index < 0 || !next.equals(keys.get(pointer))) {
@@ -10728,10 +11369,11 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
 
     private void beginRuntimeTouch(MotionEvent event, int index) {
       float x = (event.getX(index) - ox) / scale, y = (event.getY(index) - oy) / scale;
-      String key = handset.keyAt(x, y);
+      String key = touchKeyAt(x, y);
       int pointer = event.getPointerId(index);
       if (!canBeginRuntimeTouch(key) || runtimeTouchKeys.containsKey(pointer)) return;
-      if (!runtimeTouchKeys.containsValue(key) && !runtimeKey(key, true)) return;
+      if (!runtimeTouchKeys.containsValue(key) && !externalRuntimeKeys.containsValue(key)
+          && !runtimeKey(key, true)) return;
       runtimeTouchKeys.put(pointer, key);
       if (isDirectionKey(key)) runtimeDirectionPointers.add(pointer);
       runtimeTouchPositions.put(pointer, new float[] {x, y});
@@ -10745,7 +11387,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       Long started = runtimeTouchPressTimes.remove(pointer);
       float[] point = runtimeTouchPositions.remove(pointer);
       if (key == null) return;
-      if (!runtimeTouchKeys.containsValue(key)) runtimeKey(key, false);
+      if (!runtimeTouchKeys.containsValue(key) && !externalRuntimeKeys.containsValue(key)) runtimeKey(key, false);
       pulseAt(key, point, started);
     }
 
@@ -10762,11 +11404,11 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
         int index = event.findPointerIndex(runtimeEscapePointer);
         if (action == MotionEvent.ACTION_CANCEL || index < 0) cancelHold();
         else if (action == MotionEvent.ACTION_MOVE
-            && !pressed.equals(handset.keyAt((event.getX(index) - ox) / scale,
+            && !pressed.equals(touchKeyAt((event.getX(index) - ox) / scale,
                 (event.getY(index) - oy) / scale))) cancelHold();
         else if ((action == MotionEvent.ACTION_POINTER_UP || action == MotionEvent.ACTION_UP)
             && event.getPointerId(event.getActionIndex()) == runtimeEscapePointer) {
-          boolean valid = pressed.equals(handset.keyAt((event.getX(index) - ox) / scale,
+          boolean valid = pressed.equals(touchKeyAt((event.getX(index) - ox) / scale,
               (event.getY(index) - oy) / scale));
           endHold(valid);
         }
@@ -10775,7 +11417,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       if (action == MotionEvent.ACTION_POINTER_DOWN) {
         int index = event.getActionIndex();
         float x = (event.getX(index) - ox) / scale, y = (event.getY(index) - oy) / scale;
-        String key = handset.keyAt(x, y);
+        String key = touchKeyAt(x, y);
         if ("MENU".equals(key) || "POWER".equals(key) || "END".equals(key)) {
           int pointer = event.getPointerId(index);
           cancelHold(); beginHold(key, x, y);
@@ -10794,18 +11436,20 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     }
 
     private boolean canBeginBrowserTouch(String key) {
-      return powered && !booting && overlay == null && !taskSwitcherOpen && browser != null
+      return powered && !booting && overlay == null && !taskSwitcherOpen
+          && (browser != null || flashPlayer != null)
           && !"MENU".equals(key) && !"POWER".equals(key) && !"END".equals(key)
-          && browser.hasHandsetMapping(key);
+          && (browser != null ? browser.hasHandsetMapping(key) : flashPlayer.hasHandsetMapping(key));
     }
 
     private void beginBrowserTouch(MotionEvent event, int index) {
       float x = (event.getX(index) - ox) / scale, y = (event.getY(index) - oy) / scale;
-      String key = handset.keyAt(x, y);
+      String key = touchKeyAt(x, y);
       int pointer = event.getPointerId(index);
       if (!canBeginBrowserTouch(key) || browserTouchKeys.containsKey(pointer)) return;
       boolean first = !browserTouchKeys.containsValue(key);
-      if (first && !browser.dispatchHandsetKey(key, true)) return;
+      if (first && !(browser != null ? browser.dispatchHandsetKey(key, true)
+          : flashPlayer.dispatchHandsetKey(key, true))) return;
       browserTouchKeys.put(pointer, key);
       if (isDirectionKey(key)) browserDirectionPointers.add(pointer);
       browserTouchPositions.put(pointer, new float[] {x, y});
@@ -10822,6 +11466,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       if (!browserTouchKeys.containsValue(key)) {
         browserTouchPressTimes.remove(key);
         if (browser != null) browser.dispatchHandsetKey(key, false);
+        else if (flashPlayer != null) flashPlayer.dispatchHandsetKey(key, false);
       }
       pulseAt(key, point, started);
     }
@@ -10839,11 +11484,11 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
         int index = event.findPointerIndex(pointer);
         if (event.getActionMasked() == MotionEvent.ACTION_CANCEL || index < 0) cancelHold();
         else if (event.getActionMasked() == MotionEvent.ACTION_MOVE
-            && !pressed.equals(handset.keyAt((event.getX(index) - ox) / scale, (event.getY(index) - oy) / scale)))
+            && !pressed.equals(touchKeyAt((event.getX(index) - ox) / scale, (event.getY(index) - oy) / scale)))
           cancelHold();
         else if ((event.getActionMasked() == MotionEvent.ACTION_POINTER_UP || event.getActionMasked() == MotionEvent.ACTION_UP)
             && event.getPointerId(event.getActionIndex()) == pointer) {
-          boolean valid = pressed.equals(handset.keyAt((event.getX(index) - ox) / scale, (event.getY(index) - oy) / scale));
+          boolean valid = pressed.equals(touchKeyAt((event.getX(index) - ox) / scale, (event.getY(index) - oy) / scale));
           endHold(valid);
         }
         return true;
@@ -10851,7 +11496,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       if (event.getActionMasked() == MotionEvent.ACTION_POINTER_DOWN) {
         int index = event.getActionIndex();
         float x = (event.getX(index) - ox) / scale, y = (event.getY(index) - oy) / scale;
-        String key = handset.keyAt(x, y);
+        String key = touchKeyAt(x, y);
         if ("MENU".equals(key) || "POWER".equals(key) || "END".equals(key)) {
           int pointer = event.getPointerId(index);
           // Handset escape keys can always interrupt a browser chord.
@@ -10884,7 +11529,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     }
 
     private void beginBrickTouch(MotionEvent event, int index) {
-      String key = handset.keyAt((event.getX(index) - ox) / scale,
+      String key = touchKeyAt((event.getX(index) - ox) / scale,
           (event.getY(index) - oy) / scale);
       int pointer = event.getPointerId(index);
       if (!canBeginBrickTouch(key) || brickTouchKeys.containsKey(pointer)) return;
@@ -10920,11 +11565,11 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
         int index = event.findPointerIndex(brickEscapePointer);
         if (action == MotionEvent.ACTION_CANCEL || index < 0) cancelHold();
         else if (action == MotionEvent.ACTION_MOVE
-            && !pressed.equals(handset.keyAt((event.getX(index) - ox) / scale,
+            && !pressed.equals(touchKeyAt((event.getX(index) - ox) / scale,
                 (event.getY(index) - oy) / scale))) cancelHold();
         else if ((action == MotionEvent.ACTION_POINTER_UP || action == MotionEvent.ACTION_UP)
             && event.getPointerId(event.getActionIndex()) == brickEscapePointer) {
-          boolean valid = pressed.equals(handset.keyAt((event.getX(index) - ox) / scale,
+          boolean valid = pressed.equals(touchKeyAt((event.getX(index) - ox) / scale,
               (event.getY(index) - oy) / scale));
           endHold(valid);
         }
@@ -10933,7 +11578,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       if (action == MotionEvent.ACTION_POINTER_DOWN) {
         int index = event.getActionIndex();
         float x = (event.getX(index) - ox) / scale, y = (event.getY(index) - oy) / scale;
-        String key = handset.keyAt(x, y);
+        String key = touchKeyAt(x, y);
         if ("MENU".equals(key) || "POWER".equals(key)) {
           int pointer = event.getPointerId(index);
           cancelHold(); beginHold(key, x, y);
@@ -10961,7 +11606,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     }
 
     private void beginMrpTouch(MotionEvent event, int index) {
-      String key = handset.keyAt((event.getX(index) - ox) / scale,
+      String key = touchKeyAt((event.getX(index) - ox) / scale,
           (event.getY(index) - oy) / scale);
       int pointer = event.getPointerId(index);
       if (!canBeginMrpTouch(key) || mrpTouchKeys.containsKey(pointer)) return;
@@ -10997,11 +11642,11 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
         int index = event.findPointerIndex(mrpEscapePointer);
         if (action == MotionEvent.ACTION_CANCEL || index < 0) cancelHold();
         else if (action == MotionEvent.ACTION_MOVE
-            && !pressed.equals(handset.keyAt((event.getX(index) - ox) / scale,
+            && !pressed.equals(touchKeyAt((event.getX(index) - ox) / scale,
                 (event.getY(index) - oy) / scale))) cancelHold();
         else if ((action == MotionEvent.ACTION_POINTER_UP || action == MotionEvent.ACTION_UP)
             && event.getPointerId(event.getActionIndex()) == mrpEscapePointer) {
-          boolean valid = pressed.equals(handset.keyAt((event.getX(index) - ox) / scale,
+          boolean valid = pressed.equals(touchKeyAt((event.getX(index) - ox) / scale,
               (event.getY(index) - oy) / scale));
           endHold(valid);
         }
@@ -11010,7 +11655,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       if (action == MotionEvent.ACTION_POINTER_DOWN) {
         int index = event.getActionIndex();
         float x = (event.getX(index) - ox) / scale, y = (event.getY(index) - oy) / scale;
-        String key = handset.keyAt(x, y);
+        String key = touchKeyAt(x, y);
         if ("MENU".equals(key) || "POWER".equals(key)) {
           int pointer = event.getPointerId(index);
           cancelHold(); beginHold(key, x, y);
@@ -11035,20 +11680,20 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     public boolean onTouchEvent(android.view.MotionEvent e) {
       float x = (e.getX() - ox) / scale, y = (e.getY() - oy) / scale;
       if (runtimeTouchGesture) return handleRuntimeTouch(e);
-      if (e.getActionMasked() == MotionEvent.ACTION_DOWN && canBeginRuntimeTouch(handset.keyAt(x, y))) {
-        cancelHold(); runtimeTouchGesture = true; beginRuntimeTouch(e, 0); return true;
+      if (e.getActionMasked() == MotionEvent.ACTION_DOWN && canBeginRuntimeTouch(touchKeyAt(x, y))) {
+        cancelHold(false); runtimeTouchGesture = true; beginRuntimeTouch(e, 0); return true;
       }
       if (mrpTouchGesture) return handleMrpTouch(e);
-      if (e.getActionMasked() == MotionEvent.ACTION_DOWN && canBeginMrpTouch(handset.keyAt(x, y))) {
-        cancelHold(); mrpTouchGesture = true; beginMrpTouch(e, 0); return true;
+      if (e.getActionMasked() == MotionEvent.ACTION_DOWN && canBeginMrpTouch(touchKeyAt(x, y))) {
+        cancelHold(false); mrpTouchGesture = true; beginMrpTouch(e, 0); return true;
       }
       if (brickTouchGesture) return handleBrickTouch(e);
-      if (e.getActionMasked() == MotionEvent.ACTION_DOWN && canBeginBrickTouch(handset.keyAt(x, y))) {
-        cancelHold(); brickTouchGesture = true; beginBrickTouch(e, 0); return true;
+      if (e.getActionMasked() == MotionEvent.ACTION_DOWN && canBeginBrickTouch(touchKeyAt(x, y))) {
+        cancelHold(false); brickTouchGesture = true; beginBrickTouch(e, 0); return true;
       }
       if (browserTouchGesture) return handleBrowserTouch(e);
-      if (e.getActionMasked() == MotionEvent.ACTION_DOWN && canBeginBrowserTouch(handset.keyAt(x, y))) {
-        cancelHold(); browserTouchGesture = true; beginBrowserTouch(e, 0); return true;
+      if (e.getActionMasked() == MotionEvent.ACTION_DOWN && canBeginBrowserTouch(touchKeyAt(x, y))) {
+        cancelHold(false); browserTouchGesture = true; beginBrowserTouch(e, 0); return true;
       }
       int index = e.findPointerIndex(holdPointer);
       if (index >= 0) {
@@ -11057,7 +11702,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       }
       switch (e.getActionMasked()) {
         case MotionEvent.ACTION_DOWN:
-          String key = handset.keyAt(x, y);
+          String key = touchKeyAt(x, y);
           if (key.isEmpty()) return false;
           if (isDirectionKey(key)) beginDirectionHold(key, x, y, e.getPointerId(0));
           else {
@@ -11068,7 +11713,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
         case MotionEvent.ACTION_MOVE:
           if (index < 0) cancelHold();
           else if (directionHoldGesture) {
-            String next = handset.keyAt(x, y);
+            String next = touchKeyAt(x, y);
             if (!isDirectionKey(next)) next = "";
             if (!next.equals(pressed)) {
               int pointer = holdPointer;
@@ -11079,14 +11724,14 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
                 directionHoldGesture = true;
               }
             }
-          } else if (holding && !pressed.equals(handset.keyAt(x, y))) cancelHold();
+          } else if (holding && !pressed.equals(touchKeyAt(x, y))) cancelHold();
           return true;
         case MotionEvent.ACTION_POINTER_UP:
           if (e.getPointerId(e.getActionIndex()) != holdPointer)
             return holding || directionHoldGesture;
           // The captured finger can finish while another finger is still down.
         case MotionEvent.ACTION_UP:
-          boolean valid = index >= 0 && holding && pressed.equals(handset.keyAt(x, y));
+          boolean valid = index >= 0 && holding && pressed.equals(touchKeyAt(x, y));
           endHold(valid);
           performClick();
           return true;

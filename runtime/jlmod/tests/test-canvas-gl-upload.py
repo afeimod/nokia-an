@@ -31,6 +31,8 @@ public final class CanvasGlUploadHostTest {
     private final Settings settings = new Settings();
     private PresentationPolicy presentationGraphics;
     private final LcdColorMatrix hostLcdColorMatrix = new LcdColorMatrix();
+    private LcdColorMatrix getHostLcdColorTransform() { return hostLcdColorMatrix; }
+    private boolean presentationBitmapFilter() { return settings.screenFilter; }
     private final FpsCounter fpsCounter = new FpsCounter();
     private String appliedFilterStatus;
     private boolean hostViewportOverride;
@@ -83,7 +85,7 @@ public final class CanvasGlUploadHostTest {
     static class PresentationPolicy {}
     static class ShaderProgram {
         int uSetting=-1,uTextureUnit=0,uEkaTextureUnit=1,uPixelDelta=2;
-        ShaderProgram(Shader shader) {}
+        ShaderProgram(Shader shader, boolean rawHostFallback) {}
         void loadVbo(FloatBuffer vbo,int width,int height) {
             require(vbo.position()==0 && vbo.limit()==16,"legacy receives complete normalized quad");
         }

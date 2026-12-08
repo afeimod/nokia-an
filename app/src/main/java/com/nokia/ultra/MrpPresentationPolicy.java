@@ -10,8 +10,8 @@ final class MrpPresentationPolicy {
   final int height;
 
   MrpPresentationPolicy(String filter, int scale) {
-    this.filter = GameGraphicsPolicy.normalizeFilter(filter);
     this.scale = GameGraphicsPolicy.normalizeUpscale(scale);
+    this.filter = GameGraphicsPolicy.effectiveFilter(filter, this.scale);
     width = WIDTH * this.scale;
     height = HEIGHT * this.scale;
   }

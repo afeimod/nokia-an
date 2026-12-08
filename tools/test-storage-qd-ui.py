@@ -78,7 +78,7 @@ public class MainActivity extends Activity{
   void one(){check(!tasks.isEmpty(),"queued task exists");tasks.remove().run();}void all(){int n=0;while(!tasks.isEmpty()){check(++n<50,"queue converges");one();}}
  }
  static final class Handset{boolean qd=true;boolean isQd(){return qd;}}
- static class Gadget{int resumes;void onResume(){resumes++;}void onHostResume(){}void start(){}void stop(){}void enable(){}boolean canDetectOrientation(){return false;}void resume(){}boolean onActivityResult(int n,int r,Intent d){return false;}}
+ static class Gadget{boolean isVideoMode(){return false;}int resumes;void onResume(){resumes++;}void onHostResume(){}void start(){}void stop(){}void enable(){}boolean canDetectOrientation(){return false;}void resume(){}boolean onActivityResult(int n,int r,Intent d){return false;}}
  static final class Device extends Gadget{void onPermissionsResult(int n,String[] p,int[] r){}}
  static final class DeviceServices{static final class Row{final String title,detail,key;Row(String a,String b,String c){title=a;detail=b;key=c;}}}
  static final class JavaEntry{String path,title;}
@@ -98,7 +98,7 @@ public class MainActivity extends Activity{
  final InstalledCatalogLoadPolicy installedCatalog=new InstalledCatalogLoadPolicy();
  boolean resumed=true,powered=true,booting,nativeRunning,javaRunning,nativeClosePending,javaClosePending,runtimePackageBusy,installedCatalogDestroyed,qdDiskCheckPending,destroyed,finishing;
  long qdLastDiskCheck;String pendingPhoneStorageType,installedCatalogError,pendingPermission="",pendingMrpResourceId="",pageName="文件管理",lcdRotationMode="";
- Gadget qdShell,lcdOrientationListener,mrpGame,brickGame,browser,mediaPanel,camera,bootPlayer;
+ Gadget flashPlayer,qdShell,lcdOrientationListener,mrpGame,brickGame,browser,mediaPanel,camera,bootPlayer;
  final Gadget cellular=new Gadget(),soundEffects=new Gadget();final Device device=new Device();
  Object overlay;boolean bootReady,pendingMediaVideo,nativePermissionGranted;CountDownLatch nativePermission;
  Runnable currentPage;List<DeviceServices.Row> cachedGames;Map<String,Bitmap> cachedGameIcons;

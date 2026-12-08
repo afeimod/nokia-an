@@ -120,10 +120,11 @@ public final class MainActivity extends Context {
  final class Icon extends View{Icon(String title,boolean grid,Bitmap icon){super(MainActivity.this);s60v3Icons++;}}
  static final class BitmapDrawable{BitmapDrawable(Object r,Bitmap b){}void setBounds(int a,int b,int c,int d){}}
  static final class Handler{final Set<Runnable> pending=new HashSet<>();void post(Runnable r){pending.add(r);}void postDelayed(Runnable r,long d){pending.add(r);}void removeCallbacks(Runnable r){pending.remove(r);}}
- static class Gadget extends View{int destroyed,released,resumes;Gadget(){super(new Context());}void destroy(){destroyed++;}void release(){released++;}void close(){released++;}void onHostResume(){resumes++;}void setDisplayRotation(int r){}boolean handleKey(String k,boolean d){return false;}}
+ static class Gadget extends View{int destroyed,released,resumes;Gadget(){super(new Context());}void destroy(){destroyed++;}void release(){released++;}void close(){released++;}void onHostResume(){resumes++;}void onResume(){resumes++;}void onPause(){}boolean isVideoMode(){return false;}void detachForHostDestroy(){}void setDisplayRotation(int r){}boolean handleKey(String k,boolean d){return false;}}
  static final class BrowserPanel extends Gadget{void releaseInputForOverlay(){}void showMenu(){}}
  static final class Lcd extends FrameLayout{int contentRotation,contentLayouts;float rotation,sx,sy,tx,ty;void setContentRotation(int r){contentRotation=r;}void requestContentLayout(){contentLayouts++;}void setPivotX(float v){}void setPivotY(float v){}void setRotation(float v){rotation=v;}void setScaleX(float v){sx=v;}void setScaleY(float v){sy=v;}void setTranslationX(float v){tx=v;}void setTranslationY(float v){ty=v;}void invalidateOutline(){}}
- final class Shell extends Group{float scale=1,ox,oy;void resetFeedback(){trace.add("feedback-reset");}void cancelHold(){trace.add("cancel-hold");}}
+ static final class FramelessView{void setEditing(boolean value){}}
+  final class Shell extends Group{final FramelessLayout framelessLayout=new FramelessLayout();final FramelessView framelessView=new FramelessView();float scale=1,ox,oy;void resetFeedback(){trace.add("feedback-reset");}void cancelHold(){trace.add("cancel-hold");}}
  static final class InputOverlayFormState{void restore(){}}
  static final class Prefs{final Map<String,String> strings=new HashMap<>();String getString(String key,String def){return strings.getOrDefault(key,def);}boolean getBoolean(String key,boolean def){return true;}Prefs edit(){return this;}Prefs putString(String k,String v){strings.put(k,v);return this;}void apply(){}}
  // Resource objects are boundaries; real discardTaskSessions/finishTask own disposal.
@@ -141,9 +142,9 @@ public final class MainActivity extends Context {
  Map<String,Bitmap> cachedGameIcons=Collections.emptyMap();String installedCatalogError;RowAction selectionAction;String[] sheetLabels;Runnable[] sheetActions;
  String activeTaskId="",lcdRotationMode="landscape-reverse",pageName="",backdropKey="",mediaHeld="",browserHeld="",mrpAppId="",themeFont="default";
  int lcdRotation=270,lcdSensorRotation=90,orientation,index,columns=1,pageEpoch,pageEpochSequence,s60v3Icons,refreshes,colors,nativeInputRequestId,homeShortcutIndex,fg,accent;
- boolean runtimePackageBusy,resumed=true,powered=true,booting,nativeRunning,javaRunning,ttpodScreen;String dial="";
+ boolean mediaWindowFullscreen;boolean runtimePackageBusy,resumed=true,powered=true,booting,nativeRunning,javaRunning,ttpodScreen;String dial="";
  View javaViewport,snakeView,maopaoCommunity,editing,keyboard,formSelection,overlayLastFocus,browserLastFocus;Object recorder,pinyin;
- Gadget mrpGame,brickGame,camera,mediaPanel,videoSurface,themeBackdrop;BrowserPanel browser;
+ Gadget flashPlayer,onlineMusicPage,mrpGame,brickGame,camera,mediaPanel,videoSurface,themeBackdrop;BrowserPanel browser;
  Runnable keyboardComplete;Object activeMediaTracks;final List<View> formFields=new ArrayList<>(),choices=new ArrayList<>();java.util.function.Consumer<String> pageDirection;
  InputOverlayFormState inputOverlayFormState;int[] shortcuts=new int[0];String[] mainItems={"信息","程序管理"};
  MainActivity(){left.parent=footer;right.parent=footer;}
@@ -152,7 +153,7 @@ public final class MainActivity extends Context {
  void select(int i){index=i;}void accept(){if(acceptAction!=null)acceptAction.run();}
  void notice(String title,String text){trace.add("notice:"+title);}void applyColors(){colors++;trace.add("colors");}
  void stopRuntime(){trace.add("stop-runtime");nativeRunning=false;javaRunning=false;}void releaseRuntimeInput(){trace.add("release-runtime-input");}
- void parkActiveTask(){}boolean hasLiveRuntimeTask(){return taskSessions.values().stream().anyMatch(t->t.isLive()&&t.isRuntime());}
+ void resetMediaDisplay(){mediaWindowFullscreen=false;}void parkActiveTask(){}boolean hasLiveRuntimeTask(){return taskSessions.values().stream().anyMatch(t->t.isLive()&&t.isRuntime());}
  void releaseMrpInput(){}void releaseBrickInput(){}void stopRecording(){recorder=null;}boolean browserKey(String k,boolean d){return false;}void setBrowserImeEnabled(boolean b){}
  void setGuestEditorImeEnabled(boolean b){}void selectFormControl(View v){}void restoreRuntimePresentationAfterOverlay(){}
  void base(String name,Runnable redraw){releaseContent();dismissOverlay();body=new FrameLayout();page=new Group();title=new TextView();left=new TextView();right=new TextView();left.parent=footer;right.parent=footer;pageName=name;currentPage=redraw;choices.clear();folderRows=null;}
@@ -351,7 +352,7 @@ def main():
             path.write_text(text)
         harness=temp/'com/nokia/ultra/MainActivity.java'
         harness.write_text(HARNESS.replace('__METHODS__',METHODS).replace('__KEY_BLOCKS__',KEY_BLOCKS))
-        production=[JAVA/name for name in ('QdShellView.java','QdShellPolicy.java','HandsetModel.java','KeyMap.java','LcdDisplayPolicy.java','TaskSession.java','InstalledCatalogLoadPolicy.java')]
+        production=[JAVA/name for name in ('FramelessLayout.java','QdShellView.java','QdShellPolicy.java','HandsetModel.java','KeyMap.java','LcdDisplayPolicy.java','TaskSession.java','InstalledCatalogLoadPolicy.java')]
         subprocess.run([javac,'-encoding','UTF-8','-d',str(temp/'classes'),*map(str,temp.rglob('*.java')),*map(str,production)],check=True)
         result=subprocess.run([java,'-Djava.awt.headless=true','-Dmaopao.assets='+os.pathsep.join(map(str,base._base.ASSET_ROOTS)),'-cp',str(temp/'classes'),'com.nokia.ultra.MainActivity',str(args.output)])
     if (args.output/'qd-host-geometry.json').exists():

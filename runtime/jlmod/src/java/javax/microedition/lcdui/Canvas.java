@@ -254,12 +254,15 @@ public abstract class Canvas extends Displayable {
 	}
 
 	/** Immutable host snapshot for inline overlays inside a Surface-containing View branch. */
-	public static LcdColorMatrix getHostLcdColorTransform() { return hostLcdColorMatrix; }
+	public static LcdColorMatrix getHostLcdColorTransform() {
+		PresentationPolicy policy = presentationGraphicsOverride;
+		return policy != null && policy.upscale == 1 ? LcdColorMatrix.IDENTITY : hostLcdColorMatrix;
+	}
 
 	/** Update real raster sampling and the separate presentation filter for live canvases. */
 	public static void setPresentationGraphicsOverride(String filter, int renderScale) {
 		RenderScalePolicy.validate(renderScale);
-		PresentationPolicy policy = filter == null ? null : new PresentationPolicy(filter, renderScale);
+		PresentationPolicy policy = filter == null ? null : new PresentationPolicy(PresentationPolicy.effectiveFilter(filter, renderScale), renderScale);
 		TextureResources.setRenderScale(renderScale);
 		presentationGraphicsOverride = policy;
 		ArrayList<Canvas> canvases;
@@ -305,6 +308,11 @@ public abstract class Canvas extends Displayable {
 		}
 		// A paused producer still presents the changed filter/backing immediately.
 		flushToScreen();
+	}
+
+	private boolean presentationBitmapFilter() {
+		PresentationPolicy policy = presentationGraphics;
+		return policy == null ? settings.screenFilter : "linear".equals(policy.filterKey);
 	}
 
 	/** Host UI status, including the producer target rather than just the presentation copy. */
@@ -498,6 +506,7 @@ public abstract class Canvas extends Displayable {
 			int lcdLayer = beginLcdContentLayer(canvas);
 			try {
 				CanvasWrapper g = canvasWrapper;
+				g.setFilterBitmap(presentationBitmapFilter());
 				g.bind(canvas);
 				g.clear(settings.screenBackgroundColor | Color.BLACK);
 				SkinLayer skinLayer = SkinLayer.getInstance();
@@ -1084,7 +1093,7 @@ public abstract class Canvas extends Displayable {
 
 	/** Hold surfaceLock; never enclose a SurfaceView's own draw/CLEAR-hole operation. */
 	private int beginLcdContentLayer(android.graphics.Canvas canvas) {
-		LcdColorMatrix lcdMatrix = hostLcdColorMatrix;
+		LcdColorMatrix lcdMatrix = getHostLcdColorTransform();
 		if (lcdMatrix.isIdentity()) return -1;
 		if (appliedSurfaceLcdColor != lcdMatrix) {
 			lcdContentPaint.setColorFilter(new ColorMatrixColorFilter(lcdMatrix.toAndroid()));
@@ -1117,7 +1126,8 @@ public abstract class Canvas extends Displayable {
 						try {
 							lcdLayer = beginLcdContentLayer(canvas);
 							CanvasWrapper g = this.canvasWrapper;
-							g.bind(canvas);
+							g.setFilterBitmap(presentationBitmapFilter());
+				g.bind(canvas);
 							g.clear(settings.screenBackgroundColor | Color.BLACK);
 							SkinLayer skinLayer = SkinLayer.getInstance();
 							int p = hostViewportOverride || skinLayer != null && skinLayer.hasDisplayFrame() ? 0 : settings.screenPadding;
@@ -1259,7 +1269,7 @@ public abstract class Canvas extends Displayable {
 				try { postProcessor = new PresentationPostProcessor(policy); }
 				catch (RuntimeException e) { Log.w(TAG, "Host postprocessing unavailable; using legacy GL", e); }
 			}
-			if (postProcessor == null) program = new ShaderProgram(settings.shader);
+			if (postProcessor == null) program = new ShaderProgram(settings.shader, policy != null);
 		}
 
 		private void updatePresentationResources() {
@@ -1287,7 +1297,7 @@ public abstract class Canvas extends Displayable {
 		public void onDrawFrame(GL10 gl) {
 			if (!contextReady || viewportWidth <= 0 || viewportHeight <= 0) return;
 			updatePresentationResources();
-			LcdColorMatrix lcdMatrix = hostLcdColorMatrix;
+			LcdColorMatrix lcdMatrix = getHostLcdColorTransform();
 			int background = lcdMatrix.transformArgb(settings.screenBackgroundColor | Color.BLACK);
 			glClearColor((background >> 16 & 255) / 255f, (background >> 8 & 255) / 255f,
 					(background & 255) / 255f, (background >>> 24) / 255f);
@@ -1335,8 +1345,8 @@ public abstract class Canvas extends Displayable {
 					appliedFilterStatus = "兼容 GL 输出；所选滤镜未启用";
 					glEnable(GL_SCISSOR_TEST);
 					program.bind(lcdMatrix);
-					glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, settings.screenFilter ? GL_LINEAR : GL_NEAREST);
-					glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, settings.screenFilter ? GL_LINEAR : GL_NEAREST);
+					glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, presentationBitmapFilter() ? GL_LINEAR : GL_NEAREST);
+					glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, presentationBitmapFilter() ? GL_LINEAR : GL_NEAREST);
 					if (program.uTextureUnit >= 0) glUniform1i(program.uTextureUnit, 0);
 					if (program.uEkaTextureUnit >= 0) glUniform1i(program.uEkaTextureUnit, 0);
 					if (program.uPixelDelta >= 0) glUniform2f(program.uPixelDelta, 1f / viewportWidth, 1f / viewportHeight);
@@ -1353,8 +1363,8 @@ public abstract class Canvas extends Displayable {
 			glGenTextures(1, bgTextureId, 0);
 			glActiveTexture(GL_TEXTURE0);
 			glBindTexture(GL_TEXTURE_2D, bgTextureId[0]);
-			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, settings.screenFilter ? GL_LINEAR : GL_NEAREST);
-			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, settings.screenFilter ? GL_LINEAR : GL_NEAREST);
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, presentationBitmapFilter() ? GL_LINEAR : GL_NEAREST);
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, presentationBitmapFilter() ? GL_LINEAR : GL_NEAREST);
 			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
 			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
 			if (program != null) {

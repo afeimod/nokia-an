@@ -46,6 +46,7 @@ ROOT_METHODS = [
     'private void releaseRuntimeInput()',
 ]
 SHELL_METHODS = [
+    'String touchKeyAt(float x, float y)',
     'private boolean isDirectionKey(String key)',
     'private void moveTouchContacts(MotionEvent event, Map<Integer, String> keys,',
     'private void beginDirectionHold(String key, float x, float y, int pointer)',
@@ -57,6 +58,7 @@ SHELL_METHODS = [
     'public boolean onTouchEvent(android.view.MotionEvent e)',
     'void beginHold(String key, float x, float y)',
     'void cancelHold()',
+    'void cancelHold(boolean releaseExternal)',
     'void endHold(boolean activate)',
     'void resetFeedback()',
     'void pulse(String key)',
@@ -150,7 +152,7 @@ public final class MainActivity {
  HandsetModel handset=HandsetModel.NGAGE_QD;
  boolean powered=true,booting,taskSwitcherOpen,nativeRunning=true,javaRunning,nativeLaunchReady=true;
  String activeTaskId="runtime",runtimeHeld="",browserHeld="",mediaHeld="",brickHeld="";
- Object overlay;Media mediaPanel;Browser browser;
+ Object overlay;Media mediaPanel;Browser browser,flashPlayer;
  final Set<String> runtimePressedKeys=new LinkedHashSet<>();final Map<Integer,EditText> javaEditorHandsetKeys=new HashMap<>();
  final Map<String,TaskSession> taskSessions=new HashMap<>();final List<String> javaEvents=new ArrayList<>(),commands=new ArrayList<>(),otherEvents=new ArrayList<>();
  final Set<Integer> javaHeld=new HashSet<>();EditText editor;int runtimeMenus,powerMenus,taskSwitches,sounds,haptics,boots,standbyCommands;
@@ -214,6 +216,34 @@ public final class MainActivity {
  static void bounds(HandsetSkinRenderer.Draw draw,HandsetModel model,String key,String physical){float[] p=point(physical);
  check(Arrays.equals(draw.bounds(),model.keyBounds(key,p[0],p[1])),"physical bounds "+physical);near(draw.x(),p[0],"source anchor x");near(draw.y(),p[1],"source anchor y");}
  public static void main(String[] args){
+ run("external and touch ownership preserve one down until final release or cancellation",()->{
+ for(boolean externalFirst:new boolean[]{false,true})for(boolean touchReleasesFirst:new boolean[]{false,true}){
+ MainActivity h=new MainActivity();
+ if(externalFirst){h.shell.externalRuntimeKeys.put("7:21","LEFT");h.runtimeKey("LEFT",true);h.down(1,"LEFT");}
+ else {h.down(1,"LEFT");h.shell.externalRuntimeKeys.put("7:21","LEFT");}
+ events("D14");if(touchReleasesFirst){h.up(1,"LEFT");events("D14");}
+ h.shell.cancelHold();events("D14","U14");h.clean();check(h.shell.externalRuntimeKeys.isEmpty(),"external owners cleared");
+ }});
+ run("cancel releases every external MRP brick and joystick owner",()->{
+ MainActivity h=new MainActivity();ExternalGamepad pad=new ExternalGamepad();pad.update(-1,1,0,0);h.shell.gamepads.put(7,pad);
+ for(String key:new String[]{"UP","DOWN","LEFT","RIGHT"}){h.shell.externalMrpKeys.put("7:"+key,key);h.shell.externalBrickKeys.put("8:"+key,key);}
+ h.shell.cancelHold();check(h.otherEvents.size()==8,"all external route releases dispatched");
+ for(String key:new String[]{"UP","DOWN","LEFT","RIGHT"}){
+ check(h.otherEvents.contains("mrp:physical:7:"+key+":U"+key),"MRP release "+key);
+ check(h.otherEvents.contains("brick:physical:8:"+key+":U"+key),"brick release "+key);}
+ check(h.shell.externalMrpKeys.isEmpty()&&h.shell.externalBrickKeys.isEmpty()&&h.shell.gamepads.isEmpty(),"all source registries cleared");
+ check(pad.horizontal()==0&&pad.vertical()==0,"joystick axes reset");h.shell.cancelHold();check(h.otherEvents.size()==8,"repeated cancel emits no releases");
+ });
+ run("Flash touch holds chords aliases and cancellation without timer pulses",()->{
+ MainActivity h=new MainActivity();h.nativeRunning=false;h.flashPlayer=new Browser();h.chord();
+ check(h.flashPlayer.events.equals(Arrays.asList("DLEFT","D5")),"Flash chord down");h.handler.advance(1500);
+ check(h.flashPlayer.events.size()==2,"Flash keys stay held beyond pulse interval");
+ h.event(6,0,new int[]{11,47},"LEFT","5");check(h.flashPlayer.held.equals(new HashSet<>(Arrays.asList("5"))),"Flash separate release");
+ h.shell.cancelHold();check(h.flashPlayer.events.equals(Arrays.asList("DLEFT","D5","ULEFT","U5"))&&h.flashPlayer.held.isEmpty(),"Flash cancel releases final owner");
+ h=new MainActivity();h.nativeRunning=false;h.flashPlayer=new Browser();h.down(2,"OK");h.event(5,1,new int[]{2,3},"OK","OK_CHECK");
+ check(h.flashPlayer.events.equals(Arrays.asList("DOK")),"Flash alias owns one down");h.event(6,0,new int[]{2,3},"OK","OK_CHECK");
+ check(h.flashPlayer.events.size()==1,"Flash alias does not release early");h.up(3,"OK_CHECK");check(h.flashPlayer.events.equals(Arrays.asList("DOK","UOK")),"Flash final alias up");
+ });
  run("distinct native keys hold until their separate ups",()->{
  MainActivity h=new MainActivity();h.chord();events("D14","D53");h.handler.advance(1500);events("D14","D53");
  check(h.render().size()==2,"both held keys drawn");h.event(6,0,new int[]{11,47},"LEFT","5");events("D14","D53","U14");
@@ -362,6 +392,8 @@ public final class MainActivity {
 # A tiny test accessor avoids changing the extracted methods or production fields.
 HOST = HOST.replace('/*ROOT_METHODS*/', root_methods).replace('/*KEY_PREAMBLE*/', key_preamble).replace('/*SHELL_FIELDS*/', shell_fields).replace('/*CALLBACKS*/', callbacks)
 HOST = HOST.replace('/*SHELL_METHODS*/', shell_methods + '\nString runtimeHeldKey(){return runtimeHeld;}')
+from frameless_host_test_support import support as frameless_support
+HOST = frameless_support(HOST)
 
 
 def executable(name):

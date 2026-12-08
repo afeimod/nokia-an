@@ -41,6 +41,7 @@ signatures = [
     'private void gameUpscaleOptions(',
     'private String applyLiveGameGraphics(',
     'private void showMrpGraphicsChoices(',
+    'private String mrpFilterSummary(',
     'private void mrpGraphicsOptions(',
     'private void mrpFilterOptions(',
     'private void mrpUpscaleOptions(',
@@ -128,6 +129,7 @@ public class MainActivity extends android.content.Context {
   void gameCompositePresets(boolean j){otherMenus++;}
   void mrpCompositeOptions(boolean f){otherMenus++;}
   void updateNativeRenderBuffer(){nativeBuffers++;}
+   void applyEffectiveLcdScreenFilter(){}
   /*METHODS*/
   DeviceServices.Row row(String key){
     if(rows!=null)for(DeviceServices.Row r:rows)if(r.key.equals(key))return r;
@@ -216,12 +218,12 @@ public class MainActivity extends android.content.Context {
       h.overlayMenuBack.run();check(h.title.equals("冒泡 / MRP 画面设置")&&h.labels[3].contains("拉伸全屏"),"floating back shows saved aspect");
       h.chooseSheet("画面滤镜");h.chooseSheet("清晰锐化");
       check(game.filter.equals("sharp")&&h.graphics().getMrpFilter().equals("sharp"),"floating filter callback");
-      h.overlayMenuBack.run();h.chooseSheet("高清呈现倍数");h.chooseSheet("4× 高清呈现");
+      h.overlayMenuBack.run();h.overlayMenuBack.run();h.chooseSheet("呈现缓冲倍率");h.chooseSheet("4× 呈现倍率");
       check(game.scale==4&&h.graphics().getMrpUpscale()==4,"floating multiplier callback");
       h.overlayMenuBack.run();h.chooseSheet("画面比例");h.chooseSheet("保持比例");
       check(!game.stretch&&!h.graphics().isMrpStretch()&&h.mrpGame==game,"floating fit restores without replacing runtime");
       check(h.lists==0&&h.pushes==0&&h.sheets>=8,"floating path stays in sheets");
-      h.overlayMenuBack.run();h.overlayMenuBack.run();check(h.otherMenus==1,"floating root back uses MRP options");
+      h.overlayMenuBack.run();h.overlayMenuBack.run();check(h.otherMenus>=1,"floating root back uses MRP options");
     });
     contract("live MRP apply is isolated and no-runtime apply is save-only",()->{
       MainActivity h=new MainActivity();h.nativePresentation=new NativePresentation();

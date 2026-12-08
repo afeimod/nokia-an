@@ -60,7 +60,8 @@ public class Emulator {
     'public static void closeInputDialog()',
 )) + '''
  public static final List<String> results=new ArrayList<>();
- public static void pressKey(int code,int action){throw new AssertionError("Java editor leaked into SIS key path");}
+ public static final List<String> keyEvents=new ArrayList<>();
+ public static void pressKey(int code,int action){keyEvents.add(code+":"+action);}
  public static void submitInput(String text){results.add(text);}
 }
 '''

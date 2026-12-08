@@ -129,6 +129,7 @@ public class MicroActivity extends AppCompatActivity {
 	private final java.util.concurrent.atomic.AtomicLong inlinePresentationGeneration = new java.util.concurrent.atomic.AtomicLong();
 	private final java.util.Set<Canvas> retainedInlineCanvases = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
 	private long inlineInputFocusEpoch;
+	private EditText inlineHostKeyboardEditor;
 	private boolean actionBarEnabled;
 	private boolean statusBarEnabled;
 	private MicroLoader microLoader;
@@ -406,6 +407,7 @@ public class MicroActivity extends AppCompatActivity {
 			return;
 		}
 		inlineInputFocusEpoch++;
+		dismissInlineHostTextInput();
 		inlinePendingCommand = null;
 		if (next instanceof TextBox && previous instanceof Canvas)
 			inlineTextReturnTarget = (Canvas) previous;
@@ -462,10 +464,13 @@ public class MicroActivity extends AppCompatActivity {
 		return false;
 	}
 
-	/** Keep the upstream native EditText; focus/click/Enter never opens a host proxy. */
+	/** Keep the upstream native EditText; an optional host keyboard edits that same instance. */
 	public final void prepareInlineTextInput(EditText editor) {
 		if (!inlineHost || editor == null) return;
-		editor.setShowSoftInputOnFocus(true);
+		editor.setShowSoftInputOnFocus(!isInlineHostKeyboardEnabled());
+		editor.setOnClickListener(view -> {
+			if (isInlineHostKeyboardEnabled()) requestInlineTextInput(editor);
+		});
 		editor.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE
 				| android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI
 				| android.view.inputmethod.EditorInfo.IME_FLAG_NO_FULLSCREEN);
@@ -515,14 +520,40 @@ public class MicroActivity extends AppCompatActivity {
 
 	/** Explicit keyboard action targets the guest's real editor and InputConnection. */
 	public final boolean requestInlineTextInput() {
-		EditText editor = getInlineTextInputEditor();
-		if (editor == null) return false;
+		return requestInlineTextInput(getInlineTextInputEditor());
+	}
+
+	/** A clicked Form field must remain the target even when another field held focus. */
+	public final boolean requestInlineTextInput(EditText editor) {
+		if (!isInlineTextInputActive(editor)) return false;
 		editor.requestFocus();
+		if (isInlineHostKeyboardEnabled()) {
+			if (inlineHostKeyboardEditor == editor) return true;
+			dismissInlineHostTextInput();
+			editor.setShowSoftInputOnFocus(false);
+			hideSoftInput();
+			inlineHostKeyboardEditor = editor;
+			if (onInlineHostTextInputRequested(editor)) {
+				if (!isInlineTextInputActive(editor)) dismissInlineHostTextInput();
+				return true;
+			}
+			if (inlineHostKeyboardEditor == editor) inlineHostKeyboardEditor = null;
+			// A host that cannot present its keyboard may decline and retain native IME.
+			if (!isInlineTextInputActive(editor)) return false;
+		}
+		editor.setShowSoftInputOnFocus(true);
 		if (inputMethodManager == null)
 			inputMethodManager = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
 		if (inputMethodManager != null)
 			inputMethodManager.showSoftInput(editor, InputMethodManager.SHOW_IMPLICIT);
 		return true;
+	}
+
+	/** Close only the host keyboard; the real field, its text and commands stay intact. */
+	public final void dismissInlineHostTextInput() {
+		EditText editor = inlineHostKeyboardEditor;
+		inlineHostKeyboardEditor = null;
+		if (editor != null) onInlineHostTextInputClosed(editor);
 	}
 
 	/** Complete native editing without guessing the meaning of a game command. UI thread only. */
@@ -533,6 +564,7 @@ public class MicroActivity extends AppCompatActivity {
 		// TextWatcher has already synchronized the live Editable to the MIDP model.
 		// Finish composition before the game's listener observes that model.
 		editor.clearComposingText();
+		dismissInlineHostTextInput();
 		View root = screen.getDisplayableView();
 		root.setFocusableInTouchMode(true);
 		root.requestFocus();
@@ -567,6 +599,7 @@ public class MicroActivity extends AppCompatActivity {
 		if (!present) return false;
 		EditText editor = getInlineTextInputEditor();
 		if (editor != null) editor.clearComposingText();
+		dismissInlineHostTextInput();
 		View root = screen.getDisplayableView();
 		root.setFocusableInTouchMode(true);
 		root.requestFocus();
@@ -648,6 +681,7 @@ public class MicroActivity extends AppCompatActivity {
 	}
 
 	private void clearInlineViews() {
+		dismissInlineHostTextInput();
 		inlinePresentationGeneration.incrementAndGet();
 		inlineInputFocusEpoch++;
 		if (current instanceof Canvas) ((Canvas) current).cancelPointerInput();
@@ -700,6 +734,12 @@ public class MicroActivity extends AppCompatActivity {
 	protected void onInlineTitleChanged(String title) {}
 	protected void onInlineWindowFocusChanged(boolean hasFocus) {}
 	protected void onInlineInputVisibilityChanged(boolean visible) {}
+	/** Return true to offer an LCD keyboard for the existing native TextBox/Form editor. */
+	protected boolean isInlineHostKeyboardEnabled() { return false; }
+	/** Return true only after taking ownership of this exact editor, without replacing it. */
+	protected boolean onInlineHostTextInputRequested(EditText editor) { return false; }
+	/** Called before completion, a game command, screen replacement or runtime cleanup. */
+	protected void onInlineHostTextInputClosed(EditText editor) {}
 	protected void onInlineTextInputRequested(EditText editor) {}
 
 	public final boolean dispatchInlineAlert(Alert alert, Runnable dismiss) {

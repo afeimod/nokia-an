@@ -38,7 +38,7 @@ public class CanvasWrapper {
 	private final Paint textPaint = new Paint();
 	private final Paint imgPaint = new Paint();
 	private final float textSize;
-	private final boolean filterBitmap;
+	private boolean filterBitmap;
 
 	private float textAscent;
 	private float textCenterOffset;
@@ -61,6 +61,12 @@ public class CanvasWrapper {
 		float descent = textPaint.descent();
 		textHeight = descent - textAscent;
 		textCenterOffset = ((descent + textAscent) / 2);
+	}
+
+	/** Live host policy overrides old profile smoothing, including after 4x -> 1x. */
+	public void setFilterBitmap(boolean enabled) {
+		filterBitmap = enabled;
+		imgPaint.setFilterBitmap(enabled);
 	}
 
 	public void bind(Canvas canvas) {

@@ -93,7 +93,7 @@ public final class MainActivity {
  final Handler handler=new Handler();final Sink sink=new Sink();
  final HandsetModel handset;final String route;final Shell shell;
  boolean powered=true,booting,taskSwitcherOpen,resumed=true;
- Object overlay,brickGame,mrpGame;Browser browser;Media mediaPanel;
+ Object overlay,brickGame,mrpGame;Browser browser,flashPlayer;Media mediaPanel;
  String runtimeHeld="",browserHeld="",brickHeld="",mediaHeld="";
  final List<String> commands=new ArrayList<>();int taskSwitches,powerMenus,standbyCommands;
  MainActivity(HandsetModel model,String route){this.handset=model;this.route=route;SystemClock.now=100;
@@ -298,8 +298,9 @@ public final class MainActivity {
   action.commands();action.clean();
  }
  public static void main(String[] args){
-  check(HandsetModel.all().length==6,"six handset models");
+  check(HandsetModel.all().length==7,"seven handset models");
   for(HandsetModel model:HandsetModel.all()){
+   if(model.isFrameless())continue;
    for(String route:new String[]{"runtime","browser","brick","mrp"}){
     String prefix=model.id+"/"+route+"/";
     run(prefix+"direction neutral reentry",()->new MainActivity(model,route).directionPath());
@@ -342,12 +343,14 @@ def main():
     source = (JAVA / 'MainActivity.java').read_text()
     shell = block(source, 'private final class Shell extends ViewGroup')
     methods = [
+        'String touchKeyAt(float x, float y)',
         'private boolean isDirectionKey(String key)',
         'private void moveTouchContacts(',
         'private void beginDirectionHold(String key, float x, float y, int pointer)',
         'public boolean onTouchEvent(android.view.MotionEvent e)',
         'void beginHold(String key, float x, float y)',
         'void cancelHold()',
+    'void cancelHold(boolean releaseExternal)',
         'void endHold(boolean activate)',
     ]
     for route in ('Runtime', 'Browser', 'Brick', 'Mrp'):
@@ -372,6 +375,8 @@ def main():
     host = HOST
     for marker, body in substitutions.items():
         host = host.replace('/*' + marker + '*/', body)
+    from frameless_host_test_support import support as frameless_support
+    host = frameless_support(host)
     policy = (JAVA / 'TaskPolicy.java').read_text()
     menu_constant = re.search(r'static final long MENU_HOLD_MILLIS\s*=\s*\d+\s*;', policy)
     assert menu_constant, 'Missing production menu-hold constant'

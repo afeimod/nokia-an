@@ -155,7 +155,10 @@ for signature in ['private void mediaHome(boolean video)', 'private void mediaLi
 # Page completion belongs to its retained task; imports themselves cancel on overlay dismissal.
 assert 'deliverPageResult(epoch' in block(MAIN, 'private void scanMedia(boolean video)')
 queue_method = block(MAIN, 'private void playQueue(List<MediaLibrary.Entry> source, int selected)')
-assert queue_method.index('resumeRetainedShellResource(') < queue_method.index('base(')
+assert 'playTracks(tracks, selected)' in queue_method
+tracks_method = block(MAIN, 'private void playTracks(List<MediaPlayerPanel.Track> source, int selected)')
+assert tracks_method.index('resumeRetainedShellResource(') < tracks_method.index('showMediaPlayer(')
+assert 'base(' in block(MAIN, 'private void showMediaPlayer(List<MediaPlayerPanel.Track> source, int selected,')
 
 with tempfile.TemporaryDirectory(prefix='nokia-media-import-') as directory:
     work = Path(directory)

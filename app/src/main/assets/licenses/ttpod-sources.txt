@@ -1,0 +1,38 @@
+TTPOD online music adaptation and provenance
+
+Adapted from read-only local reference /root/windroid (AnWind music), specifically:
+- app/src/main/java/com/anwindmusic/music/KuwoMusicApi.kt: Kuwo search query, response fields, public lyrics endpoint and third-party playback resolver formats.
+- app/src/main/java/com/anwindmusic/music/MetingMusicApi.kt: configurable Meting endpoint and netease/kugou query formats.
+- MusicPages.kt: source switching and truthful loading/empty/error/retry states.
+The Java native UI, bounded HTTP implementation, LRC parser, persistence and host integration were implemented for this project. No APK or project tree was copied. The original lyric timing bug was corrected: Kuwo time values are decimal seconds, converted to milliseconds.
+
+Live probes on 2026-12-07 (availability is transient, not a guarantee):
+- HTTPS search.kuwo.cn/r.s returned 200, abslist for query hello.
+- m.kuwo.cn/newh5/singles/songinfoandlrc?musicId=228908 returned 200 with decimal-second lyric timestamps.
+- musicapi.haitangw.net/music/kw.php?id=228908&level=standard&type=json returned 200 and an HTTPS audio URL.
+- api.qijieya.cn/meting/ netease search returned 200 with []: recorded as empty/unavailable, not playback success.
+The 0.2.9 port follows the reference's complete request flow: Kuwo primary and backup searches use its full query parameters and headers; all five play resolvers are attempted in order (exhigh before standard). Aggregate search tries netease, then kugou on empty/error, and preserves the successful server in the selected song. JSON audio URLs go directly to the player without an extra audio GET. Meting follows redirects or accepts an audio Content-Type proxy using response headers without reading the song into the 1 MiB text buffer. Aggregate resolution failure searches Kuwo by artist plus title, prefers a title match or else the first reference result, and uses that Kuwo ID for play while retaining the original selection identity. Requests have bounded connect/read/deadline limits; cancellation is checked between blocking operations and stale page results are discarded. It does not promise instant cancellation of an active socket read. Runtime host integration and live search-to-decode results are documented in the release validation report; host ffmpeg decoding does not establish Android device playback. Actual playback/rights/availability remain subject to the source. Services are third parties and not affiliated with this app. Do not bypass DRM or imply a license to redistribute music.
+
+Original license follows in full:
+
+MIT License
+
+Copyright (c) 2026 AnWind
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

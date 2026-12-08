@@ -91,9 +91,12 @@ public final class KeyEvent {
       KEYCODE_BUTTON_B=97,KEYCODE_FORWARD_DEL=112,KEYCODE_MEDIA_PLAY_PAUSE=85,
       KEYCODE_MEDIA_NEXT=87,KEYCODE_MEDIA_PREVIOUS=88,KEYCODE_MEDIA_PLAY=126,
       KEYCODE_MEDIA_PAUSE=127;
-  private final int action,code,repeat,flags;
+  private final int action,code,repeat,flags; private int device;
   public KeyEvent(int action,int code,int repeat){this(action,code,repeat,0);}
   public KeyEvent(int action,int code,int repeat,int flags){this.action=action;this.code=code;this.repeat=repeat;this.flags=flags;}
+  public KeyEvent(long down,long when,int action,int code,int repeat,int meta,int device,int scan,int flags,int source){this(action,code,repeat,flags);this.device=device;}
+  public long getDownTime(){return 0;} public long getEventTime(){return 0;}
+  public int getMetaState(){return 0;} public int getDeviceId(){return device;} public int getScanCode(){return 0;} public int getSource(){return 0;}
   public int getAction(){return action;} public int getKeyCode(){return code;}
   public int getRepeatCount(){return repeat;} public int getFlags(){return flags;}
 }
@@ -112,12 +115,12 @@ EXTRA_HOST = r'''
   }
   static final class EditText {}
   final Map<Integer,EditText> javaEditorHardwareKeys=new LinkedHashMap<>();
-  boolean javaRunning; String javaTaskId="",activeTaskId="";
+  boolean javaRunning,nativeRunning; String javaTaskId="",nativeTaskId="",activeTaskId="";
   EditText editor;boolean captureEditor;
   EditText getInlineTextInputEditor(){return editor;}
   boolean isNativeEditorHardwareKey(KeyEvent e){return captureEditor;}
   static final class Guide {boolean capture;int dispatches;boolean handleKey(KeyEvent e){dispatches++;return capture;}}
-  Guide handsetGuide; Object browser; int options,help,communityOptions;
+  Guide handsetGuide; Object browser,flashPlayer; int options,help,communityOptions;
   boolean captureBrowser;int browserDispatches;
   boolean isBrowserInput(KeyEvent e){return captureBrowser;}
   boolean dispatchBrowserInput(KeyEvent e){browserDispatches++;return captureBrowser;}
@@ -154,6 +157,16 @@ TESTS = r'''
       h.physical(0,KeyEvent.KEYCODE_ENTER,0);h.physical(0,KeyEvent.KEYCODE_DPAD_CENTER,0);
       mrpEvents(h,"D23");h.event(6,0,new int[]{1,2},"OK","CAMERA");h.physical(1,KeyEvent.KEYCODE_ENTER,0);
       h.up(2,"CAMERA");mrpEvents(h,"D23");h.physical(1,KeyEvent.KEYCODE_DPAD_CENTER,0);mrpEvents(h,"D23","U23");h.cleanMrp();
+    });
+    run("external devices retain MRP ownership and cancellation balances directions",()->{
+      MainActivity h=new MainActivity();
+      for(int device:new int[]{7,8})h.dispatchKeyEvent(new KeyEvent(0,0,0,21,0,0,device,0,0,0));
+      h.down(1,"LEFT");mrpEvents(h,"D21");
+      h.dispatchKeyEvent(new KeyEvent(0,0,1,21,0,0,7,0,0,0));h.up(1,"LEFT");mrpEvents(h,"D21");
+      h.dispatchKeyEvent(new KeyEvent(0,0,1,21,0,0,8,0,0,0));mrpEvents(h,"D21","U21");h.cleanMrp();
+      h=new MainActivity();for(int code:new int[]{19,20,21,22})h.dispatchKeyEvent(new KeyEvent(0,0,0,code,0,0,7,0,0,0));
+      h.down(1,"LEFT");h.shell.cancelHold();h.cleanMrp();
+      check(h.mrpGame.events.size()==8&&h.shell.externalMrpKeys.isEmpty(),"cancel balances directions and touch alias");
     });
     run("physical repeat is consumed without duplicate down or tap",()->{
       MainActivity h=new MainActivity();h.physical(0,KeyEvent.KEYCODE_DPAD_LEFT,0);
@@ -347,7 +360,8 @@ HOST = HOST.replace(block(HOST, 'void endToStandby()'),
                     'void endToStandby(){standbyCommands++;shell.cancelHold();releaseMrpInput();releaseBrickInput();}')
 # MRP shell methods replace the four explicit non-participant MRP stubs.
 for signature in ['void releaseMrpTouches()', 'boolean canBeginMrpTouch(String key)',
-                  'void beginMrpTouch(MotionEvent e,int index)', 'boolean handleMrpTouch(MotionEvent e)']:
+                  'void beginMrpTouch(MotionEvent e,int index)', 'boolean handleMrpTouch(MotionEvent e)',
+                  'boolean mrpKey(String key,boolean down,String owner)']:
     HOST = HOST.replace(block(HOST, signature), '')
 HOST = HOST.replace(block(HOST, 'public static void main(String[] args)'), TESTS)
 root_fields = base.root_fields + '\n' + '\n'.join(re.search(pattern, SOURCE)[0] for pattern in [
@@ -363,6 +377,8 @@ for marker, value in {
     'SHELL_METHODS': base.shell_methods + '\n' + '\n'.join(block(SOURCE, s) for s in MRP_SHELL),
 }.items():
     HOST = HOST.replace('/*' + marker + '*/', value)
+from frameless_host_test_support import support as frameless_support
+HOST = frameless_support(HOST)
 
 INSTALLER_TEMPLATE = r'''
 package com.nokia.ultra;
@@ -457,6 +473,7 @@ def main():
         sources = {
             'android/view/MotionEvent.java': base.MOTION,
             'android/view/KeyEvent.java': KEY_EVENT,
+            'android/view/InputDevice.java': 'package android.view;public final class InputDevice {public static final int SOURCE_JOYSTICK=0x01000010;}',
             'com/nokia/ultra/MainActivity.java': HOST,
             'com/nokia/ultra/InstallerHost.java': INSTALLER,
             'com/nokia/ultra/TaskPolicy.java': 'package com.nokia.ultra; final class TaskPolicy {\n' + base.menu_constant[0] + '\n' + base.policy_methods + '\n}\n',

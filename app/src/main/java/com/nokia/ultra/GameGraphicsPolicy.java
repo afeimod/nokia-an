@@ -29,6 +29,11 @@ public final class GameGraphicsPolicy {
     }
   }
 
+  /** Effective output differs from the persisted choice only in raw 1x mode. */
+  public static String effectiveFilter(String filter, int scale) {
+    return PresentationPolicy.effectiveFilter(filter, normalizeUpscale(scale));
+  }
+
   public static int normalizeUpscale(int value) {
     return value >= 1 && value <= 4 ? value : 2;
   }
@@ -85,6 +90,12 @@ public final class GameGraphicsPolicy {
       case "crt": return "RGB 三色细栅格与横向扫描纹理";
       default: return "双线性采样与轻度邻域平滑，柔化像素边缘";
     }
+  }
+
+  /** MRP currently uses a fixed guest framebuffer; this is presentation size only. */
+  public static String mrpPresentationLabel(int value) {
+    int scale = normalizeUpscale(value);
+    return scale == 1 ? "1× 原尺寸呈现缓冲" : scale + "× 呈现缓冲（不增加客体分辨率）";
   }
 
   public static String upscaleLabel(int value) {

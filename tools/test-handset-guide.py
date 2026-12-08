@@ -244,7 +244,7 @@ import java.lang.reflect.Field;
 public final class HandsetGuideContract {
   static int checks,contracts;
   static final String[] TITLES={"长按电源开机","方向与中心确认","左右软键","菜单和返回","更换机身外观","设置与帮助"};
-  static final String SWITCH="开机后进入：\n主菜单 → 工具 → 设置 → 机身外观\n选择 Ultra、N79、5730、5320、N82 或 N-Gage QD。选择后自动保存，QD 自动横屏。";
+  static final String SWITCH="开机后进入：\n主菜单 → 工具 → 设置 → 机身外观\n选择 Ultra、N79、5730、5320、N82、N-Gage QD 或无机身模式。选择后自动保存，QD 自动横屏。无机身模式可用布局工具栏拖动屏幕、四角缩放并调整虚拟键。";
   static final String HELP="主菜单 → 工具 → 设置\n可调整按键震动及其他选项。\n待机时连续向下可选中日程与使用说明，确认进入帮助，可随时重看指南。";
   interface Contract { void run() throws Exception; }
   static void run(String name,Contract test) throws Exception {
@@ -314,10 +314,10 @@ public final class HandsetGuideContract {
       click(g,"next");
       equal("菜单键打开主菜单。\n返回／清除键用于退回或删除输入；右软键也可按屏幕提示返回。\n指南中按返回或 ESC 可关闭。",text(g,"instructions"),"menu, clear, back and escape help");
     });
-    run("appearance path, six names, autosave and QD orientation",()->{
+    run("appearance path, seven modes, autosave and QD orientation",()->{
       for(HandsetModel model:HandsetModel.all()) {
         HandsetGuideView g=guide(model,new int[]{0});advance(g,4);at(g,model,4);
-        equal(SWITCH,text(g,"instructions"),"exact appearance menu path and six model choices");
+        equal(SWITCH,text(g,"instructions"),"exact appearance menu path and seven model choices");
         click(g,"next");at(g,model,5);
         equal(HELP,text(g,"instructions"),"final settings and repeat-guide help");
       }
@@ -389,8 +389,8 @@ public final class HandsetGuideContract {
       HandsetGuideView g=guide(HandsetModel.ULTRA,new int[]{0});
       for(HandsetModel model:HandsetModel.all()) {
         g.updateGeometry(model,1,2,3);at(g,model,0);
-        String location=model==HandsetModel.ULTRA?"电源键是方向键右侧的方形大键。":"箭头指向红色挂机键。";
-        String hint=model==HandsetModel.ULTRA?"长按方向键右侧方形大键约1秒开机或打开电源菜单。":model.label+" 无独立正面电源键；长按红色挂机键 1 秒开机或打开电源菜单，短按待机/挂机。";
+        String location=model.isFrameless()?"使用可拖动和缩放的虚拟按键。":model==HandsetModel.ULTRA?"电源键是方向键右侧的方形大键。":"箭头指向红色挂机键。";
+        String hint=model.isFrameless()?"长按虚拟电源键约 1 秒开机或打开电源菜单；布局工具栏可调整或显示按键。":model==HandsetModel.ULTRA?"长按方向键右侧方形大键约1秒开机或打开电源菜单。":model.label+" 无独立正面电源键；长按红色挂机键 1 秒开机或打开电源菜单，短按待机/挂机。";
         equal(location+"\n"+hint,text(g,"instructions"),"model-specific power help");
       }
       advance(g,4);

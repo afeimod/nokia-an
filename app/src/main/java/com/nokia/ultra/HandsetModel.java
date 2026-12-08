@@ -20,6 +20,9 @@ public final class HandsetModel {
   public static final HandsetModel N82 =
       new HandsetModel("n82", "Nokia N82", "nokia-n82-body.png", 705, 1579,
           72, 173, 561, 748, n82Geometry());
+  public static final HandsetModel FRAMELESS =
+      new HandsetModel("frameless", "无机身 · 自由屏幕与虚拟键", "nokia-ultra-body.webp", 851, 1847,
+          119, 220, 612, 808, null);
   public static final HandsetModel NGAGE_QD =
       new HandsetModel("ngage-qd", "Nokia N-Gage QD", "nokia-ngage-qd-body.png", 1648, 954,
           563, 164, 525, 593, qdGeometry());
@@ -51,7 +54,7 @@ public final class HandsetModel {
 
   /** Stable picker order; callers own the returned array. */
   public static HandsetModel[] all() {
-    return new HandsetModel[] {ULTRA, N79, N5730, N5320, N82, NGAGE_QD};
+    return new HandsetModel[] {ULTRA, N79, N5730, N5320, N82, NGAGE_QD, FRAMELESS};
   }
 
   /** Unknown or absent preference values retain the original model. */
@@ -59,6 +62,7 @@ public final class HandsetModel {
     if (value == null) return ULTRA;
     String normalized = value.trim().toLowerCase(Locale.ROOT);
     normalized = normalized.replaceFirst("^nokia[ _-]*", "");
+    if (normalized.equals("frameless")) return FRAMELESS;
     if (normalized.equals("n79") || normalized.equals("79")) return N79;
     if (normalized.equals("n5730") || normalized.equals("5730")) return N5730;
     if (normalized.equals("n5320") || normalized.equals("5320")) return N5320;
@@ -73,6 +77,8 @@ public final class HandsetModel {
   public boolean isLandscapeBody() { return width > height; }
 
   /** S60v1 QD profile; all existing handset profiles retain their current behavior. */
+  public boolean isFrameless() { return this == FRAMELESS; }
+
   public boolean isQd() { return this == NGAGE_QD; }
 
   /** Return a logical key, or the empty string for body/LCD pixels. */
@@ -195,6 +201,7 @@ public final class HandsetModel {
   }
 
   public String powerHint() {
+    if (isFrameless()) return "长按虚拟电源键约 1 秒开机或打开电源菜单；布局工具栏可调整或显示按键。";
     return usesEndAsPower()
         ? label + " 无独立正面电源键；长按红色挂机键 1 秒开机或打开电源菜单，短按待机/挂机。"
         : "长按方向键右侧方形大键约1秒开机或打开电源菜单。";

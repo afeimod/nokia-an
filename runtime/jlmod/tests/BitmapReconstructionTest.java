@@ -26,6 +26,12 @@ public final class BitmapReconstructionTest {
 		check(Arrays.equals(actual, expected), name);
 	}
 
+	private static int[] nearest(int[] pixels, int width, int height, int factor) {
+		int[] out = new int[width * height * factor * factor];
+		for (int y=0;y<height*factor;y++) for(int x=0;x<width*factor;x++)
+			out[y*width*factor+x]=pixels[y/factor*width+x/factor];
+		return out;
+	}
 	private static int[] transformed(int[] pixels, int width, int height, int transform) {
 		int outputWidth = (transform & 4) != 0 ? height : width;
 		int[] output = new int[pixels.length];
@@ -87,7 +93,7 @@ public final class BitmapReconstructionTest {
 			Image target = Image.createImage(8, 8, 0);
 			Graphics graphics = target.getGraphics();
 			graphics.drawImage(source, 0, 0, 0);
-			equalsPixels(target.getRenderBitmap(), out, "drawImage rebuild reaches target " + factor);
+			equalsPixels(target.getRenderBitmap(), nearest(pixels,8,8,factor), "drawImage keeps original pixel blocks " + factor);
 			check(source.getPixelsPerUnit() == 1, "asset logical backing unchanged");
 			int[] original = new int[64]; source.getRGB(original, 0, 8, 0, 0, 8, 8);
 			check(Arrays.equals(original, pixels), "MIDP getRGB unchanged");
@@ -102,11 +108,11 @@ public final class BitmapReconstructionTest {
 		Image atlas = Image.createRGBImage(atlasPixels, 8, 4, true);
 		Image region = Image.createImage(4, 4, 0);
 		region.getGraphics().drawRegion(atlas, 0, 0, 4, 4, 0, 0, 0, 0);
-		equalsPixels(region.getRenderBitmap(), BitmapReconstruction.reconstruct(diagonal(4,4),4,4,3), "region isolates atlas neighbors");
+		equalsPixels(region.getRenderBitmap(), nearest(diagonal(4,4),4,4,3), "region isolates atlas neighbors");
 		Image cropped = Image.createImage(atlas, 0, 0, 4, 4, 0);
 		Image cropTarget = Image.createImage(4, 4, 0);
 		cropTarget.getGraphics().drawImage(cropped, 0, 0, 0);
-		equalsPixels(cropTarget.getRenderBitmap(), BitmapReconstruction.reconstruct(diagonal(4,4),4,4,3), "cropped image rebuild");
+		equalsPixels(cropTarget.getRenderBitmap(), nearest(diagonal(4,4),4,4,3), "cropped image rebuild");
 		Image clipped = Image.createImage(8, 6, 0);
 		Graphics cg = clipped.getGraphics(); cg.translate(1,1); cg.setClip(1,0,2,4);
 		cg.drawRegion(atlas,0,0,4,4,0,0,0,0);
@@ -120,7 +126,7 @@ public final class BitmapReconstructionTest {
 				int w=(transform&4)!=0?3:5,h=(transform&4)!=0?5:3;
 				Image output=Image.createImage(w,h,0);
 				output.getGraphics().drawRegion(sprite,0,0,5,3,transform,w,h,Graphics.RIGHT|Graphics.BOTTOM);
-				int[] expected=transformed(BitmapReconstruction.reconstruct(asymmetric,5,3,factor),5*factor,3*factor,transform);
+				int[] expected=transformed(nearest(asymmetric,5,3,factor),5*factor,3*factor,transform);
 				equalsPixels(output.getRenderBitmap(),expected,"drawRegion orthogonal transform "+factor+"/"+transform);
 				Image crop=Image.createImage(sprite,0,0,5,3,transform);
 				Image cropOutput=Image.createImage(w,h,0);
@@ -157,7 +163,7 @@ public final class BitmapReconstructionTest {
 		Image fallbackSource = Image.createRGBImage(pixels,8,8,true);
 		Bitmap.maxAllocationPixels = 300;
 		Bitmap fallback = fallbackSource.bitmapForDrawing(fallbackRect,4);
-		check(fallback.getWidth()==16 && fallbackRect.width()==16,"OOM tries lower integer reconstruction");
+		check(fallback.getWidth()==8 && fallbackRect.width()==8,"bitmap draw bypasses reconstruction allocation");
 		int attempts = Bitmap.allocationAttempts;
 		fallbackRect.set(0,0,8,8);
 		check(fallbackSource.bitmapForDrawing(fallbackRect,4)==fallback,"fallback cache hit");
@@ -168,7 +174,7 @@ public final class BitmapReconstructionTest {
 		Image lcdBackground=Image.createRGBImage(diagonal(352,416),352,416,true);
 		Image lcdTarget=Image.createImage(352,416,0);
 		lcdTarget.getGraphics().drawImage(lcdBackground,0,0,0);
-		check(BitmapReconstruction.cachedPixels()==352*416*9,"common LCD background retains 3x rebuild under entry budget");
+		check(BitmapReconstruction.cachedPixels()==0,"4x background never activates implicit edge reconstruction");
 		check(lcdTarget.getPixelsPerUnit()==4 && lcdTarget.getRenderBitmap().getWidth()==1408,"budget fallback retains 4x font/vector target");
 		BitmapReconstruction.clear();
 		Bitmap huge = Bitmap.createBitmap(1024,1024,Bitmap.Config.ARGB_8888);

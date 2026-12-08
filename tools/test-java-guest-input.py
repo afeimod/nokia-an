@@ -17,6 +17,11 @@ methods = '\n'.join(block(activity, signature) for signature in (
     'public final void prepareInlineTextInput(EditText editor)',
     'public final EditText getInlineTextInputEditor()',
     'public final boolean requestInlineTextInput()',
+    'public final boolean requestInlineTextInput(EditText editor)',
+    'public final void dismissInlineHostTextInput()',
+    'protected boolean isInlineHostKeyboardEnabled()',
+    'protected boolean onInlineHostTextInputRequested(EditText editor)',
+    'protected void onInlineHostTextInputClosed(EditText editor)',
     'public final boolean finishInlineTextInput()',
     'public final boolean dispatchInlineScreenCommand(Displayable screen, Command command)',
     'private boolean dispatchInlineScreenActionKey(int code, boolean down)',
@@ -119,7 +124,7 @@ public class EditText extends android.view.View {
 import android.view.*;import android.widget.*;import android.os.SystemClock;import android.view.inputmethod.InputMethodManager;import javax.microedition.lcdui.*;
 public class MicroActivity {
  public static final String INPUT_METHOD_SERVICE="input";public InputMethodManager inputMethodManager=new InputMethodManager();
- public boolean inlineHost=true,inlineActive=true;public Displayable current,inlinePresented;public FrameLayout inlineContainer=new FrameLayout();public Overlay inlineOverlay=new Overlay();
+ public boolean inlineHost=true,inlineActive=true;public Displayable current,inlinePresented;public EditText inlineHostKeyboardEditor;public FrameLayout inlineContainer=new FrameLayout();public Overlay inlineOverlay=new Overlay();
  public java.util.Set<Canvas> retainedInlineCanvases=new java.util.HashSet<>();public long inlineInputFocusEpoch;public int visibilityChanges,displayChanges,hides;public boolean inputVisible;
  public Canvas inlineTextReturnTarget;public Displayable inlinePendingCommand;public final java.util.Set<Integer> inlineScreenActionKeys=new java.util.HashSet<>();public final java.util.concurrent.atomic.AtomicLong inlinePresentationGeneration=new java.util.concurrent.atomic.AtomicLong();
  public final Style style=new Style();private Style inlineScreenStyle(){return style;}
@@ -167,7 +172,7 @@ public class Test {
   ViewGroup form=new ViewGroup();form.addView(editor);Displayable screen=new Displayable(form);h.show(screen);ViewHandler.drain();
   check(h.inlinePresented==screen&&h.inlineContainer.getChildAt(0)==form&&h.getInlineTextInputEditor()==editor,"real native guest form/editor presented");
   check(h.inputVisible&&h.displayChanges==1&&editor.showSoftInputOnFocus&&editor.hasFocus(),"native screen owns editor focus and IME eligibility");
-  check(editor.click==null&&editor.key==null&&h.inputMethodManager.shows==0,"presentation keeps native click/key handlers without host proxy or forced IME");
+  check(editor.click!=null&&editor.key==null&&h.inputMethodManager.shows==0,"native click handler is present but does not force IME when host keyboard is disabled");
   editor.performClick();editor.requestFocus();check(h.inputMethodManager.shows==0&&h.inlineContainer.getChildCount()==1,"native focus/click cannot add host keyboard panes");
   editor.setText("中文输入");editor.setSelection(2);check(field.getString().equals("中文输入")&&field.getCaretPosition()==2&&item.changes==1,"native edit updates original guest text, caret and ItemState once");
   int focuses=editor.focuses;h.resumeInlinePresentationAfterInput();check(h.getInlineTextInputEditor()==editor&&editor.getSelectionEnd()==2&&editor.focuses==focuses&&h.inputMethodManager.shows==0,"overlay return preserves editor/caret without reopening IME");

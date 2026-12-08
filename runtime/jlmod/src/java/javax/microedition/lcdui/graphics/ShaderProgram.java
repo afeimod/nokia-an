@@ -45,9 +45,12 @@ public class ShaderProgram {
 	public int uSetting;
 	public int uPixelDelta;
 
-	public ShaderProgram(ShaderInfo shader) {
+	public ShaderProgram(ShaderInfo shader) { this(shader, false); }
+
+	/** A host-owned pipeline must not revive saved legacy/EKA effects on shader fallback. */
+	public ShaderProgram(ShaderInfo shader, boolean rawHostFallback) {
 		boolean embedded = EkaFilterBridge.isAvailable();
-		if (embedded && EkaFilterBridge.isEnabled()) {
+		if (!rawHostFallback && embedded && EkaFilterBridge.isEnabled()) {
 			String source = EkaFilterBridge.getShaderSource(EkaFilterBridge.getShaderName());
 			if (source != null) {
 				String vertexCode = "attribute vec2 a_position;\n"
@@ -61,7 +64,7 @@ public class ShaderProgram {
 				Log.w(TAG, "Failed to compile EKA2L1 filter " + EkaFilterBridge.getShaderName());
 			}
 		}
-		if (!embedded && shader != null) {
+		if (!rawHostFallback && !embedded && shader != null) {
 			String vertex = shader.vertex;
 			String fragment = shader.fragment;
 			if (vertex != null && fragment != null) {

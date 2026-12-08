@@ -52,6 +52,7 @@ def run_java(java, extra_files=None, prefix='nokia-host-input-'):
 BOUNDARIES = r'''
 import java.util.*;
 class android {
+ static class view {static class InputDevice {static final int SOURCE_JOYSTICK=0x01000010;}}
  static class text {
   static class InputType {static final int TYPE_CLASS_PHONE=3,TYPE_CLASS_TEXT=1,TYPE_CLASS_NUMBER=2,TYPE_MASK_CLASS=15,TYPE_TEXT_FLAG_MULTI_LINE=65536,TYPE_TEXT_VARIATION_PASSWORD=128;}
   static class method {static class PasswordTransformationMethod {static Object getInstance(){return new Object();}}}
@@ -59,7 +60,9 @@ class android {
 }
 class TypedValue {static final int COMPLEX_UNIT_PX=0;}
 class ThemeTypography {static Object load(Object context,String name){return new Object();}}
-class Gravity {static final int CENTER=1,TOP=2,LEFT=4;}
+// Palette behavior is exercised by test-text-input-colors.py; this boundary tracks input lifecycle.
+class TtpodSettings {static void styleInput(EditText editor){}}
+class Gravity {static final int CENTER=1,TOP=2,LEFT=4,BOTTOM=8;}
 class OfflinePinyinEngine {}
 class InputFilter {static class LengthFilter extends InputFilter {final int max;LengthFilter(int max){this.max=max;}}}
 class View {

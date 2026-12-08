@@ -48,6 +48,11 @@ micro_methods = '\n'.join(block(micro, signature) for signature in (
     'protected int getInlineScreenAccentColor()',
     'public final EditText getInlineTextInputEditor()',
     'public final boolean requestInlineTextInput()',
+    'public final boolean requestInlineTextInput(EditText editor)',
+    'public final void dismissInlineHostTextInput()',
+    'protected boolean isInlineHostKeyboardEnabled()',
+    'protected boolean onInlineHostTextInputRequested(EditText editor)',
+    'protected void onInlineHostTextInputClosed(EditText editor)',
     'public final boolean dispatchInlineTextInputKey(int androidKeyCode, boolean down)',
     'public final void resumeInlinePresentationAfterInput()',
     'private EditText findInlineEditor(View view)',
@@ -108,7 +113,7 @@ stubs['javax/microedition/lcdui/Canvas.java'] = '''package javax.microedition.lc
 stubs['javax/microedition/lcdui/Display.java'] = '''package javax.microedition.lcdui;import javax.microedition.util.ContextHolder;public class Display {private Displayable current;public static void postEvent(Runnable r){ViewHandler.postEvent(r);}void showAlert(){}%SET%}'''.replace('%SET%', block(display, 'public void setCurrent(Displayable displayable)'))
 stubs['javax/microedition/shell/MicroActivity.java'] = '''package javax.microedition.shell;import android.view.*;import android.os.SystemClock;import android.widget.*;import android.view.inputmethod.InputMethodManager;import javax.microedition.lcdui.*;import java.util.concurrent.atomic.AtomicLong;
 public class MicroActivity extends android.content.Context {
- public boolean inlineHost=true,inlineActive=true;public volatile Displayable current;public Displayable inlinePresented;public FrameLayout inlineContainer=new FrameLayout();public OverlayView inlineOverlay;long inlineInputFocusEpoch;final AtomicLong inlinePresentationGeneration=new AtomicLong();final java.util.Set<Canvas> retainedInlineCanvases=java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());InputMethodManager inputMethodManager;public int changes,notifications,hides;public boolean nativeInput;public int bg=0xfff4f4f4,fg=0xff202020,accent=0xff3f51b5;public Displayable getCurrent(){return current;}
+ public boolean inlineHost=true,inlineActive=true;public volatile Displayable current;public Displayable inlinePresented;public FrameLayout inlineContainer=new FrameLayout();private EditText inlineHostKeyboardEditor;public OverlayView inlineOverlay;long inlineInputFocusEpoch;final AtomicLong inlinePresentationGeneration=new AtomicLong();final java.util.Set<Canvas> retainedInlineCanvases=java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());InputMethodManager inputMethodManager;public int changes,notifications,hides;public boolean nativeInput;public int bg=0xfff4f4f4,fg=0xff202020,accent=0xff3f51b5;public Displayable getCurrent(){return current;}
  public static class OverlayView extends View {void setHostLcdColorEnabled(boolean b){}}
  void runOnUiThread(Runnable r){r.run();}void hideSoftInput(){hides++;}void onInlineInputVisibilityChanged(boolean b){nativeInput=b;notifications++;}void onInlineDisplayableChanged(Displayable p,Displayable n,View v){changes++;}class SetCurrentEvent implements Runnable {SetCurrentEvent(Displayable a,Displayable b){}public void run(){}}
  %MICRO%

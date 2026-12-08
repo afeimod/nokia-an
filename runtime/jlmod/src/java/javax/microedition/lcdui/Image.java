@@ -148,19 +148,9 @@ public class Image {
 		}
 	}
 
-	/** Reconstruct only stable low-resolution assets; never resample a live framebuffer or raw 3D target. */
+	/** Raster scaling never invents bitmap detail. Explicit display filters run after rendering. */
 	Bitmap bitmapForDrawing(Rect source, int targetPpu) {
 		ensureRenderScale();
-		int factor = Math.min(4, targetPpu / pixelsPerUnit);
-		if (mutable || legacyBitmapAccess || factor < 2) return bitmap;
-		// A large 4x atlas/frame may still fit 3x or 2x; keep the target Canvas at its full scale.
-		for (; factor >= 2; factor--) {
-			Bitmap reconstructed = BitmapReconstruction.region(bitmap, source, factor);
-			if (reconstructed != null) {
-				source.set(0, 0, reconstructed.getWidth(), reconstructed.getHeight());
-				return reconstructed;
-			}
-		}
 		return bitmap;
 	}
 

@@ -45,6 +45,12 @@ public final class PresentationPolicy {
 		try { return normalizeFilterChain(value); } catch (IllegalArgumentException e) { return "nearest"; }
 	}
 
+	/** Host 1x mode is a reversible raw-output bypass; saved filter choices remain untouched. */
+	public static String effectiveFilter(String requested, int renderScale) {
+		String normalized = normalizeFilter(requested);
+		return renderScale == 1 ? "nearest" : normalized;
+	}
+
 	public String[] filters() { return stages.clone(); }
 	public static String[] stages(String value) { return normalizeFilterChain(value).split("\\+"); }
 	public static boolean isScreenMask(String key) {

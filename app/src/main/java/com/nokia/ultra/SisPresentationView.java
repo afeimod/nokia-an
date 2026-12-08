@@ -196,8 +196,8 @@ public final class SisPresentationView extends TextureView {
     final String filter;
     final int renderScale;
     GraphicsChoice(String filter, int renderScale) {
-      this.filter = GameGraphicsPolicy.normalizeFilter(filter);
       this.renderScale = GameGraphicsPolicy.normalizeUpscale(renderScale);
+      this.filter = GameGraphicsPolicy.effectiveFilter(filter, this.renderScale);
     }
   }
 

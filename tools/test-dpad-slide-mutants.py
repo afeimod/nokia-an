@@ -20,7 +20,8 @@ ROOT = Path(__file__).resolve().parents[1]
 TEST = ROOT / 'tools/test-dpad-slide.py'
 JAVA = Path('app/src/main/java/com/nokia/ultra')
 INPUTS = ('MainActivity.java', 'HandsetModel.java', 'KeyMap.java',
-          'PowerButton.java', 'HandsetPressMotion.java', 'TaskPolicy.java')
+          'PowerButton.java', 'HandsetPressMotion.java', 'TaskPolicy.java',
+          'FramelessLayout.java', 'ExternalGamepad.java')
 
 
 def once(text, old, new):
@@ -40,7 +41,7 @@ def release_only(source, route, extract):
                       r'Touch\(event,\s*index\),\s*this::release' + title + r'Touch\);')
     old_loop = f'''for (Integer pointer : new ArrayList<>({route}TouchKeys.keySet())) {{
           int index = event.findPointerIndex(pointer);
-          if (index < 0 || !{route}TouchKeys.get(pointer).equals(handset.keyAt(
+          if (index < 0 || !{route}TouchKeys.get(pointer).equals(touchKeyAt(
               (event.getX(index) - ox) / scale, (event.getY(index) - oy) / scale)))
             release{title}Touch(pointer);
         }}'''
@@ -55,7 +56,7 @@ def fallback_release_only(source, extract):
     move_start = original.index('case MotionEvent.ACTION_MOVE:')
     move_end = original.index('case MotionEvent.ACTION_POINTER_UP:', move_start)
     replacement = '''case MotionEvent.ACTION_MOVE:
-          if (holding && !pressed.equals(handset.keyAt(x, y))) cancelHold();
+          if (holding && !pressed.equals(touchKeyAt(x, y))) cancelHold();
           return true;
         '''
     changed = original[:move_start] + replacement + original[move_end:]
@@ -79,6 +80,8 @@ def execute(folder, test_bytes, snapshot, source):
     test_path = folder / 'tools/test-dpad-slide.py'
     test_path.parent.mkdir(parents=True, exist_ok=True)
     test_path.write_bytes(test_bytes)
+    (test_path.parent / 'frameless_host_test_support.py').write_bytes(
+        (ROOT / 'tools/frameless_host_test_support.py').read_bytes())
     return subprocess.run([sys.executable, str(test_path)], cwd=folder,
                           capture_output=True, text=True, timeout=60)
 

@@ -106,17 +106,26 @@ public final class Test {
     View findFocus() { return null; }
     View focusSearch(int direction) { return null; }
     List<View> getFocusables(int direction) { return Collections.emptyList(); }
+    View findViewWithTag(Object tag) { return null; }
+    boolean dispatchKeyEvent(KeyEvent event) { return false; }
+    boolean performClick() { return true; }
     boolean isShown() { return true; }
     boolean isEnabled() { return true; }
     boolean isSelected() { return true; }
+    boolean isClickable() { return true; }
+    int getWidth() { return 0; }
+    int getHeight() { return 0; }
     void requestFocusFromTouch() {}
+    void requestRectangleOnScreen(Object rect) {}
   }
   static class TextView extends View {
     String text="";
     CharSequence getText() { return text; }
     void setText(String value) { text=value; }
   }
-  static class MediaPlayerPanel { boolean handleKey(String key, boolean down) { return false; } }
+  static class MediaPlayerPanel { boolean handleKey(String key, boolean down) { return false; } boolean dismissSettings() { return false; } boolean isVideoMode(){return false;} boolean isFullscreen(){return false;} }
+  static class FlashPanel { boolean onBackPressed() { return false; } }
+  static class TtpodOnlinePage extends View { boolean handleKey(String key) { return false; } boolean dismissSettings() { return false; } boolean isVideoMode(){return false;} boolean isFullscreen(){return false;} }
   static class SnakeView { void key(String key) {} }
   static class HomeNavigation { static int move(int index,int shortcut,String key) { return index; } }
   // Deterministic boundary: no sleeping and no execution before the requested due time.
@@ -168,6 +177,7 @@ public final class Test {
   final class BrowserPanel {
     boolean consumes=true;
     boolean onBackPressed() { trace.add("browser"); return consumes; }
+    boolean exitFullscreenForBack() { trace.add("browser-fullscreen"); return false; }
     boolean hasHandsetMapping(String key) { return false; }
     void showMenu() {}
   }
@@ -225,6 +235,9 @@ public final class Test {
   java.util.function.Consumer<String> pageDirection;
   boolean powered=true, booting, resumed=true, nativeRunning, javaRunning, javaClosePending,
       nativeLaunchReady=true;
+  boolean mediaWindowFullscreen;
+  FlashPanel flashPlayer;
+  TtpodOnlinePage onlineMusicPage;
   String activeTaskId="", runtimeHeld="";
   MrpGameView mrpGame;
   MaopaoCommunityView maopaoCommunity;
@@ -267,7 +280,9 @@ public final class Test {
   void typeDigit(String value) {}
   boolean scrollReadingPage(View scope,String key) { return false; }
   boolean brickCommand(String key) { return false; }
-  boolean browserKey(String key,boolean down) { return false; }
+  boolean browserKey(String key,boolean down){return false;}
+  boolean embeddedMusicKey(View root,String key) { return false; }
+  void setMediaFullscreen(boolean fullscreen) { mediaWindowFullscreen=fullscreen; }
   void confirmCall() {}
   void callPage() {}
   void dialer() {}

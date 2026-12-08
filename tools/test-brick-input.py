@@ -48,6 +48,7 @@ ROOT_METHODS = [
     'private void tapBrickKey(String key)',
 ]
 SHELL_METHODS = [
+    'String touchKeyAt(float x, float y)',
     'private boolean isDirectionKey(String key)',
     'private void moveTouchContacts(MotionEvent event, Map<Integer, String> keys,',
     'private void beginDirectionHold(String key, float x, float y, int pointer)',
@@ -62,6 +63,7 @@ SHELL_METHODS = [
     'public boolean onTouchEvent(android.view.MotionEvent e)',
     'void beginHold(String key, float x, float y)',
     'void cancelHold()',
+    'void cancelHold(boolean releaseExternal)',
     'void endHold(boolean activate)',
 ]
 root_methods = block(SOURCE, 'private interface TouchContactAction') + '\n' + '\n'.join(block(SOURCE, signature) for signature in ROOT_METHODS)
@@ -148,6 +150,7 @@ final class MainActivity {
   /*ROOT_FIELDS*/
   MainActivity(){SystemClock.now=100;brickGame=new BrickGameView();shell=new Shell();}
   boolean runtimeKey(String key,boolean down){return false;}
+  boolean mrpKey(String key,boolean down,String owner){return false;}
   boolean browserKey(String key,boolean down){return false;}
   void playKeySound(){} void keyHaptic(boolean strong){}
   void startBoot(){powered=true;booting=true;}
@@ -319,6 +322,8 @@ for marker, text in {
     'SHELL_METHODS': shell_methods,
 }.items():
     HOST = HOST.replace('/*' + marker + '*/', text)
+from frameless_host_test_support import support as frameless_support
+HOST = frameless_support(HOST)
 
 
 def executable(name):

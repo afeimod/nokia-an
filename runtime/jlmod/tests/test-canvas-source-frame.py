@@ -52,6 +52,7 @@ public final class CanvasSourceFrameHostTest {
     void cancelPointerInput() { canceled++; }
     void refreshControlLayout() {}
     int beginLcdContentLayer(android.graphics.Canvas canvas) { return -1; }
+    boolean presentationBitmapFilter() { return false; }
     __RESUME__
     __REQUEST__
     __REPAINT__
@@ -99,6 +100,7 @@ public final class CanvasSourceFrameHostTest {
     static class Image { volatile int pixel = 0x12345678; }
     static class CanvasWrapper {
         android.graphics.Canvas canvas;
+        void setFilterBitmap(boolean enabled) { if(enabled)throw new AssertionError("raw sampling"); }
         void bind(android.graphics.Canvas target) { canvas=target; }
         void clear(int color) { canvas.pixel=0; }
         void drawImage(Image image, Object bounds) { canvas.pixel=image.pixel; }

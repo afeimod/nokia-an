@@ -26,7 +26,6 @@ import android.view.inputmethod.InputMethodManager;
 import android.webkit.CookieManager;
 import android.webkit.JsPromptResult;
 import android.webkit.JsResult;
-import android.webkit.MimeTypeMap;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
@@ -47,7 +46,6 @@ import androidx.documentfile.provider.DocumentFile;
 import androidx.webkit.WebViewCompat;
 import androidx.webkit.WebViewFeature;
 import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
@@ -156,6 +154,12 @@ public final class BrowserPanel extends LinearLayout {
     /** The shell allows Android IME only after the user explicitly opens it from the browser. */
     default void onManualImeChanged(boolean open) {}
 
+    /** Explicit exit destroys this live task; shell Back/task switching keep their old semantics. */
+    default void onExitRequested() {}
+
+    /** Rotate only the shell's LCD content; never recreate the Activity or browser page. */
+    default void onOrientationRequested(boolean landscape) {}
+
     /** An explicit browser chrome/menu operation, never a page touch or game/pinch gesture. */
     default void onUserOperation() {}
   }
@@ -232,6 +236,12 @@ public final class BrowserPanel extends LinearLayout {
     this.prefs = activity.getSharedPreferences(PREFS, Activity.MODE_PRIVATE);
     this.diagnostics = new BrowserDiagnostics(activity);
     this.flashResources = new BrowserFlashResources(diagnostics);
+    this.flashResources.setLocalSource(relative -> {
+      DocumentFile file = findLocal(relative);
+      if (file == null || !file.isFile()) return null;
+      InputStream stream = activity.getContentResolver().openInputStream(file.getUri());
+      return stream == null ? null : BrowserFlashResources.localResponse(file.getName(), file.getType(), stream);
+    });
     // Match the reference browser: legacy game pages otherwise redirect Android to unrelated HTML5 pages.
     // Keep an existing explicit user preference when upgrading.
     this.desktopMode = prefs.getBoolean("desktopMode", true);
@@ -324,6 +334,11 @@ public final class BrowserPanel extends LinearLayout {
     uaButton.setOnClickListener(v -> performUserOperation(this::toggleUserAgent));
     addButton(menuRow, "停止", 0.9f, this::stopLoading);
     addButton(menuRow, "输入法", 1f, this::toggleManualIme);
+    LinearLayout displayActions = new LinearLayout(uiContext);
+    toolbar.addView(displayActions, new LayoutParams(LayoutParams.MATCH_PARENT, dp(27)));
+    addButton(displayActions, "竖屏", 1f, () -> requestOrientation(false));
+    addButton(displayActions, "横屏", 1f, () -> requestOrientation(true));
+    addButton(displayActions, "退出浏览器", 1.4f, this::requestExit);
 
     content = new FrameLayout(uiContext);
     content.setBackgroundColor(Color.BLACK);
@@ -429,7 +444,10 @@ public final class BrowserPanel extends LinearLayout {
           "放大网页",
           "缩小网页",
           "重置网页缩放",
-          "导出浏览器 / Flash 诊断日志"
+          "导出浏览器 / Flash 诊断日志",
+          "竖屏",
+          "横屏",
+          "退出浏览器"
         },
         new Runnable[] {
           this::requestAddressText,
@@ -452,8 +470,27 @@ public final class BrowserPanel extends LinearLayout {
           () -> zoomPage(1.25f),
           () -> zoomPage(0.8f),
           this::resetPageZoom,
-          this::exportDiagnostics
+          this::exportDiagnostics,
+          () -> requestOrientation(false),
+          () -> requestOrientation(true),
+          this::requestExit
         });
+  }
+
+  /** Explicit close is separate from shell Back and retained task switching. */
+  public void requestExit() {
+    if (destroyed) return;
+    releaseInputForOverlay();
+    setFullscreenMode(false);
+    destroy();
+    if (host != null) host.onExitRequested();
+  }
+
+  /** LCD geometry only: the shell keeps this WebView and its live document. */
+  public void requestOrientation(boolean landscape) {
+    if (destroyed) return;
+    releaseInputForOverlay();
+    if (host != null) host.onOrientationRequested(landscape);
   }
 
   /** Return true if this panel consumed back (overlay, video fullscreen, or WebView history). */
@@ -483,6 +520,18 @@ public final class BrowserPanel extends LinearLayout {
       return true;
     }
     return false;
+  }
+
+  /** Let the panel release its fullscreen state before the shell restores its window. */
+  public boolean exitFullscreenForBack() {
+    if (destroyed) return false;
+    if (customVideoView != null) {
+      hideCustomView();
+      return true;
+    }
+    if (!fullscreenMode) return false;
+    setFullscreenMode(false);
+    return true;
   }
 
   /** Toggle the browser's own LCD-only fullscreen mode; the physical handset remains visible. */
@@ -1341,13 +1390,7 @@ public final class BrowserPanel extends LinearLayout {
   }
 
   private String readBrowserAsset(String file) throws IOException {
-    try (InputStream input = activity.getAssets().open("browser/" + file);
-        ByteArrayOutputStream output = new ByteArrayOutputStream()) {
-      byte[] bytes = new byte[4096];
-      int count;
-      while ((count = input.read(bytes)) != -1) output.write(bytes, 0, count);
-      return output.toString("UTF-8");
-    }
+    return BrowserFlashResources.readBrowserAsset(activity, file);
   }
 
   private void installDocumentStartScripts(WebView view) {
@@ -1414,63 +1457,7 @@ public final class BrowserPanel extends LinearLayout {
   }
 
   private WebResourceResponse interceptLocalResource(Uri uri) {
-    if (uri == null
-        || !APP_HOST.equalsIgnoreCase(uri.getHost())
-        || !"https".equalsIgnoreCase(uri.getScheme())) return null;
-    String path = uri.getEncodedPath() == null ? "" : uri.getEncodedPath();
-    try {
-      if (path.startsWith(RUFFLE_DIR)) {
-        String filename = path.substring(RUFFLE_DIR.length());
-        if (!filename.matches("(?:anwind-ruffle/)?[A-Za-z0-9_.-]+") || filename.contains(".."))
-          return errorResponse(403, "Forbidden");
-        String mime = filename.endsWith(".wasm") ? "application/wasm"
-            : filename.endsWith(".otf") ? "font/otf"
-            : filename.endsWith(".ttf") ? "font/ttf"
-            : filename.endsWith(".swf") ? "application/x-shockwave-flash"
-            : "application/javascript";
-        InputStream stream = activity.getAssets().open("browser/" + filename);
-        diagnostics.record("ruffle-asset", "served local asset " + filename, uri);
-        return new WebResourceResponse(mime, filename.endsWith(".js") ? "UTF-8" : null,
-            200, "OK", ruffleHeaders(), stream);
-      }
-      if (path.startsWith("/local/")) {
-        String relative = BrowserSafety.safeLocalPath(path.substring("/local/".length()));
-        if (relative == null || relative.isEmpty()) return errorResponse(403, "Forbidden");
-        DocumentFile file = findLocal(relative);
-        if (file == null || !file.isFile()) return errorResponse(404, "Not Found");
-        InputStream stream = activity.getContentResolver().openInputStream(file.getUri());
-        if (stream == null) return errorResponse(404, "Not Found");
-        return new WebResourceResponse(
-            mimeFor(file.getName(), file.getType()),
-            null,
-            200,
-            "OK",
-            Collections.singletonMap("Cache-Control", "no-store"),
-            stream);
-      }
-    } catch (IOException | SecurityException error) {
-      if (path.startsWith(RUFFLE_DIR)) diagnostics.record("ruffle-asset-error", error.getClass().getSimpleName(), uri);
-      return errorResponse(404, "Unavailable");
-    }
-    return null;
-  }
-
-  private static java.util.Map<String, String> ruffleHeaders() {
-    java.util.HashMap<String, String> headers = new java.util.HashMap<>();
-    headers.put("Access-Control-Allow-Origin", "*");
-    headers.put("Cache-Control", "no-cache");
-    headers.put("X-Content-Type-Options", "nosniff");
-    return headers;
-  }
-
-  private static WebResourceResponse errorResponse(int status, String reason) {
-    return new WebResourceResponse(
-        "text/plain",
-        "UTF-8",
-        status,
-        reason,
-        Collections.singletonMap("Cache-Control", "no-store"),
-        new ByteArrayInputStream(new byte[0]));
+    return flashResources.interceptLocal(activity, uri);
   }
 
   private String flashBootstrapScripts() {
@@ -1517,28 +1504,7 @@ public final class BrowserPanel extends LinearLayout {
   }
 
   private String playerHtml(String movieUrl) {
-    Uri movie = Uri.parse(movieUrl);
-    String path = movie.getEncodedPath() == null ? "/" : movie.getEncodedPath();
-    String base = movie.buildUpon().encodedPath(path.substring(0, path.lastIndexOf('/') + 1))
-        .clearQuery().fragment(null).build().toString();
-    String options = "{\"url\":" + JSONObject.quote(movieUrl) + ",\"base\":" + JSONObject.quote(base)
-        + ",\"allowScriptAccess\":false}";
-    options = options.replace("<", "\\u003c");
-    String bootstrapTag = documentStartScriptsInstalled ? ""
-         : "<script src='" + APP_ORIGIN + RUFFLE_DIR + "flash-bootstrap.js'></script>";
-     return "<!doctype html><html><head><meta charset='utf-8'><meta name='viewport'"
-        + " content='width=device-width,initial-scale=1'><title>SWF 播放器</title>"
-        + "<style>html,body{width:100%;height:100%;margin:0;background:#000;color:#fff}"
-        + "#game,ruffle-player{width:100%;height:100%}"
-        + "#error{position:absolute;inset:10px;white-space:pre-wrap}</style></head><body>"
-        + "<div id='game'></div><div id='error' hidden></div>"
-        + "<script>window.__nokiaFlashPerformance=" + flashPerformance + ";</script>"
-        + bootstrapTag + "<script>"
-        + "window.__nokiaLoadRuffle().then(function(source){var player=source.createPlayer();"
-        + "document.getElementById('game').appendChild(player);return player.ruffle().load(" + options + ");"
-        + "}).catch(function(error){console.error('[Ruffle] standalone-load-failed',error.message);"
-        + "var out=document.getElementById('error');out.hidden=false;out.textContent='SWF 加载失败：'+error.message;});"
-        + "</script></body></html>";
+    return FlashPlaybackPolicy.playerHtml(movieUrl, flashPerformance, documentStartScriptsInstalled);
   }
 
   private void openLocalMovie(DocumentFile file) {
@@ -1560,13 +1526,7 @@ public final class BrowserPanel extends LinearLayout {
   }
 
   private String localUrl(String relative) {
-    StringBuilder encoded = new StringBuilder(APP_ORIGIN).append("/local/");
-    String[] parts = relative.split("/");
-    for (int i = 0; i < parts.length; i++) {
-      if (i > 0) encoded.append('/');
-      encoded.append(Uri.encode(parts[i]));
-    }
-    return encoded.toString();
+    return FlashPlaybackPolicy.localUrl(relative);
   }
 
   private void openLocalHtml(DocumentFile file) {
@@ -2582,13 +2542,4 @@ public final class BrowserPanel extends LinearLayout {
     return path == null ? url : path;
   }
 
-  private static String mimeFor(String name, String declared) {
-    if (declared != null
-        && !declared.isEmpty()
-        && !"application/octet-stream".equalsIgnoreCase(declared)) return declared;
-    if (hasExtension(name, ".swf")) return "application/x-shockwave-flash";
-    String ext = name == null ? "" : MimeTypeMap.getFileExtensionFromUrl(name);
-    String mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext.toLowerCase(Locale.ROOT));
-    return mime == null ? "application/octet-stream" : mime;
-  }
 }

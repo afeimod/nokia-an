@@ -1,5 +1,6 @@
 package com.nokia.ultra;
 
+import android.content.Context;
 import android.net.Uri;
 import android.webkit.CookieManager;
 import android.webkit.MimeTypeMap;
@@ -24,6 +25,14 @@ final class BrowserFlashResources {
     InetAddress[] resolve(String host) throws IOException;
     HttpURLConnection open(URL url) throws IOException;
   }
+  interface LocalSource {
+    WebResourceResponse open(String relative) throws IOException;
+  }
+  // Only lightweight bootstrap scripts are cached in Java. Large WASM/font/runtime assets
+  // stay streamed; Chromium retains its usual compiled-code/HTTP cache and shared origin storage.
+  private static final Map<String, String> SCRIPT_CACHE = new java.util.LinkedHashMap<>();
+  private static int cachedScriptBytes;
+  private volatile LocalSource localSource;
   private final BrowserDiagnostics diagnostics;
   private final Network network;
   private final Set<String> movieDirectories = java.util.Collections.newSetFromMap(new ConcurrentHashMap<String, Boolean>());
@@ -44,6 +53,84 @@ final class BrowserFlashResources {
     this.diagnostics = diagnostics; this.network = network;
   }
 
+  void setLocalSource(LocalSource source) { localSource = source; }
+
+  static String readBrowserAsset(Context context, String file) throws IOException {
+    if (!file.matches("[A-Za-z0-9_.-]+\\.js") || file.contains("..")) throw new IOException("Invalid browser script");
+    synchronized (SCRIPT_CACHE) {
+      String cached = SCRIPT_CACHE.get(file);
+      if (cached != null) return cached;
+    }
+    String script;
+    try (InputStream input = context.getAssets().open("browser/" + file);
+        java.io.ByteArrayOutputStream output = new java.io.ByteArrayOutputStream()) {
+      byte[] buffer = new byte[4096];
+      int count;
+      while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
+      script = output.toString("UTF-8");
+    }
+    synchronized (SCRIPT_CACHE) {
+      if (!SCRIPT_CACHE.containsKey(file) && script.length() <= 262144
+          && cachedScriptBytes + script.length() * 2 <= 1048576) {
+        SCRIPT_CACHE.put(file, script);
+        cachedScriptBytes += script.length() * 2;
+      }
+    }
+    return script;
+  }
+
+  /** Same virtual HTTPS origin in both panels: offline runtime, local SWF siblings and saves. */
+  WebResourceResponse interceptLocal(Context context, Uri uri) {
+    if (uri == null || !FlashPlaybackPolicy.HOST.equalsIgnoreCase(uri.getHost())
+        || !"https".equalsIgnoreCase(uri.getScheme())) return null;
+    if (closed) return localError(410, "Gone");
+    String path = uri.getEncodedPath() == null ? "" : uri.getEncodedPath();
+    try {
+      if (path.startsWith(FlashPlaybackPolicy.ASSETS)) {
+        String filename = path.substring(FlashPlaybackPolicy.ASSETS.length());
+        if (!filename.matches("(?:anwind-ruffle/)?[A-Za-z0-9_.-]+") || filename.contains(".."))
+          return localError(403, "Forbidden");
+        String mime = filename.endsWith(".wasm") ? "application/wasm"
+            : filename.endsWith(".otf") ? "font/otf" : filename.endsWith(".ttf") ? "font/ttf"
+            : filename.endsWith(".swf") ? "application/x-shockwave-flash" : "application/javascript";
+        InputStream stream = context.getAssets().open("browser/" + filename);
+        Map<String, String> headers = new HashMap<>();
+        headers.put("Access-Control-Allow-Origin", "*"); headers.put("Cache-Control", "no-cache");
+        headers.put("X-Content-Type-Options", "nosniff");
+        diagnostics.record("ruffle-asset", "served local asset " + filename, uri);
+        return new WebResourceResponse(mime, filename.endsWith(".js") ? "UTF-8" : null,
+            200, "OK", headers, stream);
+      }
+      if (path.startsWith("/local/")) {
+        String relative = BrowserSafety.safeLocalPath(path.substring("/local/".length()));
+        if (relative == null || relative.isEmpty()) return localError(403, "Forbidden");
+        LocalSource source = localSource;
+        WebResourceResponse response = source == null ? null : source.open(relative);
+        return response == null ? localError(404, "Not Found") : response;
+      }
+    } catch (IOException | SecurityException error) {
+      diagnostics.record("flash-local-error", error.getClass().getSimpleName(), uri);
+      return localError(404, "Unavailable");
+    }
+    return null;
+  }
+
+  static WebResourceResponse localResponse(String name, String declaredMime, InputStream stream) {
+    String mime = declaredMime;
+    if (mime == null || mime.isEmpty() || "application/octet-stream".equalsIgnoreCase(mime)) {
+      String extension = name == null || name.lastIndexOf('.') < 0 ? "" : name.substring(name.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT);
+      mime = FlashPlaybackPolicy.isSwf(name) ? "application/x-shockwave-flash"
+          : MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension);
+    }
+    return new WebResourceResponse(mime == null ? "application/octet-stream" : mime, null,
+        200, "OK", java.util.Collections.singletonMap("Cache-Control", "no-store"), stream);
+  }
+
+  private static WebResourceResponse localError(int status, String reason) {
+    return new WebResourceResponse("text/plain", "UTF-8", status, reason,
+        java.util.Collections.singletonMap("Cache-Control", "no-store"), new ByteArrayInputStream(new byte[0]));
+  }
+
   synchronized void onNavigation(String url) {
     cancelConnections();
     pageUrl = url == null ? "" : url;
@@ -53,6 +140,7 @@ final class BrowserFlashResources {
 
   synchronized void close() {
     closed = true;
+    localSource = null;
     cancelConnections();
     movieDirectories.clear();
   }
