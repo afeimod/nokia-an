@@ -92,8 +92,10 @@ public final class BrowserPanel extends LinearLayout {
           + "['text','search','url','email','tel','number','password'].indexOf(k)>=0)?e:null;}var"
           + " s=window.__nokiaBrowserInput;"
           + "if(!s||s.doc!==document){s={doc:document,last:null,target:null,token:0};"
-          + "window.__nokiaBrowserInput=s;document.addEventListener('focusin',function(e){var"
-          + " t=editor(e.target);if(t)s.last=t;},true);}";
+          + "window.__nokiaBrowserInput=s;var remember=function(e){var t=editor(e.target);if(t)s.last=t;};"
+          + "document.addEventListener('focusin',remember,true);"
+          + "document.addEventListener('pointerdown',remember,true);"
+          + "document.addEventListener('touchstart',remember,true);}";
   private static final String WEB_INPUT_LIST_SCRIPT =
       "(function(){"
           + WEB_INPUT_HELPERS
@@ -1901,7 +1903,20 @@ public final class BrowserPanel extends LinearLayout {
   public void openManualIme() {
     if (destroyed) return;
     View target = manualImeTarget();
-    showManualIme(target);
+    if (target == webView && webView != null) {
+      // Native toolbar focus can outlive Chromium's DOM focus. Re-focus the exact current/last
+      // editable element before asking Android for WebView's InputConnection; never pick index 0.
+      webView.evaluateJavascript(
+          "(function(){"
+              + WEB_INPUT_HELPERS
+              + "var e=editor(document.activeElement)||(s&&editor(s.last));if(!e)return false;"
+              + "e.focus();return editor(document.activeElement)===e;})()",
+          result -> {
+            if (!destroyed && "true".equals(result)) showManualIme(target);
+          });
+    } else {
+      showManualIme(target);
+    }
   }
 
   public void toggleManualIme() {

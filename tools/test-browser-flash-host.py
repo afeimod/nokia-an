@@ -17,6 +17,8 @@ methods = '\n'.join(block(source, signature) for signature in (
     'private boolean browserKey(String key, boolean down)',
     'private void rememberMediaDisplay()',
     'private void setMediaFullscreen(boolean fullscreen)',
+    'private void setBrowserLcdFullscreen(boolean fullscreen)',
+    'private void setBrowserLcdOrientation(boolean landscape)',
     'private void setMediaOrientation(boolean landscape)',
     'private void resetMediaDisplay()',
     'private void back()',
@@ -93,7 +95,7 @@ class BrowserPanel extends ViewGroup {
  interface VideoCallback {void onCustomViewHidden();}VideoCallback customVideoCallback;
  int imeCloses,keyReleases,keyboardHides,backCalls;
  void closeManualIme(){imeCloses++;}void releaseHeldBrowserKeys(){keyReleases++;}void hideSystemKeyboard(){keyboardHides++;}
- boolean onBackPressed(){backCalls++;return false;}
+  boolean onBackPressed(){backCalls++;return exitFullscreenForBack();}
  %BROWSER_METHODS%
 }
 class FlashPanel extends ViewGroup {
@@ -135,7 +137,7 @@ class MainActivity {
  BrowserPanel browser;FlashPanel flashPlayer;View browserLastFocus;String browserHeld="",activeTaskId="",pageName="";
  FrameLayout body=new FrameLayout();TextView title=new TextView(),left=new TextView();ViewGroup footer=new ViewGroup();Runnable optionAction,overlayCancel,overlayMenuBack;
  boolean resumed=true,powered=true,ime,retained,booting,taskSwitcherOpen,mediaWindowFullscreen;int pageEpoch,bases,backs,effects,notices,dismisses,sheets;
- int lcdRotation=90,mediaPreviousLcdRotation=-1,mediaPreviousOrientation=-1,requestedOrientation=1,geometryRestores;
+ int browserPreviousLcdRotation=-1,lcdRotation=90,mediaPreviousLcdRotation=-1,mediaPreviousOrientation=-1,requestedOrientation=1,geometryRestores;
  Object overlay;MediaPlayerPanel mediaPanel;TtpodOnlinePage onlineMusicPage;MrpGameView mrpGame;MaopaoCommunityView maopaoCommunity;CameraPanel camera;
  ArrayDeque<Runnable> history=new ArrayDeque<>();Shell shell=new Shell();
  final Map<Integer,String> browserTouchKeys=new LinkedHashMap<>();final Set<Integer> browserDirectionPointers=new HashSet<>();
@@ -199,8 +201,8 @@ class Test {
   MainActivity b=new MainActivity();b.webPage("https://example.org");BrowserPanel browser=b.browser;
   ok(browser!=null&&b.flashPlayer==null&&browser.opens==1,"browser entry remains native browser");
   b.webPage("https://example.org/two");ok(b.browser==browser&&browser.opens==2&&b.bases==1,"browser foreground navigation preserves panel");
-  browser.host.onFullscreenChanged(true);ok(b.mediaWindowFullscreen&&b.retainedBrowserFullscreen.get("browser"),"browser fullscreen uses common display API and remembers state");
-  browser.host.onOrientationRequested(true);ok(b.requestedOrientation==6,"browser orientation uses common display API");
+  browser.host.onFullscreenChanged(true);ok(!b.mediaWindowFullscreen&&b.retainedBrowserFullscreen.get("browser"),"browser fullscreen remains in LCD while recording state");
+  browser.host.onOrientationRequested(true);ok(b.requestedOrientation==1&&b.lcdRotation==90&&b.browserPreviousLcdRotation==90,"browser rotates LCD only without changing handset orientation");
   browser.host.onExitRequested();ok(b.browser==null&&b.taskSessions.isEmpty()&&b.backs==1&&!b.mediaWindowFullscreen&&b.requestedOrientation==1&&b.lcdRotation==90&&b.mediaPreviousLcdRotation==-1,"browser exit releases session and display state");
   MainActivity l=new MainActivity();l.chooseLcdFile("lrc",(name,key)->{});ok(LcdFilePicker.last.ext.equals("lrc"),"music shares typed LCD selection callback");
   MainActivity paused=new MainActivity();paused.resumed=false;paused.flashPage();ok(paused.flashPlayer.pauses==1&&paused.flashPlayer.resumes==0,"new Flash follows paused Activity state");
@@ -229,17 +231,25 @@ class Test {
   display.setMediaOrientation(false);display.resetMediaDisplay();ok(!display.mediaWindowFullscreen&&display.lcdRotation==180&&display.requestedOrientation==3&&display.mediaPreviousLcdRotation==-1,"task exit resets portrait and LCD state");
   int geometry=display.geometryRestores;display.resetMediaDisplay();ok(display.geometryRestores==geometry,"repeated display reset is inert");
   MainActivity sync=new MainActivity();sync.webPage(null);BrowserPanel bp=sync.browser;
-  bp.setFullscreenMode(true);ok(sync.mediaWindowFullscreen&&bp.fullscreenMode&&bp.toolbar.visibility==View.GONE&&sync.title.visibility==View.GONE&&sync.footer.visibility==View.GONE,"browser fullscreen synchronizes internal chrome and host window");
-  bp.host.onOrientationRequested(true);sync.back();
+  bp.setFullscreenMode(true);ok(!sync.mediaWindowFullscreen&&bp.fullscreenMode&&bp.toolbar.visibility==View.GONE&&sync.title.visibility==View.GONE&&sync.footer.visibility==View.GONE,"browser fullscreen hides all LCD chrome while keeping handset fixed");
+  bp.host.onOrientationRequested(true);bp.setFullscreenMode(false);
   ok(!bp.fullscreenMode&&!bp.fullscreenNotified&&!sync.mediaWindowFullscreen&&!sync.retainedBrowserFullscreen.get("browser")&&sync.requestedOrientation==1&&sync.lcdRotation==90&&sync.mediaPreviousLcdRotation==-1,"Back exits browser fullscreen before restoring original orientation");
   ok(bp.toolbar.visibility==View.VISIBLE&&sync.title.visibility==View.VISIBLE&&sync.footer.visibility==View.VISIBLE&&bp.backCalls==0&&sync.backs==0,"fullscreen Back restores chrome without navigating away");
-  bp.setFullscreenMode(true);ok(bp.fullscreenMode&&sync.mediaWindowFullscreen,"browser can reenter fullscreen after Back");sync.back();
+  bp.setFullscreenMode(true);ok(bp.fullscreenMode&&!sync.mediaWindowFullscreen,"browser can reenter LCD fullscreen while shell remains visible");sync.back();
   final int[] videoHidden={0};ViewGroup videoLayer=new ViewGroup();View video=new View();videoLayer.addView(video,null);bp.content.addView(videoLayer,null);
-  bp.fullScreenLayer=videoLayer;bp.customVideoView=video;bp.customVideoCallback=()->videoHidden[0]++;bp.notifyFullscreenChanged();bp.host.onOrientationRequested(false);sync.back();
+  bp.fullScreenLayer=videoLayer;bp.customVideoView=video;bp.customVideoCallback=()->videoHidden[0]++;bp.notifyFullscreenChanged();bp.host.onOrientationRequested(false);bp.hideCustomView();
   ok(bp.customVideoView==null&&bp.fullScreenLayer==null&&bp.customVideoCallback==null&&video.parent==null&&videoLayer.parent==null&&videoHidden[0]==1,"Back detaches custom video and invokes hidden callback once");
   ok(!sync.mediaWindowFullscreen&&!bp.fullscreenNotified&&sync.requestedOrientation==1&&sync.lcdRotation==90&&sync.mediaPreviousLcdRotation==-1,"custom video Back synchronizes browser and host display state");
   ok(!bp.exitFullscreenForBack()&&videoHidden[0]==1,"already-windowed browser Back does not repeat video cleanup");
   bp.host.onOrientationRequested(true);sync.back();ok(!sync.mediaWindowFullscreen&&sync.requestedOrientation==1&&sync.lcdRotation==90,"orientation-only fullscreen uses host fallback when browser has no internal fullscreen");
+  sync.lcdRotation=0;bp.host.onOrientationRequested(true);
+  ok(sync.lcdRotation==90&&sync.requestedOrientation==1&&!sync.mediaWindowFullscreen,"portrait LCD becomes landscape without rotating handset");
+  bp.host.onOrientationRequested(false);ok(sync.lcdRotation==0&&sync.requestedOrientation==1,"portrait request rotates LCD back only");
+  sync.resetMediaDisplay();ok(sync.lcdRotation==0&&sync.browserPreviousLcdRotation==-1,"LCD override restores original portrait");
+  MainActivity nested=new MainActivity();nested.webPage(null);BrowserPanel nb=nested.browser;nb.setFullscreenMode(true);
+  nb.customVideoView=new View();nb.notifyFullscreenChanged();nb.setFullscreenMode(false);
+  ok(nested.title.visibility==View.GONE&&nested.footer.visibility==View.GONE,"custom video keeps LCD chrome hidden when browser fullscreen toggles off");
+  nb.hideCustomView();ok(nested.title.visibility==View.VISIBLE&&nested.footer.visibility==View.VISIBLE,"last fullscreen owner restores all LCD chrome");
   bp.destroyed=true;ok(!bp.exitFullscreenForBack(),"destroyed panel refuses fullscreen operations");
   MainActivity flashBack=new MainActivity();flashBack.flashPage();flashBack.setMediaOrientation(true);flashBack.back();
   ok(flashBack.flashPlayer!=null&&!flashBack.mediaWindowFullscreen&&flashBack.requestedOrientation==1&&flashBack.lcdRotation==90&&flashBack.backs==0,"Flash fullscreen Back restores display while preserving player");
@@ -252,6 +262,10 @@ extra = {name: (ROOT / 'app/src/main/java/com/nokia/ultra' / name).read_text().r
          for name in ('TaskSession.java', 'TaskPolicy.java')}
 run_java(java, extra, prefix='nokia-browser-flash-')
 restoration = block(source, 'private void switchToTask(String id)')
-assert 'setMediaFullscreen(fullscreen);' in restoration
+assert 'setBrowserLcdFullscreen(fullscreen);' in restoration
+assert 'setMediaFullscreen(fullscreen);' not in restoration
+assert 'retainedBrowserRotation.get(id)' in restoration
+assert 'retainedBrowserRotation.put(id, lcdRotation)' in block(source, 'private void parkActiveTask()')
+assert 'setRequestedOrientation' not in block(source, 'private void setBrowserLcdOrientation(boolean landscape)')
 assert 'FlashPanel target' not in block(source, 'private void webPage(String url, boolean flashHome)')
 print('production SHA256', hashlib.sha256(source.encode()).hexdigest())

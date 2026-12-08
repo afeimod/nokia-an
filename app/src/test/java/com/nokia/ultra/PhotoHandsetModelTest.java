@@ -83,8 +83,9 @@ public class PhotoHandsetModelTest {
     for (int i = 0; i < keys.length(); i++) check(model, String.valueOf(keys.charAt(i)), points[i][0], points[i][1]);
     check(model, "UP", 321, 290); check(model, "DOWN", 321, 438);
     check(model, "LEFT", 242, 365); check(model, "RIGHT", 401, 365);
-    check(model, "OK", 321, 365); check(model, "OK", 451, 523);
-    assertArrayEquals(new float[] {287,332,356,400}, model.keyBounds("OK",321,365),0);
+    assertEquals("The QD rocker recess has no center key", "", model.keyAt(321,365));
+    check(model, "OK", 451, 523);
+    assertArrayEquals(new float[4], model.keyBounds("OK",321,365),0);
     assertArrayEquals(new float[] {407,477,499,570}, model.keyBounds("OK",451,523),0);
     check(model, "SOFT_LEFT", 435,735); check(model, "SOFT_LEFT", 310,535);
     check(model, "SOFT_RIGHT",1260,731); check(model,"MENU",355,641);
@@ -101,6 +102,10 @@ public class PhotoHandsetModelTest {
           assertEquals(model.id + " LCD " + x + "," + y, "", model.keyAt(x,y));
       for (String key : KEYS) {
         float[] rect = model.feedbackBounds(key,0,0);
+        if (model.isQd() && key.equals("OK")) {
+          assertArrayEquals(new float[4], rect, 0);
+          continue;
+        }
         assertTrue(key, rect[2]>rect[0] && rect[3]>rect[1]);
         assertTrue(rect[0]>=0 && rect[1]>=0 && rect[2]<model.width && rect[3]<model.height);
         assertFalse(key, rect[0] < model.lcdLeft+model.lcdWidth && rect[2] > model.lcdLeft

@@ -1617,25 +1617,26 @@ public final class MediaPlayerPanel extends FrameLayout
     }
   }
 
-  /** Expand only the video surface inside this LCD panel, keeping all window controls hidden. */
+  /** Expand the LCD video viewport without detaching its TextureView surface. */
   public void setFullscreen(boolean value) {
     if (!isVideoMode()) return;
     hideVideoRestoreControl();
     if (fullscreen != value) {
       fullscreen = value;
-      detach(mediaViewport);
-      if (fullscreen) {
-        videoScreen.setVisibility(View.GONE);
-        addView(mediaViewport, new FrameLayout.LayoutParams(
-            LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
-      } else {
-        videoScreen.addView(mediaViewport, 2, new LinearLayout.LayoutParams(
-            LayoutParams.MATCH_PARENT, 0, 1f));
-        videoScreen.setVisibility(View.VISIBLE);
+      // Keep mediaViewport and its TextureView attached in the same hierarchy. Hiding only the
+      // sibling controls lets LinearLayout give the existing viewport the whole LCD immediately,
+      // avoiding SurfaceTexture destruction, decoder reattachment and the black transition frame.
+      for (int i = 0; i < videoScreen.getChildCount(); i++) {
+        View child = videoScreen.getChildAt(i);
+        if (child != mediaViewport) child.setVisibility(fullscreen ? View.GONE : View.VISIBLE);
       }
     }
     statusText.setVisibility(fullscreen || state == State.PLAYING ? View.GONE : View.VISIBLE);
     if (fullscreenButton != null) fullscreenButton.setText(fullscreen ? "恢复窗口" : "全屏");
+    if (fullscreen && videoRestoreButton != null) {
+      videoRestoreButton.setVisibility(View.VISIBLE);
+      main.postDelayed(hideVideoRestore, 3000);
+    }
     requestLayout();
     applyVideoTransform(videoView.getWidth(), videoView.getHeight());
   }

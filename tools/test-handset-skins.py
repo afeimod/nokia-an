@@ -113,7 +113,7 @@ public class HandsetSkinRendererHarness {
  for(HandsetModel model:new HandsetModel[]{HandsetModel.N82,HandsetModel.NGAGE_QD}){
  Bitmap image=new Bitmap(ImageIO.read(new File(assets,model.assetName)));Canvas collage=new Canvas(image.pixels);
  String[] keys={"UP","RIGHT","DOWN","LEFT","OK","SOFT_LEFT","SOFT_RIGHT","MENU","CLEAR","CALL","POWER","1","2","3","4","5","6","7","8","9","*","0","#"};
- for(String key:keys){float[] local=model.keyBounds(key,0,0);float x=(local[0]+local[2])/2,y=(local[1]+local[3])/2;float[] bounds=model.feedbackBounds(key,x,y);
+ for(String key:keys){if(model.isQd()&&key.equals("OK"))continue;float[] local=model.keyBounds(key,0,0);float x=(local[0]+local[2])/2,y=(local[1]+local[3])/2;float[] bounds=model.feedbackBounds(key,x,y);
  Canvas press=draw(renderer,image,model,key,x,y,HandsetPressMotion.pressAmount(35));
  Canvas held=draw(renderer,image,model,key,x,y,HandsetPressMotion.pressAmount(2000));
  Canvas release=draw(renderer,image,model,key,x,y,HandsetPressMotion.releaseAmount(105));
@@ -136,7 +136,7 @@ public class HandsetSkinRendererHarness {
  // Render the second physical OK location and prove polygon clipping preserves empty corners.
  if(model.isQd()){
  Canvas center=draw(renderer,image,model,"OK",321,365,1);
- check(center.image.getRGB(287,332)==image.pixels.getRGB(287,332),"round center-confirm clip excludes square corner");
+ check(changes(image.pixels,center.image,model,model.feedbackBounds("OK",321,365))==0,"QD rocker recess has no center-confirm animation");
  Canvas second=draw(renderer,image,model,"OK",451,523,1);float[] secondBounds=model.feedbackBounds("OK",451,523);
  check(changes(image.pixels,second.image,model,secondBounds)>0,"QD separate confirm animates");
  check(second.image.getRGB(407,477)==image.pixels.getRGB(407,477),"polygon excludes bounding-box corner");

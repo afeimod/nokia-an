@@ -88,6 +88,17 @@ public final class HandsetModel {
         || x < 0 || y < 0 || x >= width || y >= height) return "";
     if (x >= lcdLeft && x <= lcdLeft + lcdWidth
         && y >= lcdTop && y <= lcdTop + lcdHeight) return "";
+    if (isQd()) {
+      // QD has four separate rocker directions and a blank central recess. Its silver check-mark
+      // key is a distinct OK target outside the rocker; do not invent a center button.
+      for (Region region : geometry.controls) {
+        if (region.contains(x, y)) return region.key;
+      }
+      for (String direction : new String[] {"UP", "RIGHT", "DOWN", "LEFT"}) {
+        if (inside(x, y, directionBounds(direction))) return direction;
+      }
+      return "";
+    }
     if (inside(x, y, geometry.ok) && (!geometry.circularPad || insideEllipse(x, y, geometry.ok)))
       return "OK";
     if (insidePad(x, y)) {
@@ -123,7 +134,7 @@ public final class HandsetModel {
     // QD's separate check-mark confirm key shares OK with the rocker center.
     Region selected = controlRegion(key, x, y, false);
     if (selected != null) return copy(selected.bounds);
-    if (key.equals("OK")) return copy(geometry.ok);
+    if (key.equals("OK")) return isQd() ? emptyBounds() : copy(geometry.ok);
     if (isDirection(key)) return directionBounds(key);
     selected = controlRegion(key, x, y, true);
     if (selected != null) return copy(selected.bounds);

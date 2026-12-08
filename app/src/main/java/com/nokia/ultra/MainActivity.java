@@ -189,6 +189,8 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
   private final HashMap<String, View> retainedTaskViews = new HashMap<>();
   private final HashMap<String, Bitmap> retainedTaskIcons = new HashMap<>();
   private final HashMap<String, Boolean> retainedBrowserFullscreen = new HashMap<>();
+  private final HashMap<String, Integer> retainedBrowserRotation = new HashMap<>();
+  private int browserPreviousLcdRotation = -1;
   private String activeTaskId = "";
   private boolean taskSwitcherOpen;
   private int taskSwitcherIndex;
@@ -884,6 +886,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     retainedTaskViews.remove(id);
     retainedTaskIcons.remove(id);
     retainedBrowserFullscreen.remove(id);
+    retainedBrowserRotation.remove(id);
     ShellTaskSnapshot snapshot = retainedShellTasks.remove(id);
     if (snapshot != null) snapshot.destroy();
     if (id != null && id.equals(activeTaskId)) activeTaskId = "";
@@ -908,6 +911,8 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     } else if (session.kind == TaskSession.Kind.BROWSER && browser != null) {
       browser.releaseInputForOverlay();
       browserHeld = "";
+      if (browserPreviousLcdRotation >= 0) retainedBrowserRotation.put(id, lcdRotation);
+      else retainedBrowserRotation.remove(id);
       browser.pauseForTaskSwitch();
       setBrowserImeEnabled(false);
       if (browser.getParent() instanceof ViewGroup)
@@ -941,6 +946,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     taskSessions.clear();
     retainedTaskIcons.clear();
     retainedBrowserFullscreen.clear();
+    retainedBrowserRotation.clear();
     activeTaskId = "";
     if (browser != null) {
       browser.destroy();
@@ -1114,6 +1120,11 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     if (mediaPanel != null && mediaPanel.dismissSettings()) return;
     if (onlineMusicPage != null && onlineMusicPage.dismissSettings()) return;
     if (flashPlayer != null && flashPlayer.onBackPressed()) return;
+    if (browser != null && browserPreviousLcdRotation >= 0
+        && !Boolean.TRUE.equals(retainedBrowserFullscreen.get("browser"))) {
+      resetMediaDisplay();
+      return;
+    }
     if (browser != null && browser.onBackPressed()) return;
     if (!history.isEmpty()) history.pop().run();
     else home();
@@ -1215,18 +1226,33 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       mediaPreviousLcdRotation = -1;
       setRequestedOrientation(mediaPreviousOrientation);
     }
-    if (browser != null) {
-      if (title != null) title.setVisibility(fullscreen ? View.GONE : View.VISIBLE);
-      if (left != null && left.getParent() instanceof View)
-        ((View) left.getParent()).setVisibility(fullscreen ? View.GONE : View.VISIBLE);
-    }
     if (shell != null) { shell.cancelHold(); restoreLcdGeometry(); }
+  }
+
+  private void setBrowserLcdFullscreen(boolean fullscreen) {
+    // Hide LCD chrome only. Never enlarge or rotate the physical handset.
+    if (title != null) title.setVisibility(fullscreen ? View.GONE : View.VISIBLE);
+    if (left != null && left.getParent() instanceof View)
+      ((View) left.getParent()).setVisibility(fullscreen ? View.GONE : View.VISIBLE);
+    if (!fullscreen) resetMediaDisplay();
+    restoreLcdGeometry();
+  }
+
+  private void setBrowserLcdOrientation(boolean landscape) {
+    if (browserPreviousLcdRotation < 0) browserPreviousLcdRotation = lcdRotation;
+    lcdRotation = landscape ? 90 : 0;
+    if (shell != null) shell.cancelHold();
+    restoreLcdGeometry();
   }
 
   private void setMediaOrientation(boolean landscape) {
     if (mediaPanel != null && mediaPanel.isVideoMode()) {
       mediaPanel.setVideoLandscape(landscape);
       setMediaFullscreen(true);
+      return;
+    }
+    if (browser != null) {
+      setBrowserLcdOrientation(landscape);
       return;
     }
     rememberMediaDisplay();
@@ -1236,6 +1262,11 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
   }
 
   private void resetMediaDisplay() {
+    if (browserPreviousLcdRotation >= 0) {
+      lcdRotation = browserPreviousLcdRotation;
+      browserPreviousLcdRotation = -1;
+      restoreLcdGeometry();
+    }
     if (!mediaWindowFullscreen && mediaPreviousLcdRotation < 0) return;
     mediaWindowFullscreen = false;
     if (mediaPreviousLcdRotation >= 0) {
@@ -5363,7 +5394,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
   }
 
   private void setLcdRotation(int rotation) {
-    if (mediaWindowFullscreen) return;
+    if (mediaWindowFullscreen || browserPreviousLcdRotation >= 0) return;
     int normalized = handset.isQd() ? 0 : LcdDisplayPolicy.normalizeRotation(rotation);
     if (lcdRotation == normalized) return;
     if (shell != null) shell.cancelHold();
@@ -6796,7 +6827,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
               public void onFullscreenChanged(boolean fullscreen) {
                 if (!isCurrentPanel()) return;
                 retainedBrowserFullscreen.put(browserTaskId, fullscreen);
-                setMediaFullscreen(fullscreen);
+                setBrowserLcdFullscreen(fullscreen);
               }
 
               @Override
@@ -7188,7 +7219,11 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
           };
       foot("选项", optionAction, "返回", this::back);
       boolean fullscreen = Boolean.TRUE.equals(retainedBrowserFullscreen.get(id));
-      setMediaFullscreen(fullscreen);
+      Integer rotation = retainedBrowserRotation.get(id);
+      if (rotation != null) setBrowserLcdOrientation(rotation == 90);
+      setBrowserLcdFullscreen(fullscreen);
+      // A windowed browser may also have an explicit LCD orientation.
+      if (!fullscreen && rotation != null) setBrowserLcdOrientation(rotation == 90);
       browser.resumeFromTaskSwitch();
       updateBackdropPlayback();
       return;
