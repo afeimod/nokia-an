@@ -107,7 +107,7 @@ Windows 使用 `gradlew.bat`；Android Studio 可打开项目根目录。APK 位
 - **N-Gage 一代卡带仅供 QD 环境安装**：ZIP 内有 `System` 文件夹时，把它解压到默认 `files/eka/data/drives/e/`；没有 `System` 时识别 `apps`，放到 `files/eka/data/drives/e/system/apps/`。目录名不区分大小写，并复用目标现有大小写。安装前检查冲突，已有不同内容不会被静默覆盖；安装后刷新 QD 程序列表。
 - **N-Gage 二代仅供 5320 环境处理**：`.n-gage` 或其 ZIP 容器内的安装包复制到固定共享目录 `files/eka/data/drives/e/n-gage/`，随后提示手动打开 N-Gage 游戏平台，由平台自动安装。宿主不自动启动平台或 `ngiinstaller`。“查看 N-Gage 2 待安装包”仅检查数量并提示操作。复制只表示待安装，不表示游戏已经安装成功。
 
-## 3.0 · 游戏画面倍率与内屏输入
+## 0.3 · 游戏画面倍率与内屏输入
 
 版本为 **3.0（versionCode 46）**。本节记录本次更新及其能力边界；实际构建和回归结果以随包验证报告为准。
 
