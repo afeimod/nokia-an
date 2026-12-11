@@ -22,6 +22,7 @@ public final class PresentationPostProcessor {
 	private int[] intermediateSize;
 	private int maxTextureSize;
 	private float displayPixelScaleX = 1f, displayPixelScaleY = 1f;
+	private boolean finalLinearSampling;
 
 	// Explicit per-instance opt-in: SIS TextureView keeps identity and inherits the parent matrix.
 	private LcdColorMatrix colorMatrix = LcdColorMatrix.IDENTITY;
@@ -70,6 +71,8 @@ public final class PresentationPostProcessor {
 		displayPixelScaleY = sy > 0 && !Float.isInfinite(sy) && !Float.isNaN(sy) ? sy : 1f;
 	}
 
+	public void setFinalLinearSampling(boolean enabled) { finalLinearSampling = enabled; }
+
 	/** GL thread only; use identity for View-composited outputs such as SIS TextureView. */
 	public void setColorMatrix(LcdColorMatrix matrix) {
 		colorMatrix = matrix == null ? LcdColorMatrix.IDENTITY : matrix;
@@ -78,11 +81,24 @@ public final class PresentationPostProcessor {
 	/** Input bitmap row zero and output quad top both use v=0, including the FBO pass. */
 	public void draw(int sourceTexture, int bitmapWidth, int bitmapHeight,
 			int activeWidth, int activeHeight, FloatBuffer vertices, int viewportWidth, int viewportHeight) {
+		drawToFramebuffer(sourceTexture, bitmapWidth, bitmapHeight, activeWidth, activeHeight,
+				vertices, viewportWidth, viewportHeight, 0);
+	}
+
+	/** GL thread only. Output geometry/UV convention is unchanged; caller owns the destination FBO.
+	 * Use a bottom-first quad to retain bitmap row zero at texture v=0 for a later presentation pass.
+	 * Internal reconstruction, chain passes and fallbacks never sample the destination texture.
+	 */
+	public void drawToFramebuffer(int sourceTexture, int bitmapWidth, int bitmapHeight,
+			int activeWidth, int activeHeight, FloatBuffer vertices, int viewportWidth, int viewportHeight,
+			int outputFramebuffer) {
+		if (outputFramebuffer < 0) throw new IllegalArgumentException("Negative output framebuffer");
 		if (sourceTexture == 0 || bitmapWidth < 1 || bitmapHeight < 1 || activeWidth < 1 || activeHeight < 1
 				|| vertices == null || vertices.limit() < 16 || viewportWidth < 1 || viewportHeight < 1) return;
 		if (chain != null) {
+			chain.setFinalLinearSampling(finalLinearSampling);
 			chain.draw(sourceTexture, bitmapWidth, bitmapHeight, activeWidth, activeHeight,
-					vertices, null, 0, 0, viewportWidth, viewportHeight, true);
+					vertices, null, 0, 0, viewportWidth, viewportHeight, true, outputFramebuffer);
 			return;
 		}
 		// Producers may leave their FloatBuffer cursor at limit after sequential writes;
@@ -113,7 +129,7 @@ public final class PresentationPostProcessor {
 			}
 		}
 
-		glBindFramebuffer(GL_FRAMEBUFFER, 0);
+		glBindFramebuffer(GL_FRAMEBUFFER, outputFramebuffer);
 		glViewport(0, 0, viewportWidth, viewportHeight);
 		int outputTexture = scaled ? intermediate : sourceTexture;
 		int outputWidth = scaled ? targetWidth : bitmapWidth;
@@ -121,7 +137,7 @@ public final class PresentationPostProcessor {
 		float outputExtentX = scaled ? 1f : extentX, outputExtentY = scaled ? 1f : extentY;
 		glActiveTexture(GL_TEXTURE0);
 		glBindTexture(GL_TEXTURE_2D, outputTexture);
-		textureFilter(scaled || !"linear".equals(policy.filterKey));
+		textureFilter(scaled || !(finalLinearSampling || "linear".equals(policy.filterKey)));
 		quad.clear();
 		for (int i = 0; i < 4; i++) {
 			quad.put(vertices.get(i * 4)).put(vertices.get(i * 4 + 1));
@@ -285,7 +301,7 @@ public final class PresentationPostProcessor {
 		if (chain == null || !chain.external) throw new IllegalStateException("Not an external pipeline");
 		if (textureMatrix == null || textureMatrix.length < 16) throw new IllegalArgumentException("Texture matrix");
 		chain.draw(sourceTexture, width, height, width, height, null, textureMatrix,
-				viewportX, viewportY, viewportWidth, viewportHeight, sourceChanged);
+				viewportX, viewportY, viewportWidth, viewportHeight, sourceChanged, 0);
 	}
 
 	private final class ChainPipeline {
@@ -298,7 +314,7 @@ public final class PresentationPostProcessor {
 		PresentationRenderPlan cachedPlan, retainedPlan;
 		Effect[] passEffects;
 		String actualChain;
-		boolean retainedValid;
+		boolean retainedValid, finalLinearSampling;
 		int retainedSource, retainedBitmapWidth, retainedBitmapHeight, retainedX, retainedY;
 		final float[] retainedMatrix = new float[16];
 		int cachedSourceWidth, cachedSourceHeight, cachedOutputWidth, cachedOutputHeight;
@@ -330,8 +346,11 @@ public final class PresentationPostProcessor {
 			return found;
 		}
 
+		void setFinalLinearSampling(boolean enabled) { finalLinearSampling = enabled; }
+
 		void draw(int sourceTexture, int bitmapWidth, int bitmapHeight, int activeWidth, int activeHeight,
-				FloatBuffer vertices, float[] matrix, int x, int y, int outputWidth, int outputHeight, boolean sourceChanged) {
+				FloatBuffer vertices, float[] matrix, int x, int y, int outputWidth, int outputHeight,
+				boolean sourceChanged, int outputFramebuffer) {
 			if (sourceTexture == 0 || bitmapWidth < 1 || bitmapHeight < 1 || activeWidth < 1
 					|| activeHeight < 1 || outputWidth < 1 || outputHeight < 1) return;
 			int fittedWidth = outputWidth, fittedHeight = outputHeight;
@@ -377,7 +396,7 @@ public final class PresentationPostProcessor {
 				Effect effect = effect(last, external);
 				drawPass(effect, sourceTexture, external ? EXTERNAL_OES : GL_TEXTURE_2D,
 						bitmapWidth, bitmapHeight, (float) activeWidth / bitmapWidth,
-						(float) activeHeight / bitmapHeight, matrix, 0, x, y, outputWidth, outputHeight,
+						(float) activeHeight / bitmapHeight, matrix, outputFramebuffer, x, y, outputWidth, outputHeight,
 						vertices, true, 0, 0);
 				appliedFilterChain = effect.key;
 				fallbackReason = appendReason(fallbackReason, compileReason);
@@ -406,7 +425,7 @@ public final class PresentationPostProcessor {
 				int slot = i & 1;
 				drawPass(effect, texture, external && i == 0 ? EXTERNAL_OES : GL_TEXTURE_2D,
 						width, height, extentX, extentY, i == 0 ? matrix : null,
-						pass.output ? 0 : fbos[slot], pass.output ? x : 0, pass.output ? y : 0,
+						pass.output ? outputFramebuffer : fbos[slot], pass.output ? x : 0, pass.output ? y : 0,
 						pass.output ? outputWidth : pass.width, pass.output ? outputHeight : pass.height,
 						vertices, pass.output, pass.physical && !pass.output ? physicalOriginX : 0,
 						pass.physical && !pass.output ? physicalOriginY : 0);
@@ -416,7 +435,7 @@ public final class PresentationPostProcessor {
 					Effect nearest = effect("nearest", external);
 					drawPass(nearest, sourceTexture, external ? EXTERNAL_OES : GL_TEXTURE_2D,
 							bitmapWidth, bitmapHeight, (float) activeWidth / bitmapWidth,
-							(float) activeHeight / bitmapHeight, matrix, 0, x, y, outputWidth, outputHeight,
+							(float) activeHeight / bitmapHeight, matrix, outputFramebuffer, x, y, outputWidth, outputHeight,
 							vertices, true, 0, 0);
 					appliedFilterChain = "nearest"; finish(sourceTexture); return;
 				}
@@ -448,7 +467,8 @@ public final class PresentationPostProcessor {
 			glDisable(GL_SCISSOR_TEST); glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
 			glViewport(x, y, passWidth, passHeight);
 			glActiveTexture(GL_TEXTURE0); glBindTexture(target, texture);
-			int sampling = "linear".equals(effect.key) ? GL_LINEAR : GL_NEAREST;
+			int sampling = output && finalLinearSampling || "linear".equals(effect.key)
+					? GL_LINEAR : GL_NEAREST;
 			glTexParameteri(target, GL_TEXTURE_MIN_FILTER, sampling);
 			glTexParameteri(target, GL_TEXTURE_MAG_FILTER, sampling);
 			quad.clear();

@@ -9,8 +9,8 @@ android {
         applicationId 'com.nokia.ultra'
         minSdk 23
         targetSdk 35
-        versionCode 47
-        versionName '0.3-fix'
+        versionCode 48
+        versionName '0.4.1'
         ndk { abiFilters 'arm64-v8a', 'armeabi-v7a' }
     }
     compileOptions {
@@ -27,7 +27,32 @@ android {
     }
 }
 
+// A successful Java compile is not proof that the native runtime is packaged.
+// Refuse incomplete APKs instead of shipping nonfunctional emulator entries.
+tasks.configureEach { task ->
+    if (task.name ==~ /merge.*NativeLibs/) {
+        task.doFirst {
+            def sourceBuild = (project.findProperty('sourceNativeBuild') ?: 'false').toString().toBoolean()
+            def consoleLibraries = ['genesis_plus_gx_libretro_android', 'geargrafx_libretro_android']
+            if (!sourceBuild) consoleLibraries += ['nescore', 'snescore', 'gbacore', 'genesicore', 'pcecore']
+            ['arm64-v8a', 'armeabi-v7a'].each { abi ->
+                def required = [
+                    project(':wie-core').file("src/main/jniLibs/${abi}/libwie_android.so"),
+                    project(':wie-core').file("src/main/jniLibs/${abi}/libwie_midi.so")
+                ]
+                consoleLibraries.each { name -> required.add(project(':console-core').file("src/main/jniLibs/${abi}/lib${name}.so")) }
+                required.each { library ->
+                    if (!library.isFile() || library.length() == 0)
+                        throw new GradleException("Missing native runtime: ${library}. Build and stage both ARM ABIs before assembling the APK.")
+                }
+            }
+        }
+    }
+}
+
 dependencies {
+    implementation project(':wie-core')
+    implementation project(':console-core')
     implementation project(':mrp')
     implementation project(':jlmod')
     implementation project(':jlmod-dexlib')

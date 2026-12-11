@@ -126,6 +126,7 @@ public class MainActivity extends android.content.Context {
   void push(Runnable r){pushes++;r.run();}
   void accept(){}void back(){}void mrpOptions(){otherMenus++;}
   void gameFrameRateOptions(boolean j){otherMenus++;}
+  void javaResolutionOptions(){otherMenus++;}
   void gameCompositePresets(boolean j){otherMenus++;}
   void mrpCompositeOptions(boolean f){otherMenus++;}
   void updateNativeRenderBuffer(){nativeBuffers++;}
@@ -239,7 +240,7 @@ public class MainActivity extends android.content.Context {
   }
 }'''.replace('/*METHODS*/', methods),
 }
-for name in ['GameGraphicsSettings', 'GameGraphicsPolicy']:
+for name in ['GameGraphicsSettings', 'GameGraphicsPolicy', 'JavaResolutionPolicy']:
     sources[f'com/nokia/ultra/{name}.java'] = (APP / f'{name}.java').read_text()
 sources['javax/microedition/lcdui/graphics/PresentationPolicy.java'] = (ROOT / 'runtime/jlmod/src/java/javax/microedition/lcdui/graphics/PresentationPolicy.java').read_text()
 java_home = os.environ.get('JAVA_HOME')

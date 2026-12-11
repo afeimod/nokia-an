@@ -1,0 +1,28 @@
+{
+  "source": "/root/nokia/modules/wie-core/build/wipi-source",
+  "workspace": "/root/nokia/modules/wie-core/audit/verify-wipi-run-20261211T075506Z/workspace",
+  "command": [
+    "/root/.rustup/toolchains/stable-aarch64-unknown-linux-gnu/bin/cargo",
+    "test",
+    "--offline",
+    "-p",
+    "wie_wipi_c",
+    "--lib",
+    "audit_wipi_all_ordinary_alpha_values_draw_guest_equivalent_lines",
+    "--",
+    "--test-threads=1",
+    "--nocapture"
+  ],
+  "exit_code": 0,
+  "source_before": {
+    "/root/nokia/modules/wie-core/build/wipi-source/wie_wipi_c/src/api/graphics.rs": "7e39e8a0a182f7320c46c5e941303c8b8c3652b99fc646d01140ddde101324f3",
+    "/root/nokia/modules/wie-core/build/wipi-source/wie_wipi_c/src/api/graphics/pixel_op.rs": "e30864a36520a8fec45ce5e617ff5f07807e636562aea6bc6c830b494d452b73"
+  },
+  "source_after": {
+    "/root/nokia/modules/wie-core/build/wipi-source/wie_wipi_c/src/api/graphics.rs": "7e39e8a0a182f7320c46c5e941303c8b8c3652b99fc646d01140ddde101324f3",
+    "/root/nokia/modules/wie-core/build/wipi-source/wie_wipi_c/src/api/graphics/pixel_op.rs": "e30864a36520a8fec45ce5e617ff5f07807e636562aea6bc6c830b494d452b73"
+  },
+  "copied_pixel_sha256": "e30864a36520a8fec45ce5e617ff5f07807e636562aea6bc6c830b494d452b73",
+  "production_source_unchanged": true,
+  "test_source_sha256": "40c8828548fb87cb32f375404f35bc16133068e4b1844790149520a89d0b6a43"
+}

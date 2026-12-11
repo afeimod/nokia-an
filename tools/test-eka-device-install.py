@@ -42,6 +42,8 @@ public class Emulator {
  public static int launches;
  public static void launchApp(int uid){launches++;}
  public static int installApp(String path){return 0;}
+ public static String[] getPackages(){return new String[0];}
+ public static void uninstallPackage(int uid,int index){throw new AssertionError("No SIS fixture package");}
  public static int installNGageGame(String path){cardCalls++;card=true;return cardCode;}
  public static android.graphics.Bitmap getAppIcon(long uid){return null;}
  public static String[] getApps(){
@@ -148,7 +150,7 @@ with tempfile.TemporaryDirectory(prefix='eka-device-host-') as temp:
     sources=[]
     for name,text in STUBS.items():
         path=base/name;path.parent.mkdir(parents=True,exist_ok=True);path.write_text(text);sources.append(str(path))
-    for name in ['EkaRuntime.java','EkaFirmwareStore.java','InstallPackagePolicy.java','InstalledAppsRefresh.java','SisPackageRegistry.java','NgageCardInstaller.java','SafeStoragePaths.java']:
+    for name in ['EkaRuntime.java','EkaFirmwareStore.java','InstallPackagePolicy.java','InstalledAppsRefresh.java','InstalledGameFiles.java','SisPackageRegistry.java','NgageCardInstaller.java','SafeStoragePaths.java']:
         sources.append(str(ROOT/'app/src/main/java/com/nokia/ultra'/name))
     subprocess.run([JAVAC,'-encoding','UTF-8','-d',str(base/'classes'),*sources],check=True)
     subprocess.run([JAVA,'-ea','-cp',str(base/'classes'),'com.nokia.ultra.EkaDeviceInstallHostTest',str(base/'files'),str(ROOT/'app/src/main/assets')],check=True)

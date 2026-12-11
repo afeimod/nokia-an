@@ -13,12 +13,11 @@ import java.util.Locale;
 import java.util.Set;
 
 /**
- * Read-only ownership inspection of EKA's native SIS registry, not an uninstaller.
+ * Validates native SIS ownership and preflights host-side uninstall completion for pinned EKA JNI.
  *
- * <p>The caller must serialize inspection and native uninstall with installation/session changes,
- * then verify native getPackages() and registry disappearance after the void JNI uninstall call.
- * An app UID is never treated as a package UID. Only packages in a fresh native getPackages()
- * snapshot can be returned. Unsupported or ambiguous ownership fails with IOException.</p>
+ * <p>A native package UID is never inferred from an application UID. Package plans must match the
+ * complete fresh getPackages() snapshot and on-disk registry. Registry-less legacy applications
+ * require a unique UID-verified System/apps directory and must not overlap any SIS package.</p>
  *
  * <p>Layout follows package/src/registry.cpp and utils/des.h in the bundled EKA source. SCSU
  * follows common/src/unicode.cpp, including its nonstandard expansion-window offset.</p>
@@ -46,30 +45,46 @@ public final class SisPackageRegistry {
   }
 
   /**
-   * A verified snapshot, not proof that uninstall succeeded. Currently exactly one package;
-   * augmentation families and recursive embedded-package removal are deliberately unsupported.
-   * ownedAppUids contains unsigned executable/SID identities, for intersection with the app catalog.
+   * An immutable, preflighted removal snapshot. Package families remain unsupported; a card or
+   * already-unregistered legacy application has no native package key. ownedAppUids uses uint32.
    */
   public static final class Plan {
     public final List<Package> packages;
     public final Set<Long> ownedAppUids;
-    private final List<File> expectedDeletedFiles;
+    private final File drives;
+    private final List<File> registryFiles;
+    private final InstalledGameFiles.Removal removal;
 
-    private Plan(Package owner, Set<Long> appUids, List<File> expectedDeletedFiles) {
-      packages = Collections.singletonList(owner);
+    private Plan(File drives, Package owner, Set<Long> appUids, List<File> files, List<File> trees,
+        List<File> registryFiles) throws IOException {
+      packages = owner == null ? Collections.emptyList() : Collections.singletonList(owner);
       ownedAppUids = Collections.unmodifiableSet(new LinkedHashSet<Long>(appUids));
-      this.expectedDeletedFiles = Collections.unmodifiableList(new ArrayList<File>(expectedDeletedFiles));
+      this.drives = drives;
+      this.registryFiles = registryFiles;
+      removal = InstalledGameFiles.prepareRemoval(drives, files, trees);
+    }
+
+    /** Verifies the listed targets, UID registrations and selected application directories. */
+    public void verifyRemoved() throws IOException {
+      removal.verifyRemoved();
     }
 
     /**
-     * After native key/registry disappearance is confirmed, verifies that the pre-resolved listed
-     * targets are gone too. Native ignores individual delete failures; this method never deletes.
-     * It does not claim to verify private directories or unlisted application data.
+     * Completes file removal only after BOTH the fresh native package list and on-disk registry
+     * confirm the native uninstall. Old cores may silently leave FILENULL/undefined targets and
+     * AIF/RSC registrations. Every Java deletion was scoped and checked before the native call.
      */
-    public void verifyRemoved() throws IOException {
-      for (File target : expectedDeletedFiles) {
-        if (target.exists()) throw failure("A SIS package target remains after native uninstall");
+    public void completeRemoval(String[] remainingPackages) throws IOException {
+      validatePackageList(remainingPackages);
+      for (Package installed : packages) {
+        if (containsPackage(remainingPackages, installed.uid, installed.index))
+          throw failure("SIS 内核未能删除软件包：" + installed.name);
       }
+      for (File registry : registryFiles) {
+        SafeStoragePaths.child(drives, registry);
+        if (registry.exists()) throw failure("SIS 软件包注册文件尚未删除");
+      }
+      removal.delete();
     }
   }
 
@@ -87,12 +102,23 @@ public final class SisPackageRegistry {
   /** Inspects a device's real C:/D:/E: parent, including an isolated RH-29 drive family. */
   public static Plan inspectDrives(File deviceDrives, int appUid, String[] removablePackages)
       throws IOException {
+    return inspectDrives(deviceDrives, appUid, removablePackages, false);
+  }
+
+  /** Also supports card installs and AIF/APP remnants whose old SIS registry is already gone. */
+  public static Plan inspectRemovalDrives(File deviceDrives, int appUid, String[] removablePackages)
+      throws IOException {
+    return inspectDrives(deviceDrives, appUid, removablePackages, true);
+  }
+
+  private static Plan inspectDrives(File deviceDrives, int appUid, String[] removablePackages,
+      boolean allowLegacyDirectory) throws IOException {
     if (deviceDrives == null || appUid == 0) throw failure("Missing device drives or app UID");
     List<Package> candidates = parsePackageList(removablePackages);
-    if (candidates.isEmpty()) throw failure("No removable SIS packages");
-    File drives = deviceDrives.getCanonicalFile();
+    if (candidates.isEmpty() && !allowLegacyDirectory) throw failure("No removable SIS packages");
+    File drives = SafeStoragePaths.normalize(deviceDrives);
     if (!drives.isDirectory()) throw failure("Device drives are unavailable");
-    File registryRoot = inside(drives, new File(drives, "c/sys/install/sisregistry"));
+    File registryRoot = resolveGuestFile(drives, "c:/sys/install/sisregistry");
     // Only the registry's fixed two levels are enumerated. Never search drive trees for apps.
     // Non-removable entries must also participate in ambiguity and shared-data checks.
     List<Registry> registries = loadRegistries(registryRoot, candidates);
@@ -104,7 +130,10 @@ public final class SisPackageRegistry {
         owners.add(registry);
       }
     }
-    if (owners.isEmpty()) throw failure("No removable SIS package owns this app UID");
+    if (owners.isEmpty()) {
+      if (allowLegacyDirectory) return legacyDirectoryPlan(drives, appUid, registries);
+      throw failure("No removable SIS package owns this app UID");
+    }
     if (owners.size() != 1) throw failure("More than one SIS package claims this app UID");
     Registry owner = owners.get(0);
     if (owner.inRom || !owner.removable || !containsKey(candidates, owner.key)) {
@@ -153,7 +182,102 @@ public final class SisPackageRegistry {
     }
     Set<Long> appUids = new LinkedHashSet<Long>(owner.sids);
     appUids.addAll(owner.legacyUids);
-    return new Plan(owner.key, appUids, expectedDeletedFiles);
+    List<File> trees = NgageCardInstaller.applicationDirectories(drives, appUids);
+    trees.addAll(privateDirectories(drives, owner));
+    List<File> registrations = applicationRegistrations(drives, appUids);
+    rejectSharedCleanup(drives, registries, owner, appUids, trees, registrations);
+    expectedDeletedFiles.addAll(registrations);
+    return new Plan(drives, owner.key, appUids, expectedDeletedFiles, trees,
+        Collections.singletonList(registryFile(registryRoot, owner.key)));
+  }
+
+  /** Only writable guest data drives; shared ownership was checked before selecting these trees. */
+  private static List<File> privateDirectories(File drives, Registry owner) throws IOException {
+    List<File> result = new ArrayList<>();
+    for (Long sid : owner.privateSids) {
+      boolean romTwin = false;
+      for (String target : owner.sidTargets.get(sid)) {
+        // The shared host contains firmware-specific Z: roots. Preserve private data when ANY
+        // installed ROM has a same-name executable; Java must never delete data native retained.
+        File z = SafeStoragePaths.child(drives, new File(drives, "z"));
+        if (!z.exists()) continue;
+        File[] firmwares = z.listFiles();
+        if (firmwares == null) throw failure("Cannot inspect ROM executable ownership");
+        if (NgageCardInstaller.resolve(z, target.substring(3)).exists()) romTwin = true;
+        for (File firmware : firmwares) {
+          SafeStoragePaths.child(z, firmware);
+          if (firmware.isDirectory()
+              && NgageCardInstaller.resolve(firmware, target.substring(3)).exists()) romTwin = true;
+        }
+      }
+      if (romTwin) continue;
+      for (char drive : new char[] {'c', 'd', 'e'})
+        result.add(resolveGuestFile(drives, drive + ":/private/" + String.format(Locale.ROOT, "%08x", sid)));
+    }
+    return result;
+  }
+
+  private static Plan legacyDirectoryPlan(File drives, int appUid, List<Registry> registries)
+      throws IOException {
+    Set<Long> uids = Collections.singleton(unsigned(appUid));
+    List<File> trees = NgageCardInstaller.applicationDirectories(drives, uids);
+    if (trees.size() != 1) throw failure("找不到 UID 对应的唯一旧版应用目录，未删除任何文件");
+    List<File> registrations = applicationRegistrations(drives, uids);
+    rejectSharedCleanup(drives, registries, null, uids, trees, registrations);
+    return new Plan(drives, null, uids, registrations, trees, Collections.emptyList());
+  }
+
+  /** Only UID-matching Apparc registration resources in its two fixed writable directories. */
+  private static List<File> applicationRegistrations(File drives, Set<Long> uids) throws IOException {
+    List<File> result = new ArrayList<>();
+    int count = 0;
+    for (char drive : new char[] {'c', 'd', 'e'}) {
+      for (String relative : new String[] {"private/10003a3f/apps", "private/10003a3f/import/apps"}) {
+        File directory = resolveGuestFile(drives, drive + ":/" + relative);
+        if (!directory.exists()) continue;
+        File[] files = directory.listFiles();
+        if (files == null) throw failure("Cannot inspect application registration resources");
+        for (File file : files) {
+          if (++count > MAX_ITEMS) throw failure("Too many application registration resources");
+          String name = file.getName().toLowerCase(Locale.ROOT);
+          if (!(name.endsWith(".rsc") || name.matches(".*\\.r[0-9a-z]{2,3}$"))) continue;
+          SafeStoragePaths.child(directory, file);
+          if (!file.isFile() || file.length() < 12) continue;
+          byte[] header = new byte[12];
+          try (FileInputStream input = new FileInputStream(file)) { readFully(input, header); }
+          long uid = registrationUidFromHeader(header);
+          if (uids.contains(uid)) result.add(file);
+        }
+      }
+    }
+    return result;
+  }
+
+  static long registrationUidFromHeader(byte[] header) {
+    if (header == null || header.length < 12 || (header[0] & 255) != 0x6b
+        || (header[1] & 255) != 0x4a) return -1;
+    return unsigned(littleInt(header, 8));
+  }
+
+  private static void rejectSharedCleanup(File drives, List<Registry> registries, Registry owner,
+      Set<Long> appUids, List<File> trees, List<File> registrations) throws IOException {
+    for (Registry other : registries) {
+      if (other == owner) continue;
+      for (Long uid : appUids) {
+        if (other.allInstalledSids.contains(uid) || other.legacyUids.contains(uid))
+          throw failure("Another SIS package uses this application UID");
+      }
+      // Include FILENULL as well: it is still an explicit claim made by another package.
+      for (String guest : other.deletionTargets) {
+        File target = resolveGuestFile(drives, guest);
+        for (File tree : trees) {
+          if (target.equals(tree) || target.getPath().startsWith(tree.getPath() + File.separator)
+              || tree.getPath().startsWith(target.getPath() + File.separator))
+            throw failure("Another SIS package uses this application directory");
+        }
+        if (registrations.contains(target)) throw failure("Another SIS package owns this registration resource");
+      }
+    }
   }
 
   /** Validates the entire triple array; an invalid snapshot must never mean "package disappeared". */
@@ -211,6 +335,7 @@ public final class SisPackageRegistry {
     for (Package candidate : candidates) expected.put(key(candidate), candidate);
     Set<String> seen = new LinkedHashSet<String>();
     List<Registry> result = new ArrayList<Registry>();
+    if (!registryRoot.exists() && candidates.isEmpty()) return result;
     File[] folders = registryRoot.listFiles();
     if (folders == null || folders.length > MAX_ITEMS) throw failure("SIS registry is unavailable or oversized");
     long totalBytes = 0;
@@ -269,7 +394,7 @@ public final class SisPackageRegistry {
 
   private static File registryFile(File registryRoot, Package key) throws IOException {
     String path = String.format(Locale.ROOT, "%08x/%08x.reg", key.uid, key.index);
-    return inside(registryRoot, new File(registryRoot, path));
+    return NgageCardInstaller.resolve(registryRoot, path);
   }
 
   private static void rejectSiblingRegistries(File registryRoot, Package owner) throws IOException {
@@ -345,14 +470,21 @@ public final class SisPackageRegistry {
       in.skip(12); // uncompressed_length uint64, file index uint32
       int sid = in.i32();
       if (operation == 0 || operation == 1 || operation == 8) {
-        String normalized = safeGuestPath(target);
-        if ((operation == 0 || operation == 1) && sid != 0) {
+        if ((operation == 0 || operation == 1) && sid != 0)
           result.allInstalledSids.add(unsigned(sid));
-        }
-        // Native leaves ROM targets alone. Their SIDs still protect shared writable private data.
-        if (normalized.charAt(0) == 'z') continue;
+        // Match EKA packages::uninstall_package: ROM is skipped before target-path validation.
+        // ROM SIS metadata may legitimately contain wildcard/doubled separators (e.g. resource.r*);
+        // it is never a writable deletion target and must not block removal of the user's package.
+        if (isRomTarget(target)) continue;
+        String normalized = safeGuestPath(target);
         result.deletionTargets.add(normalized); // op8 is FILENULL: deleted on uninstall only
-        if (sid != 0) result.privateSids.add(unsigned(sid));
+        if (sid != 0) {
+          long privateSid = unsigned(sid);
+          result.privateSids.add(privateSid);
+          Set<String> targets = result.sidTargets.get(privateSid);
+          if (targets == null) result.sidTargets.put(privateSid, targets = new LinkedHashSet<String>());
+          targets.add(normalized);
+        }
         if (operation == 0 || operation == 1) {
           result.targets.add(normalized);
           if (sid != 0) result.sids.add(unsigned(sid));
@@ -397,14 +529,18 @@ public final class SisPackageRegistry {
       try (FileInputStream input = new FileInputStream(executable)) {
         readFully(input, header);
       }
-      int uid1 = littleInt(header, 0);
-      if (uid1 != 0x1000007a && uid1 != 0x10000079) continue;
-      if (header[16] != 'E' || header[17] != 'P' || header[18] != 'O' || header[19] != 'C') continue;
-      int checksum = uidChecksum(header);
-      if (littleInt(header, 12) != checksum) continue;
-      int uid3 = littleInt(header, 8);
-      if (uid3 != 0) registry.legacyUids.add(unsigned(uid3));
+      long uid = executableUidFromHeader(header);
+      if (uid > 0) registry.legacyUids.add(uid);
     }
+  }
+
+  static long executableUidFromHeader(byte[] header) {
+    if (header == null || header.length < 20) return -1;
+    int uid1 = littleInt(header, 0);
+    if (uid1 != 0x1000007a && uid1 != 0x10000079) return -1;
+    if (header[16] != 'E' || header[17] != 'P' || header[18] != 'O' || header[19] != 'C') return -1;
+    if (littleInt(header, 12) != uidChecksum(header)) return -1;
+    return unsigned(littleInt(header, 8));
   }
 
   private static int uidChecksum(byte[] bytes) {
@@ -455,26 +591,40 @@ public final class SisPackageRegistry {
     return current;
   }
 
+  private static boolean isRomTarget(String target) {
+    return target != null && !target.isEmpty() && Character.toLowerCase(target.charAt(0)) == 'z';
+  }
+
   private static String safeGuestPath(String target) throws IOException {
     if (target == null || target.length() < 4 || target.length() > 256
         || !asciiLetter(target.charAt(0)) || target.charAt(1) != ':'
-        || (target.charAt(2) != '\\' && target.charAt(2) != '/')) {
+        || (target.charAt(2) != '\\' && target.charAt(2) != '/')
+        || target.charAt(target.length() - 1) == '\\' || target.charAt(target.length() - 1) == '/') {
       throw failure("Unsafe SIS installed target path");
     }
     String normalized = target.replace('\\', '/').toLowerCase(Locale.ROOT);
-    String[] components = normalized.substring(3).split("/", -1);
-    for (String component : components) {
-      if (component.isEmpty() || component.equals(".") || component.startsWith("..")) {
-        throw failure("Unsafe SIS installed target path component");
+    String[] rawComponents = normalized.substring(3).split("/", -1);
+    List<String> canonicalComponents = new ArrayList<>();
+    for (int index = 0; index < rawComponents.length; index++) {
+      String component = rawComponents[index];
+      if (component.isEmpty()) {
+        // EKA rejects doubled separators, but a final separator is a directory spelling.
+        if (index == rawComponents.length - 1 && !canonicalComponents.isEmpty()) continue;
+        throw failure("Unsafe SIS installed target path component in " + target);
       }
+      if (component.equals(".")) continue; // EKA accepts and the guest filesystem resolves this in-place.
+      if (component.equals(".."))
+        throw failure("Unsafe SIS installed target path component in " + target);
       for (int i = 0; i < component.length(); i++) {
-        char ch = component.charAt(i);
-        if (ch < 32 || ch == 127 || ch == ':' || ch == '*' || ch == '?' || ch == '|'
-            || ch == '<' || ch == '>' || ch == '"') throw failure("Unsafe SIS installed target path character");
+        if (component.charAt(i) == 0)
+          throw failure("Unsafe SIS installed target path character in " + target);
       }
+      canonicalComponents.add(component);
     }
+    if (canonicalComponents.isEmpty()) throw failure("SIS installed target has no filename: " + target);
+    normalized = normalized.substring(0, 3) + String.join("/", canonicalComponents);
     if (normalized.startsWith(normalized.substring(0, 3) + "sys/bin/")) {
-      String filename = components[components.length - 1];
+      String filename = canonicalComponents.get(canonicalComponents.size() - 1);
       for (int i = 0; i < filename.length(); i++) {
         if (filename.charAt(i) > 127) throw failure("Non-ASCII SIS executable name");
       }
@@ -487,12 +637,7 @@ public final class SisPackageRegistry {
   }
 
   private static File inside(File parent, File child) throws IOException {
-    File canonicalParent = parent.getCanonicalFile();
-    File canonicalChild = child.getCanonicalFile();
-    if (!canonicalChild.getPath().startsWith(canonicalParent.getPath() + File.separator)) {
-      throw failure("SIS path escapes its drive or registry root");
-    }
-    return canonicalChild;
+    return SafeStoragePaths.child(parent, child);
   }
 
   private static long unsigned(int value) { return value & 0xffffffffL; }
@@ -506,6 +651,7 @@ public final class SisPackageRegistry {
     final Set<String> targets = new LinkedHashSet<String>();
     final Set<String> deletionTargets = new LinkedHashSet<String>();
     final Set<Long> privateSids = new LinkedHashSet<Long>();
+    final Map<Long, Set<String>> sidTargets = new LinkedHashMap<Long, Set<String>>();
     final List<String> legacyExecutables = new ArrayList<String>();
     final List<Package> embedded = new ArrayList<Package>();
     int installType;

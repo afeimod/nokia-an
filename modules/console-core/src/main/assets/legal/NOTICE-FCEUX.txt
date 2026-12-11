@@ -1,0 +1,4 @@
+FCEUX (FCE Ultra) source files in this module carry individual copyright notices. The core source boilerplate identifies Copyright (C) 2003 Xodnizel and licenses the program under the GNU General Public License, version 2 or (at your option) any later version. Other source files retain their own authorship and copyright notices.
+
+Upstream project: https://github.com/TASEmulators/fceux
+License text: LICENSE-FCEUX.txt

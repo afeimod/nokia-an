@@ -1,0 +1,28 @@
+{
+  "captured_utc": "2026-12-11T08:15:32.474943+00:00",
+  "base": "b628e983fb41ccbc8ff6a0864c84160c13e8d98e",
+  "files": {
+    "wie_wipi_c/src/api/graphics.rs": {
+      "git_blob": "09f4af8dc95457d2ae42f3678f3013a6d12d6fff",
+      "sha256": "5a8618cca7f02b42302c2bccb7b06f9a8df8bf56e693458efe1bf73f92fe9a40",
+      "size": 260780
+    },
+    "wie_wipi_c/src/api/graphics/pixel_op.rs": {
+      "git_blob": "5ab560d0ac4b97884b2fc415b1310f4a590968bc",
+      "sha256": "6d32d58f0f80db1a858e7f20531ac2e9ff46324889054284b346e0f17c60f0b1",
+      "size": 40073
+    },
+    "Cargo.lock": {
+      "git_blob": "58db3704411998d8a4af30888a1a714e82fdbfd0",
+      "sha256": "671ff77d5ddb156f5d4a489a54a12e4bae431540313940cb56dc7833bb2ada6b",
+      "size": 108439
+    },
+    "data/binary_patches.toml": {
+      "git_blob": "ddd2fae24c85d5136ab7e9fb476b6abefd11d8fb",
+      "sha256": "cd299f70cc27f9508522d87e7bcb94ecd25de741d1676eb7828be981b3152657",
+      "size": 4792
+    }
+  },
+  "patch_sha256": "b14b9b16e31e7b42c1ebfe6821b55cf0ffe35c39de5343221fdd9af930be5785",
+  "numstat": "165\t4\twie_wipi_c/src/api/graphics.rs\n48\t37\twie_wipi_c/src/api/graphics/pixel_op.rs\n"
+}

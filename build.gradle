@@ -3,3 +3,16 @@ plugins {
     id 'com.android.library' version '8.7.3' apply false
     id 'org.jetbrains.kotlin.android' version '1.9.22' apply false
 }
+
+// Opt-in for cross-host packaging where NDK host binaries cannot execute.
+// Only use with externally stripped, verified native inputs; normal builds
+// continue to run the Android Gradle Plugin's native-symbol stripping.
+subprojects { child ->
+    if ((rootProject.findProperty('prestrippedNative') ?: 'false').toString().toBoolean()) {
+        ['com.android.application', 'com.android.library'].each { pluginId ->
+            child.pluginManager.withPlugin(pluginId) {
+                child.extensions.getByName('android').packaging.jniLibs.keepDebugSymbols.add('**/*.so')
+            }
+        }
+    }
+}

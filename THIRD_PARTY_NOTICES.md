@@ -19,6 +19,15 @@ The application provides **设置 → 开源协议**. Full texts and notices are
 | Nokia M3G implementation | EPL-1.0 | Original source headers under `runtime/jlmod/src/cpp/m3g/`; EPL text bundled |
 | TinySoundFont | MIT | `runtime/jlmod/src/cpp/mmapi_tsf/TinySoundFont/LICENSE` |
 | Supersonic Brick Game Simulator 1.12 (user-supplied APK) | No open-source license identified; original rights retained | `app/src/main/assets/brick-game/NOTICE-brick-game.md`, `provenance.json` |
+| WIE / Mini Korean handset runtime | MIT; Rust dependencies retain their own licenses | `modules/wie-core/src/main/assets/open-source/WIE-MIT-LICENSE.txt`, `cargo-dependencies.csv` |
+| FCEUX (FC) | GPL-2.0-or-later, with original source copyright notices | `modules/console-core/src/main/assets/legal/NOTICE-FCEUX.txt`, `LICENSE-FCEUX.txt` |
+| Snes9x (SFC) | Original **noncommercial** license | `modules/console-core/src/main/assets/legal/LICENSE-snes9x-upstream` |
+| mGBA (GB/GBC/GBA) | MPL-2.0 | `modules/console-core/src/main/assets/legal/LICENSE-mGBA-upstream` |
+| Genesis Plus GX (MD) | Original **noncommercial** license; independent components retain their licenses | `modules/console-core/src/main/assets/legal/LICENSE-Genesis-Plus-GX.txt` |
+| Geargrafx (PCE) | GPL-3.0; original upstream full text preserved | `modules/console-core/src/main/assets/legal/LICENSE-Geargrafx.txt` |
+| FDS `disksys.rom` BIOS image | No separate redistribution license identified; rights remain with original rightsholders | `app/src/main/assets/portable-bios/NOTICE-disksys.md`; SHA-256 `99c18490ed9002d9c6d999b9d8d15be5c051bdfa7cc7e73318053c9a994b0178` |
+
+**Portable-console distribution scope:** Snes9x and Genesis Plus GX do not grant permission to sell the cores or use them in commercial products/activities. The user's ownership of NesStation does not override upstream component terms. This integration is not an assertion of commercial redistribution rights. The FCEUX source attribution is not FCEUmm; Genesis Plus GX must not be described as GPL-2.0. Complete source and other license obligations still apply to actual distributions, including the user-provided dynamic core binaries.
 
 ## Source and modifications
 

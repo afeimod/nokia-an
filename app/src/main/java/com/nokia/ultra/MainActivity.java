@@ -156,6 +156,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
   private boolean qdDiskCheckPending;
   private long qdLastDiskCheck;
   private String pendingPhoneStorageType;
+  private PortableGamesPage pendingPortableStorageOwner;
   private final HashMap<String, String> folderSelections = new HashMap<>();
   private final ArrayList<View> choices = new ArrayList<>();
   private final ArrayList<Runnable> actions = new ArrayList<>();
@@ -178,7 +179,10 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
   private static final int WALLPAPER_IMAGE = 6030, WALLPAPER_VIDEO = 6031;
   private static final int MEDIA_FILES = 6032, MEDIA_PERMISSION = 6033, SOUND_FILE = 6034;
   private static final int CALL_BACKGROUND_IMAGE = 6035, THEME_FONT_FILE = 6036;
-  private static final int MRP_RESOURCE_DIRECTORY = 6037, PHONE_STORAGE_ACCESS = 6038;
+  private static final int
+      MRP_RESOURCE_DIRECTORY = 6037,
+      PHONE_STORAGE_ACCESS = 6038,
+      INSTALL_PACKAGE_DOCUMENT = 6039;
   private Bitmap callBackgroundBitmap;
   private Surface videoSurface;
   private CameraPanel camera;
@@ -196,6 +200,9 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
   private int taskSwitcherIndex;
   private final ArrayList<TaskSession> taskSwitcherSnapshot = new ArrayList<>();
   private FrameLayout javaViewport;
+  private PortableGamesPage portableGames;
+  private int portableLcdRotation = -1;
+  private long portableTapSerial;
   private BrickGameView brickGame;
   private String brickHeld = "";
   private long brickTapSerial;
@@ -221,7 +228,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       top = 0xff155aab,
       bottom = 0xff5cc49f;
   private final String[] mainItems = {
-    "信息", "名片夹", "日历", "影音工具", "工具", "连接功能", "游戏", "冒泡社区", "砖块模拟器", "备忘录", "浏览器", "文件管理", "帮助"
+    "信息", "名片夹", "日历", "影音工具", "工具", "连接功能", "游戏", "小型主机", "冒泡社区", "韩版模拟器", "砖块模拟器", "备忘录", "浏览器", "文件管理", "帮助"
   };
   private final String[] tools = {
     "程序管理", "存储卡", "传送", "情景模式", "设置", "主题模式", "目录", "单键拨号", "向导", "定位", "导航仪", "标记", "计算器", "闹钟"
@@ -388,6 +395,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     }
     soundEffects.onResume();
     if (mrpGame != null && overlay == null) mrpGame.onHostResume();
+    if (portableGames != null) { portableGames.onHostResume(); portableGames.setOverlayPaused(overlay != null); }
     if (brickGame != null && overlay == null) brickGame.onHostResume();
     if (browser != null) browser.onResume();
     if (flashPlayer != null) flashPlayer.onResume();
@@ -420,6 +428,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     if (themeBackdrop != null) themeBackdrop.pause();
     cellular.stop();
     soundEffects.onPause();
+    if (portableGames != null) portableGames.onHostPause();
     shell.cancelHold();
     releaseMrpInput();
     if (mrpGame != null) mrpGame.onHostPause();
@@ -507,6 +516,18 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       return;
     }
     if (browser != null && browser.onActivityResult(req, result, data)) return;
+    if (req == INSTALL_PACKAGE_DOCUMENT) {
+      if (result == RESULT_OK && data != null && data.getData() != null) {
+        Uri uri = data.getData();
+        if ((data.getFlags() & Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION) != 0) {
+          try { getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION); }
+          catch (SecurityException ignored) { /* A transient open-document grant is enough for staging. */ }
+        }
+        installPackage(new DeviceServices.Row(queryDisplayName(uri), "SAF 所选安装文件", uri.toString()));
+      }
+      enterImmersiveMode();
+      return;
+    }
     if (req == MRP_RESOURCE_DIRECTORY) {
       String appId = pendingMrpResourceId;
       pendingMrpResourceId = "";
@@ -539,7 +560,8 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       return;
     }
     if (req == 44 || req == 45) {
-      if (powered && !booting && currentPage != null) currentPage.run();
+      if (portableGames != null) portableGames.refreshExternalStorage();
+      else if (powered && !booting && currentPage != null) currentPage.run();
       enterImmersiveMode();
       return;
     }
@@ -554,7 +576,8 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       pendingPermission = "";
       dismissOverlay();
       launch(target);
-    } else if (currentPage != null) currentPage.run();
+    } else if (portableGames != null) portableGames.refreshExternalStorage();
+    else if (currentPage != null) currentPage.run();
   }
 
   @Override
@@ -670,6 +693,8 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     final Surface savedVideoSurface = videoSurface;
     final BrickGameView brick = brickGame;
     final MrpGameView mrp = mrpGame;
+    final PortableGamesPage portable = portableGames;
+    final int savedPortableHostRotation = portableLcdRotation, savedPortableRotation = lcdRotation;
     final SnakeView snake = snakeView;
     final MaopaoCommunityView community = maopaoCommunity;
     final Runnable savedMediaMenu = mediaMenuRoot, catalogRefresh = installedCatalogPageRefresh;
@@ -683,6 +708,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       releaseMrpInput();
       releaseBrickInput();
       if (mrp != null) mrp.onHostPause();
+      if (portable != null) portable.onHostPause();
       if (brick != null) brick.onHostPause();
       if (media != null && !mediaHeld.isEmpty()) media.handleKey(mediaHeld, false);
       mediaHeld = "";
@@ -703,6 +729,8 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       brickGame = null;
       mrpGame = null;
       mrpAppId = "";
+      portableGames = null;
+      if (portableLcdRotation >= 0) { lcdRotation = portableLcdRotation; portableLcdRotation = -1; restoreLcdGeometry(); }
       snakeView = null;
       maopaoCommunity = null;
     }
@@ -724,6 +752,8 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       mediaPanel = media; flashPlayer = flash; onlineMusicPage = online;
       activeMediaTracks = tracks; camera = savedCamera; recorder = savedRecorder;
       videoSurface = savedVideoSurface; brickGame = brick; mrpGame = mrp; mrpAppId = savedMrpId;
+      portableGames = portable; portableLcdRotation = savedPortableHostRotation;
+      if (portable != null) { lcdRotation = savedPortableRotation; restoreLcdGeometry(); }
       snakeView = snake; maopaoCommunity = community;
       mediaMenuRoot = savedMediaMenu; mediaMenuRootIndex = savedMediaMenuIndex;
       installedCatalogPageRefresh = catalogRefresh; installedCatalogPageEpoch = catalogEpoch;
@@ -734,6 +764,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
         if (flash != null) flash.resumeFromTaskSwitch();
         if (savedCamera != null) savedCamera.resume();
         if (mrp != null) mrp.onHostResume();
+        if (portable != null) portable.onHostResume();
         if (brick != null) brick.onHostResume();
       }
       if (editor != null) editor.requestFocus();
@@ -751,6 +782,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     }
 
     void pauseForActivity() {
+      if (portable != null) portable.onHostPause();
       if (media != null) media.onPause();
       if (flash != null) flash.onPause();
       if (savedCamera != null) savedCamera.close();
@@ -771,6 +803,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       if (online != null) online.destroy();
       if (savedCamera != null) savedCamera.close();
       if (mrp != null) mrp.release();
+      if (portable != null) portable.destroy();
       if (brick != null) brick.release();
       if (savedVideoSurface != null) savedVideoSurface.release();
       if (savedRecorder != null) {
@@ -816,7 +849,8 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
           || ("recorder".equals(kind) && "录音器".equals(snapshot.name))
           || ("brick".equals(kind) && snapshot.brick != null)
           || ("snake".equals(kind) && snapshot.snake != null)
-          || ("mrp".equals(kind) && snapshot.mrp != null);
+          || ("mrp".equals(kind) && snapshot.mrp != null)
+          || (snapshot.portable != null && snapshot.portable.resourceKind().equals(kind));
       if (matches) {
         switchToTask(entry.getKey());
         return true;
@@ -973,6 +1007,8 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     handler.removeCallbacks(qdClockTick);
     qdShell = null;
     if (!hasLiveRuntimeTask()) stopRuntime();
+    if (portableGames != null) { portableGames.destroy(); portableGames = null; }
+    if (portableLcdRotation >= 0) { lcdRotation = portableLcdRotation; portableLcdRotation = -1; restoreLcdGeometry(); }
     snakeView = null;
     releaseMrpInput();
     if (mrpGame != null) { mrpGame.release(); mrpGame = null; }
@@ -1103,6 +1139,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       return;
     }
     if (booting || !powered) return;
+    if (portableGames != null) { portableGames.back(); return; }
     // Device Back belongs to the foreground application, not the shell's folder trail.
     if (isRuntimeForeground()) { tapRuntime("SOFT_RIGHT"); return; }
     if (mrpGame != null) { mrpCommand("SOFT_RIGHT"); return; }
@@ -1348,7 +1385,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       case "messages": push(() -> launch("信息")); return;
       case "web": push(() -> webPage("")); return;
       case "extras": push(() -> menu("附加功能", new String[] {
-          "游戏", "影音工具", "冒泡社区", "砖块模拟器", "备忘录", "计算器", "闹钟"})); return;
+          "游戏", "小型主机", "影音工具", "冒泡社区", "韩版模拟器", "砖块模拟器", "备忘录", "计算器", "闹钟"})); return;
       case "tools": push(() -> menu("工具", new String[] {
           "程序管理", "文件管理", "蓝牙", "情景模式", "设置", "帮助"})); return;
       default: openGame(new DeviceServices.Row(caption, "", key));
@@ -1771,6 +1808,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       selectFormControl(selected);
     }
     if (mrpGame != null && resumed) mrpGame.onHostResume();
+    if (portableGames != null) portableGames.setOverlayPaused(false);
     if (brickGame != null && resumed) brickGame.onHostResume();
     if (closing != null) restoreRuntimePresentationAfterOverlay();
   }
@@ -1852,6 +1890,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     dismissOverlay();
     releaseMrpInput();
     if (mrpGame != null) mrpGame.onHostPause();
+    if (portableGames != null) portableGames.setOverlayPaused(true);
     releaseBrickInput();
     if (brickGame != null) brickGame.onHostPause();
     overlay = new FrameLayout(this);
@@ -2136,6 +2175,12 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       case "游戏":
         runtimeManager();
         break;
+      case "小型主机":
+        portableGamesPage("console");
+        break;
+      case "韩版模拟器":
+        portableGamesPage("korean");
+        break;
       case "冒泡社区":
         maopaoCommunityPage();
         break;
@@ -2246,6 +2291,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
   }
 
   private void openPhoneStorage(String type) {
+    pendingPortableStorageOwner = null;
     if (PhoneStorage.isGranted(this)) {
       pendingPhoneStorageType = null;
       try {
@@ -2278,7 +2324,14 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     if (pendingPhoneStorageType == null) return;
     String type = pendingPhoneStorageType;
     pendingPhoneStorageType = null;
+    PortableGamesPage storageOwner = pendingPortableStorageOwner;
+    pendingPortableStorageOwner = null;
     enterImmersiveMode();
+    if ("portable".equals(type)) {
+      if (storageOwner != null && portableGames == storageOwner)
+        storageOwner.storageAccessResult(PhoneStorage.isGranted(this));
+      return;
+    }
     if (PhoneStorage.isGranted(this)) openPhoneStorage(type);
     else {
       fileRoots(type);
@@ -5395,6 +5448,10 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
 
   private void setLcdRotation(int rotation) {
     if (mediaWindowFullscreen || browserPreviousLcdRotation >= 0) return;
+    if (portableGames != null) {
+      portableLcdRotation = handset.isQd() ? 0 : LcdDisplayPolicy.normalizeRotation(rotation);
+      if (!portableGames.followsHostRotation()) return;
+    }
     int normalized = handset.isQd() ? 0 : LcdDisplayPolicy.normalizeRotation(rotation);
     if (lcdRotation == normalized) return;
     if (shell != null) shell.cancelHold();
@@ -5459,12 +5516,15 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
         Arrays.asList(
             new DeviceServices.Row("Java 游戏设置", GameGraphicsPolicy.filterLabel(graphics.getFilter(true))
                 + " · " + GameGraphicsPolicy.upscaleLabel(graphics.getUpscale(true)), "java"),
+            new DeviceServices.Row("Java 内部逻辑分辨率",
+                graphics.getJavaInternalWidth() + "×" + graphics.getJavaInternalHeight() + " · 每个 Canvas 像素", "java-resolution"),
             new DeviceServices.Row("SIS 游戏设置", GameGraphicsPolicy.filterLabel(graphics.getFilter(false))
                 + " · " + GameGraphicsPolicy.upscaleLabel(graphics.getUpscale(false)), "sis"),
             new DeviceServices.Row("冒泡 / MRP 游戏设置", mrpFilterSummary(graphics.getMrpFilter(), graphics.getMrpUpscale())
                 + " · " + GameGraphicsPolicy.mrpPresentationLabel(graphics.getMrpUpscale()), "mrp")),
         row -> push(() -> {
           if ("mrp".equals(row.key)) mrpGraphicsOptions(false);
+          else if ("java-resolution".equals(row.key)) javaResolutionOptions();
           else gameTypeSettings("java".equals(row.key));
         }),
         this::gameSettings);
@@ -5479,8 +5539,11 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
         new DeviceServices.Row("画面滤镜", GameGraphicsPolicy.filterLabel(graphics.getFilter(javaGame)), "filter"),
         new DeviceServices.Row("复合滤镜", "组合预设与最多三层自定义叠加", "composite"),
         new DeviceServices.Row("渲染分辨率倍率", GameGraphicsPolicy.upscaleLabel(graphics.getUpscale(javaGame)), "upscale")));
-    if (javaGame) rows.add(new DeviceServices.Row("画面比例",
-        graphics.isStretch(true) ? "拉伸全屏" : "保持比例", "aspect"));
+    if (javaGame) {
+      rows.add(new DeviceServices.Row("内部逻辑分辨率",
+          graphics.getJavaInternalWidth() + "×" + graphics.getJavaInternalHeight(), "resolution"));
+      rows.add(new DeviceServices.Row("画面比例", graphics.isStretch(true) ? "拉伸全屏" : "保持比例", "aspect"));
+    }
     rows.add(new DeviceServices.Row("当前运行状态", "查看实际渲染倍率、滤镜与兼容回退", "status"));
     rows.add(new DeviceServices.Row("分辨率与滤镜说明", "高倍率绘图、位图重建与复合滤镜", "help"));
     list(
@@ -5491,6 +5554,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
           else if ("filter".equals(row.key)) push(() -> gameFilterOptions(javaGame));
           else if ("composite".equals(row.key)) push(() -> gameCompositePresets(javaGame));
           else if ("upscale".equals(row.key)) push(() -> gameUpscaleOptions(javaGame));
+          else if ("resolution".equals(row.key) && javaGame) push(this::javaResolutionOptions);
           else if ("aspect".equals(row.key) && javaGame) push(this::javaAspectOptions);
           else if ("status".equals(row.key)) {
             String status = javaGame ? javax.microedition.lcdui.Canvas.getRenderScaleStatus()
@@ -5506,6 +5570,90 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
         },
         () -> gameTypeSettings(javaGame));
     foot("选择", this::accept, "返回", this::back);
+  }
+
+  private void javaResolutionOptions() {
+    GameGraphicsSettings graphics = new GameGraphicsSettings(this);
+    int currentWidth = graphics.getJavaInternalWidth(), currentHeight = graphics.getJavaInternalHeight();
+    List<DeviceServices.Row> resolutions = new ArrayList<>();
+    int[][] sizes = JavaResolutionPolicy.presets();
+    for (int[] size : sizes) resolutions.add(new DeviceServices.Row(size[0] + "×" + size[1],
+        "改变 Java 游戏逻辑屏幕尺寸；画面完整适配 LCD", size[0] + "x" + size[1]));
+    resolutions.add(new DeviceServices.Row("自定义宽高", "当前：" + currentWidth + "×" + currentHeight
+        + "；每边 64..1280", "custom"));
+    list("Java 内部逻辑分辨率", resolutions, row -> {
+      if ("custom".equals(row.key)) {
+        push(this::javaResolutionEditor);
+        return;
+      }
+      String[] parts = row.key.split("x");
+      saveJavaResolution(Integer.parseInt(parts[0]), Integer.parseInt(parts[1]), false);
+    }, this::javaResolutionOptions);
+    select(JavaResolutionPolicy.selectionIndex(currentWidth, currentHeight));
+    foot("应用", this::accept, "返回", this::back);
+  }
+
+  private void javaResolutionEditor() {
+    GameGraphicsSettings graphics = new GameGraphicsSettings(this);
+    base("自定义 Java 分辨率", this::javaResolutionEditor);
+    LinearLayout panel = form();
+    LinearLayout dimensions = new LinearLayout(this);
+    panel.addView(dimensions, new LinearLayout.LayoutParams(-1, -2));
+    LinearLayout widthColumn = vertical(), heightColumn = vertical();
+    dimensions.addView(widthColumn, new LinearLayout.LayoutParams(0, -2, 1));
+    dimensions.addView(heightColumn, new LinearLayout.LayoutParams(0, -2, 1));
+    widthColumn.addView(label("宽度（像素）", 20, fg), new LinearLayout.LayoutParams(-1, 25));
+    EditText width = field(widthColumn, "宽度", "" + graphics.getJavaInternalWidth(), true, 46);
+    heightColumn.addView(label("高度（像素）", 20, fg), new LinearLayout.LayoutParams(-1, 25));
+    EditText height = field(heightColumn, "高度", "" + graphics.getJavaInternalHeight(), true, 46);
+    width.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+    height.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+    width.setSelectAllOnFocus(true);
+    height.setSelectAllOnFocus(true);
+    TextView message = label("每边 64..1280；上下键切换宽高。", 18, fg);
+    panel.addView(message, new LinearLayout.LayoutParams(-1, 46));
+    innerKeyboard(panel, width, false);
+    width.selectAll();
+    Runnable save = () -> {
+      final int parsedWidth, parsedHeight;
+      try {
+        parsedWidth = JavaResolutionPolicy.parseDimension(width.getText().toString());
+      } catch (IllegalArgumentException invalid) {
+        javaResolutionInputError(width, message, "宽度：" + invalid.getMessage());
+        return;
+      }
+      try {
+        parsedHeight = JavaResolutionPolicy.parseDimension(height.getText().toString());
+      } catch (IllegalArgumentException invalid) {
+        javaResolutionInputError(height, message, "高度：" + invalid.getMessage());
+        return;
+      }
+      saveJavaResolution(parsedWidth, parsedHeight, true);
+    };
+    keyboardComplete = save;
+    foot("保存", save, "取消", this::back);
+  }
+
+  private void javaResolutionInputError(EditText field, TextView message, String error) {
+    message.setText(error);
+    field.requestFocus();
+    editing = field;
+    selectFormControl(field);
+    field.selectAll();
+    playEffect(NokiaSoundEffects.Effect.ERROR);
+  }
+
+  private void saveJavaResolution(int width, int height, boolean fromEditor) {
+    new GameGraphicsSettings(this).setJavaInternalSize(width, height);
+    boolean running = javaRunning;
+    boolean live = running && setInlineCanvasResolution(width, height);
+    String result = live ? "已通知当前游戏尺寸改变；少数固定布局游戏需重新启动。"
+        : running ? "当前游戏尚未确认尺寸更新，请重新启动 Java 游戏后应用。"
+        : "下次启动 Java 游戏时应用。";
+    if (fromEditor) back();
+    else javaResolutionOptions();
+    notice("Java 内部分辨率已保存", width + "×" + height + "。" + result
+        + "此设置不是高清倍率，LCD 内仍完整显示画面。");
   }
 
   private void javaAspectOptions() {
@@ -7043,6 +7191,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     releaseRuntimeInput();
     releaseMrpInput();
     if (mrpGame != null) mrpGame.onHostPause();
+    if (portableGames != null) portableGames.setOverlayPaused(true);
     releaseBrickInput();
     if (!mediaHeld.isEmpty()) {
       if (mediaPanel != null) mediaPanel.handleKey(mediaHeld, false);
@@ -7489,6 +7638,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     releaseRuntimeInput();
     releaseMrpInput();
     if (mrpGame != null) mrpGame.onHostPause();
+    if (portableGames != null) portableGames.setOverlayPaused(true);
     if (page != null) page.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
     overlay = new FrameLayout(this);
     overlay.setClickable(true);
@@ -7542,6 +7692,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     releaseRuntimeInput();
     releaseMrpInput();
     if (mrpGame != null) mrpGame.onHostPause();
+    if (portableGames != null) portableGames.setOverlayPaused(true);
     if (page != null) page.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
     final FrameLayout window = new FrameLayout(this);
     overlay = window;
@@ -7994,7 +8145,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     if (row == null || !InstalledGameFiles.isInstalledGame(row.key) || !canModifyGamePackages("卸载")) return;
     sheetContent(
         "确认卸载",
-        "卸载“" + row.title + "”？\n将删除该图标所属的整个已安装软件包及同包组件。"
+        "卸载“" + row.title + "”？\n将删除该游戏/程序的已安装文件、对应目录及同包组件，并移除图标。"
             + (row.key.startsWith("java:") ? "Java 存档和配置也会删除。" : "")
             + "原始 SIS / JAR 安装文件不受影响。",
         new String[] {"确认卸载", "取消"},
@@ -8023,29 +8174,9 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
               forgetJavaEntry(row.key.substring(5));
             } else {
               eka.prepare((stage, done, total) -> {});
-              eka.refreshInstalledAppsWhenIdle(true);
-              SisPackageRegistry.Plan plan = eka.inspectPackageOwnership(
-                  Integer.parseInt(row.key.substring(4)),
-                  com.github.eka2l1.emu.Emulator.getPackages());
-              eka.markInstalledAppsChanged();
-              try {
-                for (SisPackageRegistry.Package installed : plan.packages) {
-                  com.github.eka2l1.emu.Emulator.uninstallPackage(installed.uid, installed.index);
-                  String[] remaining = com.github.eka2l1.emu.Emulator.getPackages();
-                  if (SisPackageRegistry.containsPackage(remaining, installed.uid, installed.index))
-                    throw new IOException("SIS 内核未能删除软件包：" + installed.name);
-                  File registry = new File(eka.packageRegistryDirectory(), String.format(Locale.ROOT,
-                      "%08x/%08x.reg", installed.uid, installed.index));
-                  if (registry.exists()) throw new IOException("SIS 软件包注册文件尚未删除");
-                }
-                packageRemoved = true;
-                for (Long uid : plan.ownedAppUids) removed.add("sis:" + (int) (long) uid);
-                plan.verifyRemoved();
-              } finally {
-                // A void JNI call can partly mutate files even when verification fails.
-                // Failed resets remain pending, preventing publication of a stale app list.
-                eka.refreshInstalledAppsWhenIdle(true);
-              }
+              for (Long uid : eka.uninstallApp(Integer.parseInt(row.key.substring(4))))
+                removed.add("sis:" + (int) (long) uid);
+              packageRemoved = true;
             }
           } catch (Exception | LinkageError error) {
             failure = error;
@@ -8213,7 +8344,30 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
 
   private void chooseInstallPackage() {
     if (!canModifyGamePackages("安装")) return;
-    push(() -> fileRoots("packages"));
+    Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT)
+        .addCategory(Intent.CATEGORY_OPENABLE)
+        .setType("*/*")
+        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+    try {
+      startActivityForResult(intent, INSTALL_PACKAGE_DOCUMENT);
+    } catch (ActivityNotFoundException error) {
+      notice("选择安装包", "系统文件选择器不可用。也可在内屏选择已授权目录后打开安装包。");
+    }
+  }
+
+  private String queryDisplayName(Uri uri) {
+    try (android.database.Cursor cursor = getContentResolver().query(uri,
+        new String[] {android.provider.OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+      if (cursor != null && cursor.moveToFirst()) {
+        int column = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME);
+        if (column >= 0) {
+          String name = cursor.getString(column);
+          if (name != null && !name.isEmpty()) return name;
+        }
+      }
+    } catch (RuntimeException ignored) { }
+    String name = uri.getLastPathSegment();
+    return name == null || name.isEmpty() ? "selected-package.sis" : name;
   }
 
   private void installPackage(DeviceServices.Row row) {
@@ -8653,6 +8807,8 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     try {
       new GameFrameRateSettings(this).applyJava();
       new GameGraphicsSettings(this).applyJava();
+      GameGraphicsSettings javaGraphics = new GameGraphicsSettings(this);
+      setInlineDefaultCanvasResolution(javaGraphics.getJavaInternalWidth(), javaGraphics.getJavaInternalHeight());
       float[] axes = LcdDisplayPolicy.transform(lcdRotation, 0, 0,
             handset.lcdWidth * shell.scale, handset.lcdHeight * shell.scale);
       javax.microedition.lcdui.Canvas.setHostPresentationPixelScale(axes[0], axes[1]);
@@ -9294,6 +9450,13 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
 
   private void key(String key) {
     if (key.isEmpty() || !powered || booting) return;
+    if (portableGames != null && overlay == null && !taskSwitcherOpen) {
+      PortableGamesPage target = portableGames;
+      String owner = "portable-tap:" + (++portableTapSerial);
+      target.handleKey(key, true, owner);
+      handler.postDelayed(() -> { if (portableGames == target) target.handleKey(key, false, owner); }, 90);
+      return;
+    }
     if (handset.usesEndAsPower() && key.equals("POWER")) {
       key("END");
       return;
@@ -9654,6 +9817,15 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
 
   @Override
   public boolean dispatchKeyEvent(KeyEvent event) {
+    if (powered && resumed && !booting && overlay == null && !taskSwitcherOpen
+        && portableGames != null && portableGames.hardware(event)) {
+      if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
+        playKeySound(); keyHaptic(false);
+        String control = BrowserKeyMapping.controlForEvent(event.getKeyCode());
+        if (control != null) shell.pulse(control);
+      }
+      return true;
+    }
     String externalSource = event.getDeviceId() + ":"
         + (((event.getSource() & android.view.InputDevice.SOURCE_JOYSTICK)
             == android.view.InputDevice.SOURCE_JOYSTICK) ? "axis:" : "") + event.getKeyCode();
@@ -9880,6 +10052,49 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
   private MrpPackageStore mrpStore() throws IOException {
     if (mrpPackages == null) mrpPackages = new MrpPackageStore(getFilesDir());
     return mrpPackages;
+  }
+
+  private void portableGamesPage(String category) {
+    if (resumeRetainedShellResource("portable:" + category)) return;
+    runtimeBase("korean".equals(category) ? "韩版模拟器" : "小型主机", () -> portableGamesPage(category));
+    portableLcdRotation = lcdRotation;
+    final PortableGamesPage[] owner = new PortableGamesPage[1];
+    portableGames = new PortableGamesPage(this, device, category, new PortableGamesPage.Host() {
+      public void exit() {
+        if (owner[0] == null || portableGames != owner[0]) return;
+        PortableGamesPage leaving = portableGames; portableGames = null;
+        if (leaving != null) leaving.destroy();
+        if (portableLcdRotation >= 0) { lcdRotation = portableLcdRotation; portableLcdRotation = -1; restoreLcdGeometry(); }
+        if (!history.isEmpty()) history.pop().run(); else openMainMenu();
+      }
+      public void lcdOrientation(String orientation) {
+        if (owner[0] == null || portableGames != owner[0] || portableLcdRotation < 0) return;
+        int rotation = "landscape".equals(orientation) ? 90 : "portrait".equals(orientation) ? 0 : portableLcdRotation;
+        if (rotation != lcdRotation) { lcdRotation = rotation; restoreLcdGeometry(); }
+      }
+      public void requestPhoneStorage() {
+        if (portableGames != owner[0]) return;
+        pendingPhoneStorageType = "portable";
+        pendingPortableStorageOwner = owner[0];
+        if (Build.VERSION.SDK_INT < 30) requestPermissions(PhoneStorage.legacyPermissions(), PHONE_STORAGE_ACCESS);
+        else try { startActivityForResult(PhoneStorage.accessSettingsIntent(MainActivity.this), PHONE_STORAGE_ACCESS); }
+        catch (ActivityNotFoundException | SecurityException failure) {
+          pendingPhoneStorageType = null;
+          pendingPortableStorageOwner = null;
+          notice("存储授权", "系统未提供此授权页面，可在内屏选择添加存储目录。");
+        }
+      }
+      public void requestDirectory() { device.chooseDirectory(); }
+    });
+    owner[0] = portableGames;
+    body.addView(portableGames, new FrameLayout.LayoutParams(-1, -1));
+    leftAction = portableGames::options; rightAction = portableGames::back;
+    optionAction = portableGames::options;
+    if (resumed) portableGames.onHostResume();
+  }
+
+  private boolean portableKey(String key, boolean down, String owner) {
+    return portableGames != null && portableGames.handleKey(key, down, owner);
   }
 
   private void maopaoCommunityPage() {
@@ -10940,6 +11155,11 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     final Map<Integer, ExternalGamepad> gamepads = new LinkedHashMap<>();
     float scale, ox, oy, downX, downY;
     String pressed = "", released = "";
+    final Map<Integer, String> portableTouchKeys = new LinkedHashMap<>();
+    final Map<Integer, Long> portableTouchPressTimes = new LinkedHashMap<>();
+    final Map<Integer, float[]> portableTouchPositions = new LinkedHashMap<>();
+    final Set<Integer> portableDirectionPointers = new LinkedHashSet<>();
+    boolean portableTouchGesture;
     final Map<Integer, String> runtimeTouchKeys = new LinkedHashMap<>();
     final Map<Integer, Long> runtimeTouchPressTimes = new LinkedHashMap<>();
     final Map<Integer, float[]> runtimeTouchPositions = new LinkedHashMap<>();
@@ -11019,7 +11239,8 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
         public boolean keyPressed(String key) {
           return holding && key.equals(pressed) || runtimeTouchKeys.containsValue(key)
               || browserTouchKeys.containsValue(key) || mrpTouchKeys.containsValue(key)
-              || brickTouchKeys.containsValue(key) || externalRuntimeKeys.containsValue(key);
+              || brickTouchKeys.containsValue(key) || portableTouchKeys.containsValue(key)
+              || externalRuntimeKeys.containsValue(key);
         }
         public boolean dispatchKeys(MotionEvent event) { return Shell.this.onTouchEvent(event); }
         public void beginEditing() { cancelHold(); if (mediaWindowFullscreen) setMediaFullscreen(false); }
@@ -11108,7 +11329,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       String key = holding ? pressed : released;
       if (!key.isEmpty() && amount > 0 && !browserTouchPressTimes.containsKey(key)
           && !brickTouchKeys.containsValue(key) && !mrpTouchKeys.containsValue(key)
-          && !runtimeTouchKeys.containsValue(key)) {
+          && !runtimeTouchKeys.containsValue(key) && !portableTouchKeys.containsValue(key)) {
         if (handset.wholePadFeedback(key)) drawRocker(canvas, image, key, amount);
         else drawPressedKey(canvas, image, key, amount);
       }
@@ -11137,6 +11358,13 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
         float touchAmount = HandsetPressMotion.pressAmount(now - touch.getValue());
         drawTouchFeedback(canvas, image, touchKey,
             mrpTouchPositions.get(touch.getKey()), touchAmount);
+        if (now - touch.getValue() < HandsetPressMotion.PRESS_MILLIS) postInvalidateOnAnimation();
+      }
+      for (Map.Entry<Integer, Long> touch : portableTouchPressTimes.entrySet()) {
+        String touchKey = portableTouchKeys.get(touch.getKey());
+        if (touchKey == null) continue;
+        drawTouchFeedback(canvas, image, touchKey, portableTouchPositions.get(touch.getKey()),
+            HandsetPressMotion.pressAmount(now - touch.getValue()));
         if (now - touch.getValue() < HandsetPressMotion.PRESS_MILLIS) postInvalidateOnAnimation();
       }
       for (Map.Entry<Integer, Long> touch : runtimeTouchPressTimes.entrySet()) {
@@ -11226,6 +11454,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
 
     void cancelHold(boolean releaseExternal) {
       if (releaseExternal) {
+        if (portableGames != null) portableGames.releaseKeys();
         for (String key : new java.util.LinkedHashSet<>(externalRuntimeKeys.values()))
           if (!runtimeTouchKeys.containsValue(key)) runtimeKey(key, false);
         externalRuntimeKeys.clear();
@@ -11238,6 +11467,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
         for (ExternalGamepad pad : gamepads.values()) pad.reset();
         gamepads.clear();
       }
+      releasePortableTouches();
       releaseRuntimeTouches();
       releaseBrowserTouches();
       releaseMrpTouches();
@@ -11320,7 +11550,8 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       return physicalTouchHeld(key, bounds, runtimeTouchKeys, runtimeTouchPositions)
           || physicalTouchHeld(key, bounds, browserTouchKeys, browserTouchPositions)
           || physicalTouchHeld(key, bounds, mrpTouchKeys, mrpTouchPositions)
-          || physicalTouchHeld(key, bounds, brickTouchKeys, brickTouchPositions);
+          || physicalTouchHeld(key, bounds, brickTouchKeys, brickTouchPositions)
+          || physicalTouchHeld(key, bounds, portableTouchKeys, portableTouchPositions);
     }
 
     private void pulseAt(String key, float[] point, Long started) {
@@ -11634,6 +11865,58 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       return true;
     }
 
+    private boolean canBeginPortableTouch(String key) {
+      return powered && resumed && !booting && overlay == null && !taskSwitcherOpen
+          && portableGames != null && portableGames.canHoldKey(key);
+    }
+
+    private void beginPortableTouch(MotionEvent event, int index) {
+      String key = touchKeyAt((event.getX(index) - ox) / scale, (event.getY(index) - oy) / scale);
+      int pointer = event.getPointerId(index);
+      if (!canBeginPortableTouch(key) || portableTouchKeys.containsKey(pointer)) return;
+      if (!portableKey(key, true, "portable-touch:" + pointer)) return;
+      portableTouchKeys.put(pointer, key);
+      if (isDirectionKey(key)) portableDirectionPointers.add(pointer);
+      portableTouchPositions.put(pointer, new float[] {(event.getX(index) - ox) / scale,
+          (event.getY(index) - oy) / scale});
+      portableTouchPressTimes.put(pointer, SystemClock.uptimeMillis());
+      playKeySound(); keyHaptic(false); invalidate();
+    }
+
+    private void releasePortableTouch(int pointer) {
+      portableDirectionPointers.remove(pointer);
+      String key = portableTouchKeys.remove(pointer);
+      float[] point = portableTouchPositions.remove(pointer);
+      Long started = portableTouchPressTimes.remove(pointer);
+      if (key == null) return;
+      portableKey(key, false, "portable-touch:" + pointer);
+      pulseAt(key, point, started);
+    }
+
+    private void releasePortableTouches() {
+      for (Integer pointer : new ArrayList<>(portableTouchKeys.keySet())) releasePortableTouch(pointer);
+      portableDirectionPointers.clear(); portableTouchGesture = false;
+    }
+
+    private boolean handlePortableTouch(MotionEvent event) {
+      int action = event.getActionMasked();
+      if (action == MotionEvent.ACTION_POINTER_DOWN) {
+        int index = event.getActionIndex();
+        String key = touchKeyAt((event.getX(index) - ox) / scale, (event.getY(index) - oy) / scale);
+        if (canBeginPortableTouch(key)) beginPortableTouch(event, index);
+        else if (!key.isEmpty()) MainActivity.this.key(key);
+      } else if (action == MotionEvent.ACTION_MOVE) {
+        moveTouchContacts(event, portableTouchKeys, portableDirectionPointers,
+            index -> beginPortableTouch(event, index), this::releasePortableTouch);
+      } else if (action == MotionEvent.ACTION_POINTER_UP) {
+        releasePortableTouch(event.getPointerId(event.getActionIndex()));
+      } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+        releasePortableTouches();
+        if (action == MotionEvent.ACTION_UP) performClick();
+      }
+      return true;
+    }
+
     private boolean canBeginMrpTouch(String key) {
       return powered && !booting && overlay == null && !taskSwitcherOpen && mrpGame != null
           && !"POWER".equals(key) && !"MENU".equals(key) && !"END".equals(key)
@@ -11714,6 +11997,10 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     @Override
     public boolean onTouchEvent(android.view.MotionEvent e) {
       float x = (e.getX() - ox) / scale, y = (e.getY() - oy) / scale;
+      if (portableTouchGesture) return handlePortableTouch(e);
+      if (e.getActionMasked() == MotionEvent.ACTION_DOWN && canBeginPortableTouch(touchKeyAt(x, y))) {
+        cancelHold(false); portableTouchGesture = true; beginPortableTouch(e, 0); return true;
+      }
       if (runtimeTouchGesture) return handleRuntimeTouch(e);
       if (e.getActionMasked() == MotionEvent.ACTION_DOWN && canBeginRuntimeTouch(touchKeyAt(x, y))) {
         cancelHold(false); runtimeTouchGesture = true; beginRuntimeTouch(e, 0); return true;

@@ -77,6 +77,10 @@ public class HandsetModelTest {
   @Test
   public void ultraRetainsItsOriginalHitTestingBoundsAndPowerBehavior() {
     HandsetModel ultra = HandsetModel.ULTRA;
+    for (String key : new String[] {"2", "5", "8"}) {
+      for (float[] v : new float[][] {{96, 1349}, {305, 1390}, {311, 1490}, {530, 1590}, {755, 1690}})
+        assertEquals("", ultra.keyAt(v[0], v[1]));
+    }
     assertEquals("POWER", ultra.keyAt(400, 1180));
     assertEquals("OK", ultra.keyAt(174, 1188));
     assertEquals("UP", ultra.keyAt(174, 1070));
@@ -91,13 +95,43 @@ public class HandsetModelTest {
     assertArrayEquals(new float[] {28, 418, 94, 660}, ultra.keyBounds("SOFT_LEFT", 0, 0), 0f);
     assertArrayEquals(new float[] {24, 667, 94, 878}, ultra.keyBounds("MENU", 55, 770), 0f);
     assertArrayEquals(new float[] {565, 1142, 640, 1230}, ultra.keyBounds("MENU", 600, 1180), 0f);
-    assertArrayEquals(new float[] {97, 1344, 307, 1442}, ultra.keyBounds("1", 0, 0), 0f);
+    assertArrayEquals(new float[] {98, 1352, 302, 1438}, ultra.keyBounds("1", 0, 0), 0f);
+    assertEquals("", ultra.keyAt(300, 1068));
+    assertEquals("", ultra.keyAt(52, 1308));
+    assertEquals("", ultra.keyAt(110, 1446));
+    assertArrayEquals(new float[] {316, 1452, 527, 1538}, ultra.keyBounds("5", 0, 0), 0f);
     assertFalse(ultra.usesEndAsPower());
-    assertEquals(0f, ultra.directionPadRadius(), 0f);
+    assertEquals(126f, ultra.directionPadRadius(), 0f);
     for (String direction : DIRECTIONS) {
-      assertFalse(ultra.wholePadFeedback(direction));
-      assertArrayEquals(ultra.keyBounds(direction, 0, 0), ultra.feedbackBounds(direction, 0, 0), 0f);
+      assertTrue(ultra.wholePadFeedback(direction));
+      assertArrayEquals(new float[] {48, 1062, 300, 1310}, ultra.feedbackBounds(direction, 0, 0), 0f);
     }
+  }
+
+  @Test
+  public void ultraRightSideRoundKeysUseCircularPressFeedback() {
+    HandsetModel ultra = HandsetModel.ULTRA;
+    String[] keys = {"MENU", "CAMERA", "PROFILE", "MEDIA"};
+    float[] xs = {600, 675, 752, 678};
+    float[] ys = {1180, 1112, 1186, 1260};
+    float[][] expected = {
+        {561, 1148, 644, 1230}, {638, 1074, 717, 1152},
+        {709, 1148, 791, 1230}, {637, 1224, 718, 1300}
+    };
+    for (int i = 0; i < keys.length; i++) {
+      assertTrue(keys[i], ultra.roundFeedbackControl(keys[i], xs[i]));
+      float[] bounds = ultra.feedbackBounds(keys[i], xs[i], ys[i]);
+      assertArrayEquals(keys[i], expected[i], bounds, 0f);
+      float[] outline = ultra.feedbackOutline(keys[i], xs[i], ys[i]);
+      assertEquals(keys[i], 32, outline.length);
+      float cx = (bounds[0] + bounds[2]) / 2, cy = (bounds[1] + bounds[3]) / 2;
+      float rx = (bounds[2] - bounds[0]) / 2, ry = (bounds[3] - bounds[1]) / 2;
+      for (int p = 0; p < outline.length; p += 2) {
+        float dx = (outline[p] - cx) / rx, dy = (outline[p + 1] - cy) / ry;
+        assertEquals(keys[i], 1f, dx * dx + dy * dy, 0.0001f);
+      }
+    }
+    assertEquals(0, ultra.feedbackOutline("MENU", 55, 770).length);
   }
 
   @Test

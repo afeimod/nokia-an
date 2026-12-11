@@ -7,10 +7,12 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 /** Copies validated first-generation card trees into the QD E: drive without replacing user data. */
 final class NgageCardInstaller {
@@ -28,6 +30,77 @@ final class NgageCardInstaller {
   /** The guest filesystem is case-insensitive even when the Android filesystem is not. */
   static File appsDirectory(File drive) throws IOException {
     return resolve(drive, "system/apps");
+  }
+
+  /**
+   * Enumerates only the fixed legacy application directory, matching UID headers rather than a
+   * caption or folder name. AIF-only remnants remain identifiable after an old native uninstall
+   * removed the executable and package registry. APP-only entries require an E32 signature/CRC.
+   */
+  static List<File> applicationDirectories(File drives, Set<Long> appUids) throws IOException {
+    List<File> result = new ArrayList<>();
+    Set<Long> found = new LinkedHashSet<>();
+    int count = 0;
+    for (char letter : new char[] {'c', 'd', 'e'}) {
+      File apps = appsDirectory(SafeStoragePaths.child(drives, new File(drives, String.valueOf(letter))));
+      if (!apps.exists()) continue;
+      if (!apps.isDirectory()) throw new IOException("旧版应用注册路径不是目录");
+      File[] directories = apps.listFiles();
+      if (directories == null) throw new IOException("无法读取旧版应用注册目录");
+      for (File directory : directories) {
+        if (++count > InstallPackagePolicy.MAX_ARCHIVE_ENTRIES) throw new IOException("旧版应用数量超过限制");
+        SafeStoragePaths.child(apps, directory);
+        if (!directory.isDirectory()) continue;
+        Set<Long> uids = applicationUids(directory);
+        boolean selected = false;
+        for (Long uid : uids) if (appUids.contains(uid)) selected = true;
+        if (!selected) continue;
+        if (!appUids.containsAll(uids)) throw new IOException("应用目录包含其他应用，不能整体卸载");
+        for (Long uid : uids) if (!found.add(uid)) throw new IOException("同一应用 UID 对应多个目录，无法安全卸载");
+        result.add(directory);
+      }
+    }
+    return result;
+  }
+
+  private static Set<Long> applicationUids(File directory) throws IOException {
+    Set<Long> result = new LinkedHashSet<>();
+    File[] files = directory.listFiles();
+    if (files == null || files.length > InstallPackagePolicy.MAX_ARCHIVE_ENTRIES)
+      throw new IOException("无法读取旧版应用目录或文件数量超过限制");
+    for (File file : files) {
+      String name = file.getName().toLowerCase(Locale.ROOT);
+      if (!(name.endsWith(".aif") || name.endsWith(".app"))) continue;
+      SafeStoragePaths.child(directory, file);
+      if (!file.isFile()) continue;
+      long uid = applicationUid(file, name.endsWith(".aif"));
+      if (uid > 0) result.add(uid);
+    }
+    return result;
+  }
+
+  static long applicationUid(File file, boolean aif) throws IOException {
+    int length = aif ? 12 : 20;
+    if (file.length() < length) return -1;
+    byte[] header = new byte[length];
+    try (InputStream input = new FileInputStream(file)) {
+      int at = 0, n;
+      while (at < length && (n = input.read(header, at, length - at)) > 0) at += n;
+      if (at < length) return -1;
+    }
+    if (aif) return legacyUid(header);
+    return SisPackageRegistry.executableUidFromHeader(header);
+  }
+
+  static long legacyUid(byte[] header) {
+    if (header == null || header.length < 12 || word(header, 0) != 0x10000037
+        || word(header, 4) != 0x10003a38) return -1;
+    return word(header, 8) & 0xffffffffL;
+  }
+
+  private static int word(byte[] bytes, int at) {
+    return (bytes[at] & 255) | ((bytes[at + 1] & 255) << 8)
+        | ((bytes[at + 2] & 255) << 16) | ((bytes[at + 3] & 255) << 24);
   }
 
   static void install(File source, File driveE) throws IOException {
@@ -146,7 +219,7 @@ final class NgageCardInstaller {
   }
 
   /** Use a unique existing case-insensitive spelling; ambiguity and symlinks always fail. */
-  private static File resolve(File base, String path) throws IOException {
+  static File resolve(File base, String path) throws IOException {
     base = SafeStoragePaths.normalize(base);
     File current = base;
     for (String part : path.split("/")) {

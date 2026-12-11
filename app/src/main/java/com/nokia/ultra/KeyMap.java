@@ -19,9 +19,12 @@ final class KeyMap {
         if(x>=565&&x<=640&&y>=1142&&y<=1230) return "MENU";
         if(x>=711&&x<=794&&y>=1142&&y<=1230) return "PROFILE";
         if(x>=632&&x<=723&&y>=1225&&y<=1302) return "MEDIA";
-        if(x>=95&&x<=752&&y>=1342&&y<=1746) {
-            int col=x<309?0:x<538?1:2;
-            int row=y<1444?0:y<1545?1:y<1644?2:3;
+        if(x>=96&&x<754&&y>=1350&&y<1747) {
+            int col=x<311?0:x<535?1:2;
+            int row=y<1445?0:y<1545?1:y<1648?2:3;
+            float[] left={96,314,539},right={304,529,754};
+            float[] top={1350,1450,1550,1651},bottom={1440,1540,1640,1747};
+            if(x<left[col]||x>=right[col]||y<top[row]||y>=bottom[row]) return "";
             return new String[][]{{"1","2","3"},{"4","5","6"},{"7","8","9"},{"*","0","#"}}[row][col];
         }
         return "";

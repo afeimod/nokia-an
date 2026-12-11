@@ -116,6 +116,7 @@ final class BrowserKeyMapping {
       case KeyEvent.KEYCODE_MENU: return "MENU";
       case KeyEvent.KEYCODE_POWER: return "POWER";
       case KeyEvent.KEYCODE_CAMERA: return "CAMERA";
+      case KeyEvent.KEYCODE_SETTINGS: return "PROFILE";
       case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE: return "MEDIA";
       case KeyEvent.KEYCODE_MEDIA_PREVIOUS: return "MEDIA_PREVIOUS";
       case KeyEvent.KEYCODE_MEDIA_NEXT: return "MEDIA_NEXT";

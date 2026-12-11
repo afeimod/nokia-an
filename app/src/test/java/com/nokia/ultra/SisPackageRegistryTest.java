@@ -255,13 +255,45 @@ public final class SisPackageRegistryTest {
     File root = temporary.newFolder();
     for (String target : new String[] {
         "../game.exe", "/tmp/game.exe", "c:game.exe", "c:/../game.exe", "c:/sys/../game.exe",
-        "c:/sys/./game.exe", "c://sys/bin/game.exe", "c:/sys/bin/", "c:/sys/bin/game?.exe",
-        "c:/sys/bin/game\u0000.exe", "c:/sys/bin/游.exe", "c:/sys:bin/game.exe", "c:/..hidden/game.exe"
+        "c:/sys/../game.exe", "c://sys/bin/game.exe", "c:/sys/bin/",
+        "c:/sys/bin/game\u0000.exe"
     }) {
       Fixture fixture = new Fixture(PACKAGE, 0, "Unsafe", desc(target, APP));
       store(root, fixture);
       expectFailure(() -> inspect(root, APP, fixture));
     }
+  }
+
+  @Test public void ignoresRomTargetsBeforeWritablePathValidationLikeEkaUninstaller() throws Exception {
+    File root = temporary.newFolder();
+    Fixture fixture = new Fixture(PACKAGE, 0, "User package",
+        desc("c:/sys/bin/game.exe", APP),
+        desc("z:\\resource\\\\nsmlemaildatastoreformat.r*", 0));
+    store(root, fixture);
+    File rom = new File(root, "data/drives/z/resource/nsmlemaildatastoreformat.r*");
+    write(rom, new byte[] {9});
+    SisPackageRegistry.Plan plan = inspect(root, APP, fixture);
+    assertEquals(1, plan.packages.size());
+    assertEquals(PACKAGE, plan.packages.get(0).uid);
+    Files.delete(registryFile(root, fixture).toPath());
+    plan.completeRemoval(new String[0]);
+    assertTrue("read-only ROM resource remains untouched", rom.isFile());
+  }
+
+  @Test public void acceptsAndCanonicalizesDotComponentsAsTheGuestFilesystemDoes() throws Exception {
+    File root = temporary.newFolder();
+    Fixture fixture = new Fixture(PACKAGE, 0, "Dot component", desc("c:/system/./apps/game.exe", APP));
+    store(root, fixture);
+    SisPackageRegistry.Plan plan = inspect(root, APP, fixture);
+    assertEquals(PACKAGE, plan.packages.get(0).uid);
+    assertEquals(1, plan.packages.size());
+  }
+
+  @Test public void acceptsSymbianLegalPunctuationInInstalledTargetNames() throws Exception {
+    File root = temporary.newFolder();
+    Fixture fixture = new Fixture(PACKAGE, 0, "Punctuation", desc("c:/sys/bin/Game ?!*+@()[],;=.exe", APP));
+    store(root, fixture);
+    assertEquals(PACKAGE, inspect(root, APP, fixture).packages.get(0).uid);
   }
 
   @Test public void rejectsSymlinkEscapeAndCaseAmbiguityForListedFallback() throws Exception {
@@ -457,6 +489,204 @@ public final class SisPackageRegistryTest {
     store(root, owner);
     store(root, rom);
     expectFailure(() -> inspect(root, APP, owner));
+  }
+
+  @Test public void cardUninstallUsesUidNotCaptionAndRemovesWholeMixedCaseDirectory() throws Exception {
+    File root = temporary.newFolder();
+    File game = new File(root, "data/drives/e/sYsTeM/aPpS/6R48");
+    File aif = new File(game, "6r48.AIF");
+    write(aif, aif(APP));
+    write(new File(game, "6R48.APP"), new byte[] {1});
+    write(new File(game, "save/score.dat"), new byte[] {2});
+    File sibling = new File(root, "data/drives/e/sYsTeM/aPpS/Other/Other.AIF");
+    File library = new File(root, "data/drives/e/sYsTeM/libs/shared.dll");
+    File rom = new File(root, "data/drives/z/rh-29/System/Apps/Game/Game.AIF");
+    write(sibling, aif(OTHER_APP)); write(library, new byte[] {3}); write(rom, aif(APP));
+    SisPackageRegistry.Plan plan = removal(root, APP);
+    assertTrue(plan.packages.isEmpty());
+    assertEquals(Collections.singleton(unsigned(APP)), plan.ownedAppUids);
+    expectFailure(plan::verifyRemoved);
+    plan.completeRemoval(new String[0]);
+    plan.verifyRemoved();
+    assertFalse(game.exists());
+    assertTrue(sibling.isFile()); assertTrue(library.isFile()); assertTrue(rom.isFile());
+  }
+
+  @Test public void orphanedAifRemnantCanBeRemovedAfterOldUninstallDeletedAppAndRegistry() throws Exception {
+    File root = temporary.newFolder();
+    File aif = new File(root, "data/drives/e/System/Apps/RandomFolder/RandomFolder.aif");
+    write(aif, aif(APP));
+    SisPackageRegistry.Plan plan = removal(root, APP);
+    plan.completeRemoval(new String[0]);
+    assertFalse(aif.getParentFile().exists());
+  }
+
+  @Test public void appOnlyFallbackRequiresValidatedE32UidAndNeverUsesTheDirectoryName() throws Exception {
+    File root = temporary.newFolder();
+    File app = new File(root, "data/drives/e/System/Apps/unrelated-name/entry.APP");
+    byte[] bytes = executable(0x10000079, APP);
+    bytes[12] ^= 1;
+    write(app, bytes);
+    expectFailure(() -> removal(root, APP));
+    write(app, executable(0x10000079, OTHER_APP));
+    expectFailure(() -> removal(root, APP));
+    write(app, executable(0x10000079, APP));
+    removal(root, APP).completeRemoval(new String[0]);
+    assertFalse(app.getParentFile().exists());
+  }
+
+  @Test public void duplicateUidDirectoriesAndMultipleAppUidsInOneDirectoryRefuseBeforeDeletion() throws Exception {
+    File root = temporary.newFolder();
+    File first = new File(root, "data/drives/c/system/apps/First/First.aif");
+    File second = new File(root, "data/drives/e/system/apps/Second/Second.aif");
+    write(first, aif(APP)); write(second, aif(APP));
+    expectFailure(() -> removal(root, APP));
+    assertTrue(first.isFile()); assertTrue(second.isFile());
+    Files.delete(second.toPath());
+    File shared = new File(first.getParentFile(), "Other.aif");
+    write(shared, aif(OTHER_APP));
+    expectFailure(() -> removal(root, APP));
+    assertTrue(first.isFile()); assertTrue(shared.isFile());
+  }
+
+  @Test public void fallbackRefusesSharedPackageFilesAndNonremovableOwners() throws Exception {
+    File root = temporary.newFolder();
+    File aif = new File(root, "data/drives/e/system/apps/Game/Game.aif");
+    write(aif, aif(APP));
+    Fixture other = new Fixture(PACKAGE, 0, "Shared", desc("e:/system/apps/game/shared.dat", 0));
+    other.removable = false;
+    store(root, other);
+    expectFailure(() -> removal(root, APP));
+    other.files = new Desc[] {desc("e:/sys/bin/owner.exe", APP)};
+    store(root, other);
+    expectFailure(() -> removal(root, APP));
+    assertTrue(aif.isFile());
+  }
+
+  @Test public void preflightsWholeApplicationTreeBeforeNativeCallIncludingInternalSymlinks() throws Exception {
+    File root = temporary.newFolder();
+    File aif = new File(root, "data/drives/e/system/apps/Game/Game.aif");
+    write(aif, aif(APP));
+    File outside = temporary.newFile();
+    Files.createSymbolicLink(new File(aif.getParentFile(), "save-link").toPath(), outside.toPath());
+    expectFailure(() -> removal(root, APP));
+    assertTrue(aif.isFile()); assertTrue(outside.isFile());
+  }
+
+  @Test public void javaCompletionCleansPinnedCoreLeftoversAndUidMatchedRegistrations() throws Exception {
+    File root = temporary.newFolder();
+    Fixture owner = new Fixture(PACKAGE, 0, "Legacy package",
+        new Desc("e:/system/apps/game/game.app", 0, 0),
+        new Desc("e:/data/filenull.dat", 0, 8));
+    store(root, owner);
+    File app = new File(root, "data/drives/e/System/Apps/Game/Game.APP");
+    File save = new File(app.getParentFile(), "Save/score.dat");
+    File filenull = new File(root, "data/drives/e/data/filenull.dat");
+    File registration = new File(root, "data/drives/c/Private/10003a3f/Import/Apps/different-name.RSC");
+    File otherRegistration = new File(registration.getParentFile(), "other.R31");
+    write(app, executable(0x10000079, APP));
+    write(new File(app.getParentFile(), "Game.AIF"), aif(APP)); write(save, new byte[] {3});
+    write(filenull, new byte[] {4}); write(registration, rsc(APP));
+    write(otherRegistration, rsc(OTHER_APP));
+    SisPackageRegistry.Plan plan = inspect(root, APP, owner);
+    // Simulate the pinned void JNI removing ONLY its package registration.
+    Files.delete(registryFile(root, owner).toPath());
+    plan.completeRemoval(new String[0]);
+    assertFalse(app.getParentFile().exists()); assertFalse(filenull.exists());
+    assertFalse(registration.exists()); assertTrue(otherRegistration.isFile());
+    plan.verifyRemoved();
+  }
+
+  @Test public void completionRequiresNativeAndDiskRegistryDisappearanceBeforeAnyJavaDeletion() throws Exception {
+    File root = temporary.newFolder();
+    Fixture owner = basic(); store(root, owner);
+    File exe = new File(root, "data/drives/c/sys/bin/game.exe");
+    write(exe, executable(0x1000007a, APP));
+    SisPackageRegistry.Plan plan = inspect(root, APP, owner);
+    expectFailure(() -> plan.completeRemoval(triples(owner)));
+    expectFailure(() -> plan.completeRemoval(new String[0]));
+    expectFailure(() -> plan.completeRemoval(new String[] {"bad"}));
+    assertTrue(exe.isFile());
+    Files.delete(registryFile(root, owner).toPath());
+    plan.completeRemoval(new String[0]);
+    assertFalse(exe.exists());
+  }
+
+  @Test public void completionRechecksSymlinksIntroducedAfterInspectionBeforeDeletingAnyTarget() throws Exception {
+    File root = temporary.newFolder(); Fixture owner = basic(); store(root, owner);
+    File exe = new File(root, "data/drives/c/sys/bin/game.exe");
+    write(exe, executable(0x1000007a, APP));
+    File registration = new File(root, "data/drives/c/private/10003a3f/apps/game.rsc");
+    write(registration, rsc(APP));
+    SisPackageRegistry.Plan plan = inspect(root, APP, owner);
+    Files.delete(registryFile(root, owner).toPath());
+    Files.delete(registration.toPath());
+    File outside = temporary.newFile();
+    Files.createSymbolicLink(registration.toPath(), outside.toPath());
+    expectFailure(() -> plan.completeRemoval(new String[0]));
+    assertTrue(exe.isFile()); assertTrue(outside.isFile());
+  }
+
+  @Test public void readOnlyPlanNeverReinterpretsRomOnlyAifAsAnUninstallableDirectory() throws Exception {
+    File root = temporary.newFolder();
+    File rom = new File(root, "data/drives/z/rh-29/system/apps/Game/Game.aif");
+    write(rom, aif(APP));
+    expectFailure(() -> removal(root, APP));
+    assertTrue(rom.isFile());
+  }
+
+  @Test public void listedTargetsCannotBeDirectoriesOrLinksEvenToAnotherOwnedDrive() throws Exception {
+    File root = temporary.newFolder(); Fixture owner = basic(); store(root, owner);
+    File exe = new File(root, "data/drives/c/sys/bin/game.exe");
+    assertTrue(exe.mkdirs());
+    expectFailure(() -> inspect(root, APP, owner));
+    Files.delete(exe.toPath());
+    File other = new File(root, "data/drives/e/user-data"); write(other, new byte[] {1});
+    Files.createSymbolicLink(exe.toPath(), other.toPath());
+    expectFailure(() -> inspect(root, APP, owner));
+    assertTrue(other.isFile());
+  }
+
+  @Test public void javaCompletionRemovesExclusivePrivateSidTreesThatNativeLeftBehind() throws Exception {
+    File root = temporary.newFolder(); Fixture owner = basic(); store(root, owner);
+    File saveC = new File(root, String.format(Locale.ROOT, "data/drives/c/private/%08x/save.dat", APP));
+    File saveE = new File(root, String.format(Locale.ROOT, "data/drives/e/Private/%08X/sub/settings", APP));
+    File other = new File(root, String.format(Locale.ROOT, "data/drives/e/Private/%08x/keep.dat", OTHER_APP));
+    write(saveC, new byte[] {1}); write(saveE, new byte[] {2}); write(other, new byte[] {3});
+    SisPackageRegistry.Plan plan = inspect(root, APP, owner);
+    Files.delete(registryFile(root, owner).toPath());
+    expectFailure(plan::verifyRemoved);
+    plan.completeRemoval(new String[0]);
+    assertFalse(saveC.getParentFile().exists());
+    assertFalse(saveE.getParentFile().getParentFile().exists());
+    assertTrue(other.isFile());
+  }
+
+  @Test public void javaCompletionPreservesPrivateDataOwnedBySameNameRomExecutable() throws Exception {
+    File root = temporary.newFolder(); Fixture owner = basic(); store(root, owner);
+    File save = new File(root, String.format(Locale.ROOT, "data/drives/c/private/%08x/save.dat", APP));
+    File rom = new File(root, "data/drives/z/rm-409/sys/bin/game.exe");
+    write(save, new byte[] {1}); write(rom, executable(0x1000007a, APP));
+    SisPackageRegistry.Plan plan = inspect(root, APP, owner);
+    Files.delete(registryFile(root, owner).toPath());
+    plan.completeRemoval(new String[0]);
+    assertTrue(save.isFile()); assertTrue(rom.isFile());
+  }
+
+  private static SisPackageRegistry.Plan removal(File root, int uid, Fixture... fixtures) throws IOException {
+    return SisPackageRegistry.inspectRemovalDrives(new File(root, "data/drives"), uid, triples(fixtures));
+  }
+
+  private static byte[] aif(int uid) {
+    byte[] header = new byte[12];
+    putInt(header, 0, 0x10000037); putInt(header, 4, 0x10003a38); putInt(header, 8, uid);
+    return header;
+  }
+
+  private static byte[] rsc(int uid) {
+    byte[] header = new byte[12];
+    header[0] = 0x6b; header[1] = 0x4a; putInt(header, 8, uid);
+    return header;
   }
 
   private static Fixture basic() {

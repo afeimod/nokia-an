@@ -1,0 +1,38 @@
+plugins { id 'com.android.library' }
+
+def sourceNativeBuild = (project.findProperty('sourceNativeBuild') ?: 'false').toString().toBoolean()
+
+def stagedNativeCoreNames = ['libnescore.so', 'libsnescore.so', 'libgbacore.so', 'libgenesicore.so', 'libpcecore.so']
+
+android {
+    namespace 'com.nokia.ultra.consolecore'
+    compileSdk 35
+    defaultConfig {
+        minSdk 23
+        ndk { abiFilters 'arm64-v8a', 'armeabi-v7a' }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    if (sourceNativeBuild) {
+        sourceSets {
+            main {
+                jniLibs {
+                    excludes += stagedNativeCoreNames.collect { "**/$it" }
+                }
+            }
+        }
+        defaultConfig {
+            externalNativeBuild { cmake { cppFlags '-std=c++17' } }
+        }
+        externalNativeBuild {
+            cmake { path 'src/main/cpp/CMakeLists.txt'; version '3.22.1' }
+        }
+    }
+    packaging { jniLibs { useLegacyPackaging = false } }
+}
+
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+}

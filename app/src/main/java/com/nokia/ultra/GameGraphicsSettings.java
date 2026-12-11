@@ -41,6 +41,21 @@ public final class GameGraphicsSettings {
     preferences.edit().putInt(key(javaGame, "upscale"), GameGraphicsPolicy.normalizeUpscale(scale)).apply();
   }
 
+  public int getJavaInternalWidth() { return readDimension("java_internal_width", 240); }
+  public int getJavaInternalHeight() { return readDimension("java_internal_height", 320); }
+  public void setJavaInternalSize(int width, int height) {
+    JavaResolutionPolicy.validateSize(width, height);
+    preferences.edit().putInt("java_internal_width", width)
+        .putInt("java_internal_height", height).apply();
+  }
+  private int readDimension(String key, int fallback) {
+    try { return dimension(preferences.getInt(key, fallback), fallback); }
+    catch (ClassCastException malformed) { return fallback; }
+  }
+  private static int dimension(int value, int fallback) {
+    return JavaResolutionPolicy.isValidDimension(value) ? value : fallback;
+  }
+
   public String getMrpFilter() {
     try {
       return GameGraphicsPolicy.normalizeFilter(preferences.getString("mrp_filter", "nearest"));

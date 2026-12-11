@@ -1,0 +1,154 @@
+{
+  "source": "/root/nokia/modules/wie-core/build/wipi-source/wie_wipi_c/src/api/graphics/pixel_op.rs",
+  "source_sha256": "6d32d58f0f80db1a858e7f20531ac2e9ff46324889054284b346e0f17c60f0b1",
+  "alpha_domain": [
+    0,
+    256
+  ],
+  "pair_checks": 32896,
+  "channel_delta_domain": [
+    -63,
+    63
+  ],
+  "probe_count": 22,
+  "probes": [
+    [
+      "0x07e0",
+      "0x0000"
+    ],
+    [
+      "0x07e1",
+      "0x0001"
+    ],
+    [
+      "0x0000",
+      "0x07e0"
+    ],
+    [
+      "0x0001",
+      "0x07e1"
+    ],
+    [
+      "0x0000",
+      "0x07c0"
+    ],
+    [
+      "0x0001",
+      "0x07c1"
+    ],
+    [
+      "0x0780",
+      "0x0000"
+    ],
+    [
+      "0x0781",
+      "0x0001"
+    ],
+    [
+      "0x0000",
+      "0x0620"
+    ],
+    [
+      "0x0001",
+      "0x0621"
+    ],
+    [
+      "0x0000",
+      "0x0700"
+    ],
+    [
+      "0x0001",
+      "0x0701"
+    ],
+    [
+      "0x0000",
+      "0x0460"
+    ],
+    [
+      "0x0001",
+      "0x0461"
+    ],
+    [
+      "0x0000",
+      "0x0640"
+    ],
+    [
+      "0x0001",
+      "0x0641"
+    ],
+    [
+      "0x0000",
+      "0x05a0"
+    ],
+    [
+      "0x0001",
+      "0x05a1"
+    ],
+    [
+      "0x0000",
+      "0x0580"
+    ],
+    [
+      "0x0001",
+      "0x0581"
+    ],
+    [
+      "0x0000",
+      "0x04e0"
+    ],
+    [
+      "0x0001",
+      "0x04e1"
+    ]
+  ],
+  "all_channel_equivalence_classes": 247,
+  "probe_classes": 247,
+  "source_first_probe_classes": 247,
+  "old_two_probe_classes": 89,
+  "equivalent_alpha_groups": [
+    [
+      1,
+      2,
+      3,
+      4
+    ],
+    [
+      84,
+      85
+    ],
+    [
+      126,
+      127
+    ],
+    [
+      129,
+      130
+    ],
+    [
+      171,
+      172
+    ],
+    [
+      252,
+      253,
+      254,
+      255
+    ]
+  ],
+  "no_key_partition_proof": "PASS",
+  "key_on_probe_cases": 26,
+  "key_on_probe_coverage": "PASS",
+  "key_on_probe_counterexamples": [],
+  "old_pair_witness": {
+    "alpha128": [
+      "0x7bef",
+      "0x7bef"
+    ],
+    "alpha129": [
+      "0x7bef",
+      "0x7bef"
+    ],
+    "draw_green60_over_black128": "0x03c0",
+    "draw_green60_over_black129": "0x03a0"
+  }
+}

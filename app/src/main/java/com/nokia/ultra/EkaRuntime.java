@@ -176,6 +176,47 @@ public final class EkaRuntime {
     return SisPackageRegistry.inspectDrives(driveRoot('c').getParentFile(), uid, packages);
   }
 
+  /**
+   * Removes one verified installed application/package on the serialized runtime worker. The
+   * caller must first confirm that no guest game is running. Uses only pinned JNI methods and a
+   * preflighted Java completion for files/registrations older native cores leave behind.
+   * Returns all removed application UIDs for clearing launcher icons and shortcuts.
+   */
+  public synchronized Set<Long> uninstallApp(int appUid) throws IOException {
+    requireInitialized();
+    refreshInstalledAppsWhenIdle(true);
+    SisPackageRegistry.Plan plan = SisPackageRegistry.inspectRemovalDrives(
+        driveRoot('c').getParentFile(), appUid, Emulator.getPackages());
+    installedAppsRefresh.installationAttempted();
+    Throwable removalFailure = null;
+    try {
+      for (SisPackageRegistry.Package installed : plan.packages)
+        Emulator.uninstallPackage(installed.uid, installed.index);
+      plan.completeRemoval(Emulator.getPackages());
+      Set<Long> observed = readObservedUids();
+      observed.removeAll(plan.ownedAppUids);
+      writeObservedUids(observed);
+    } catch (IOException | RuntimeException | LinkageError error) {
+      removalFailure = error;
+      throw error;
+    } finally {
+      try {
+        // Native is void and may have partly changed files even when Java verification fails.
+        // A failed reset leaves InstalledAppsRefresh pending so the next idle retry can recover.
+        refreshInstalledAppsWhenIdle(true);
+      } catch (IOException | RuntimeException | LinkageError error) {
+        if (removalFailure != null) removalFailure.addSuppressed(error);
+        else throw error;
+      }
+    }
+    // Do not trust the old Apparc snapshot. Re-enumeration happens only after a successful reset.
+    for (App remaining : apps()) {
+      if (plan.ownedAppUids.contains(remaining.unsignedUid()))
+        throw new IOException("应用注册图标仍在，未确认卸载完成：" + remaining.title);
+    }
+    return plan.ownedAppUids;
+  }
+
   /** Returns the emulator root; it is {@code files/eka}. */
   public File getRoot() {
     return root;
@@ -886,11 +927,7 @@ public final class EkaRuntime {
   }
 
   static long legacyRegistrationUidFromHeader(byte[] header) {
-    if (header == null || header.length < 12 || (header[0] & 255) != 0x37
-        || (header[3] & 255) != 0x10 || (header[4] & 255) != 0x38
-        || (header[5] & 255) != 0x3a || (header[7] & 255) != 0x10) return -1;
-    return (header[8] & 255L) | ((header[9] & 255L) << 8)
-        | ((header[10] & 255L) << 16) | ((header[11] & 255L) << 24);
+    return NgageCardInstaller.legacyUid(header);
   }
 
   private void collectRsc(File directory, Set<Long> target) throws IOException {
@@ -957,14 +994,7 @@ public final class EkaRuntime {
   }
 
   static long registrationUidFromHeader(byte[] header) {
-    if (header == null
-        || header.length < 12
-        || (header[0] & 0xff) != 0x6b
-        || (header[1] & 0xff) != 0x4a) return -1;
-    return (header[8] & 0xffL)
-        | ((header[9] & 0xffL) << 8)
-        | ((header[10] & 0xffL) << 16)
-        | ((header[11] & 0xffL) << 24);
+    return SisPackageRegistry.registrationUidFromHeader(header);
   }
 
   static boolean hideRomRegistration(long uid, Set<Long> romUids, Set<Long> userUids) {

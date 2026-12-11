@@ -135,21 +135,22 @@ public class Canvas {
  __SURFACE__
  __SIZE__
  __SOFTWARE__
+ __BITMAP_FILTER__
  __X__
  __Y__
  final class SoftBar {final RectF bounds=new RectF();float textScale=1;void resize(){bounds.set(0,0,0,0);}void closeMenu(){}}
- static class Settings{int graphicsMode=2,screenBackgroundColor=0,screenPadding=0,screenWidth=176,screenHeight=208,screenScaleRatio=100,screenScaleType=1,screenGravity=2;}
+ static class Settings{boolean screenFilter;int graphicsMode=2,screenBackgroundColor=0,screenPadding=0,screenWidth=176,screenHeight=208,screenScaleRatio=100,screenScaleType=1,screenGravity=2;}
  static class ContextHolder{static VirtualKeyboard getVk(){return null;}}static class VirtualKeyboard{boolean isPhone(){return false;}float getPhoneKeyboardHeight(int w,int h){return 0;}}
  static class SkinLayer{static SkinLayer getInstance(){return null;}boolean hasDisplayFrame(){return false;}void resize(RectF r,int x,int y,int w,int h){}}
  static class Image{int w,h;static class RenderBitmap{void prepareToDraw(){}}RenderBitmap getRenderBitmap(){return new RenderBitmap();}static Image createImage(int w,int h){Image i=new Image();i.w=w;i.h=h;return i;}int getWidth(){return w;}int getHeight(){return h;}void setSize(int w,int h){this.w=w;this.h=h;}}
- static class CanvasWrapper{android.graphics.Canvas target;void bind(android.graphics.Canvas c){target=c;}void clear(int c){}void drawImage(Image i,RectF r){target.lastFloat=new RectF();target.lastFloat.set(r.left,r.top,r.right,r.bottom);}float getTextHeight(){return 10;}}
+ static class CanvasWrapper{android.graphics.Canvas target;void setFilterBitmap(boolean filter){}void bind(android.graphics.Canvas c){target=c;}void clear(int c){}void drawImage(Image i,RectF r){target.lastFloat=new RectF();target.lastFloat.set(r.left,r.top,r.right,r.bottom);}float getTextHeight(){return 10;}}
  static class Handler{final ArrayDeque<Runnable> work=new ArrayDeque<>();void post(Runnable r){work.add(r);}void drain(){while(!work.isEmpty())work.remove().run();}}
  final class Renderer {final FloatBuffer vbo=FloatBuffer.allocate(16);int viewportWidth,viewportHeight;Program program;void glViewport(int x,int y,int w,int h){if(w!=innerView.holder.width||h!=innerView.holder.height)throw new AssertionError("actual GL surface viewport");}void glScissor(int x,int y,int w,int h){}void glUniform2f(int n,float x,float y){}
  __QUAD__
  __GLSURFACE__
  }static class GL10{}static class Program{int uPixelDelta=-1;}
 }
-''', HIDE=block(canvas, 'public void doHideNotify()'), SHOW=block(canvas, 'public void doShowNotify()'), CHECKSIZE=block(canvas, 'private boolean checkSizeChanged()'), DISPLAY_SIZE=block(canvas, 'private void updateDisplaySize(int newWidth, int newHeight)'), STRETCH=block(canvas, 'public static void setPresentationStretch(boolean stretch)'), AXES=block(canvas, 'public static void setHostPresentationPixelScale(float sx, float sy)'), SURFACE=block(canvas, 'private void updatePresentationSurfaceSize()'), SIZE=block(canvas, 'public void updateSize()'), SOFTWARE=block(canvas, 'public void onDraw(android.graphics.Canvas canvas)'), X=block(canvas, 'private int convertPointerX(float x)'), Y=block(canvas, 'private int convertPointerY(float y)'), QUAD=block(canvas, 'public void updateSize(float gl, float gt, float gr, float gb, float th, float tw)'), GLSURFACE=block(canvas, 'public void onSurfaceChanged(GL10 gl, int width, int height)'))
+''', HIDE=block(canvas, 'public void doHideNotify()'), SHOW=block(canvas, 'public void doShowNotify()'), CHECKSIZE=block(canvas, 'private boolean checkSizeChanged()'), DISPLAY_SIZE=block(canvas, 'private void updateDisplaySize(int newWidth, int newHeight)'), STRETCH=block(canvas, 'public static void setPresentationStretch(boolean stretch)'), AXES=block(canvas, 'public static void setHostPresentationPixelScale(float sx, float sy)'), SURFACE=block(canvas, 'private void updatePresentationSurfaceSize()'), SIZE=block(canvas, 'public void updateSize()'), SOFTWARE=block(canvas, 'public void onDraw(android.graphics.Canvas canvas)'), BITMAP_FILTER=block(canvas, 'private boolean presentationBitmapFilter()'), X=block(canvas, 'private int convertPointerX(float x)'), Y=block(canvas, 'private int convertPointerY(float y)'), QUAD=block(canvas, 'public void updateSize(float gl, float gt, float gr, float gb, float th, float tw)'), GLSURFACE=block(canvas, 'public void onSurfaceChanged(GL10 gl, int width, int height)'))
 measure = block(block(main, 'private void startJava(String path, String name)'), 'protected void onMeasure(int widthSpec, int heightSpec)')
 main_methods = '\n'.join(block(main, signature) for signature in ['private void javaAspectOptions()', 'private void mrpAspectOptions(boolean floating)', 'private String applyLiveMrpGraphics()', 'private String applyLiveGameGraphics(boolean javaGame)'])
 sources['com/nokia/ultra/LcdStretchHarness.java'] = replace(r'''package com.nokia.ultra;
@@ -159,6 +160,8 @@ public class LcdStretchHarness extends Context {
  int lcdRotation;final Handset handset=new Handset();final Shell shell=new Shell();boolean javaRunning=true,nativeRunning,nativeLaunchReady,nativeAttached;Native nativePresentation;final Eka eka=new Eka();MrpGameView mrpGame;RowAction click;
  static class Handset{float lcdWidth=352,lcdHeight=416;}static class Shell{float scale=1;}static class Native{void updateGraphics(String f,int n){}}static class Eka{boolean setRenderScale(int s){return true;}}
  interface RowAction{void accept(DeviceServices.Row r);}void list(String t,List<DeviceServices.Row> r,RowAction a,Runnable refresh){click=a;}void showMrpGraphicsChoices(String t,List<DeviceServices.Row> r,RowAction a,boolean f,Runnable refresh,Runnable back){click=a;}void select(int i){}void foot(String a,Runnable r,String b,Runnable s){}void notice(String t,String m){}void accept(){}void back(){}void mrpGraphicsOptions(boolean f){}void updateNativeRenderBuffer(){}
+ // LCD color compositing is outside this geometry fixture, as in beginLcdContentLayer above.
+ void applyEffectiveLcdScreenFilter(){}
  __METHODS__
  FrameLayout javaViewport(){return new FrameLayout(this){__MEASURE__};}
  void javaChoose(boolean stretch){javaAspectOptions();click.accept(new DeviceServices.Row("choice","",stretch?"stretch":"fit"));Canvas.drain();}
@@ -216,7 +219,7 @@ public class LcdStretchHarness extends Context {
 }
 class DeviceServices{static class Row{final String title,detail,key;Row(String a,String b,String c){title=a;detail=b;key=c;}}}
 ''', METHODS=main_methods, MEASURE=measure)
-for name in ['MrpGameView', 'MrpPresentationView', 'MrpPresentationPolicy', 'SisPresentationMath', 'GameGraphicsPolicy', 'GameGraphicsSettings', 'LcdDisplayPolicy']:
+for name in ['MrpGameView', 'MrpPresentationView', 'MrpPresentationPolicy', 'SisPresentationMath', 'GameGraphicsPolicy', 'GameGraphicsSettings', 'JavaResolutionPolicy', 'LcdDisplayPolicy']:
     sources[f'com/nokia/ultra/{name}.java'] = (ROOT / f'app/src/main/java/com/nokia/ultra/{name}.java').read_text()
 sources['javax/microedition/lcdui/graphics/PresentationPolicy.java'] = (ROOT / 'runtime/jlmod/src/java/javax/microedition/lcdui/graphics/PresentationPolicy.java').read_text()
 variants = [('production', {})]

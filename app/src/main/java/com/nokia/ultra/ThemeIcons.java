@@ -80,7 +80,14 @@ public final class ThemeIcons {
       String originalKey = CLASSIC + "/" + file;
       bitmap = cache.get(originalKey);
       if (bitmap == null || bitmap.isRecycled()) {
-        bitmap = decode(assets, "icons/" + file);
+        if ("nesstation-original.png".equals(file)) {
+          android.graphics.drawable.Drawable drawable = androidx.appcompat.content.res.AppCompatResources.getDrawable(context, R.drawable.nesstation_icon);
+          if (drawable != null) {
+            bitmap = Bitmap.createBitmap(192, 192, Bitmap.Config.ARGB_8888);
+            drawable.setBounds(0, 0, 192, 192);
+            drawable.draw(new android.graphics.Canvas(bitmap));
+          }
+        } else bitmap = decode(assets, "icons/" + file);
         if (bitmap != null) cache.put(originalKey, bitmap);
       }
     }

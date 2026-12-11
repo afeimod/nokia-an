@@ -40,6 +40,8 @@ public class Emulator {
  public static void updateAppSetting(int uid){}
  public static void launchApp(int uid){launches++;lastUid=uid;}
  public static int installApp(String p){return 0;}
+ public static String[] getPackages(){return new String[0];}
+ public static void uninstallPackage(int uid,int index){throw new AssertionError("No SIS fixture package");}
  public static android.graphics.Bitmap getAppIcon(long uid){return null;}
  public static String[] getApps(){return new String[]{"3735928559","QD title differs from entry"};}
 }'''
@@ -190,7 +192,7 @@ def main():
             sources.append(str(target))
         sources.extend(str(ROOT / 'app/src/main/java/com/nokia/ultra' / name) for name in [
             'EkaRuntime.java', 'EkaFirmwareStore.java', 'InstallPackagePolicy.java',
-            'InstalledAppsRefresh.java', 'SisPackageRegistry.java', 'NgageCardInstaller.java', 'SafeStoragePaths.java'])
+            'InstalledAppsRefresh.java', 'InstalledGameFiles.java', 'SisPackageRegistry.java', 'NgageCardInstaller.java', 'SafeStoragePaths.java'])
         subprocess.run([javac, '-encoding', 'UTF-8', '-d', str(base / 'classes'), *sources], check=True)
         command = [java, '-ea', '-cp', str(base / 'classes'), 'com.nokia.ultra.QdSharedLaunchHostTest']
         subprocess.run([*command, str(base / 'files'), str(ROOT / 'app/src/main/assets')], check=True)

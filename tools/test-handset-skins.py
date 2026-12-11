@@ -25,7 +25,7 @@ if not javac or not java:
 
 sources = {
 'android/graphics/Color.java': '''package android.graphics; public class Color {
- public static final int WHITE=-1; public static int argb(int a,int r,int g,int b){return a<<24|r<<16|g<<8|b;}}''',
+ public static final int WHITE=-1,TRANSPARENT=0; public static int argb(int a,int r,int g,int b){return a<<24|r<<16|g<<8|b;}}''',
 'android/graphics/Rect.java': '''package android.graphics; public class Rect {
  public int left,top,right,bottom;public Rect(int a,int b,int c,int d){left=a;top=b;right=c;bottom=d;}}''',
 'android/graphics/RectF.java': '''package android.graphics; public class RectF {
@@ -46,6 +46,7 @@ sources = {
 'android/graphics/Path.java': '''package android.graphics;public class Path {
  public enum Direction{CW}final java.awt.geom.Path2D.Double path=new java.awt.geom.Path2D.Double();
  public void moveTo(float x,float y){path.moveTo(x,y);}public void lineTo(float x,float y){path.lineTo(x,y);}public void close(){path.closePath();}
+ public void addOval(RectF r,Direction d){path.append(new java.awt.geom.Ellipse2D.Double(r.left,r.top,r.width(),r.height()),false);}
  public void addRoundRect(RectF r,float rx,float ry,Direction d){path.append(new java.awt.geom.RoundRectangle2D.Double(r.left,r.top,r.width(),r.height(),rx*2,ry*2),false);}}''',
 'android/graphics/Bitmap.java': '''package android.graphics;public class Bitmap {
  public final java.awt.image.BufferedImage pixels;public Bitmap(java.awt.image.BufferedImage p){pixels=p;}}''',
@@ -109,7 +110,7 @@ public class HandsetSkinRendererHarness {
  static Canvas draw(HandsetSkinRenderer renderer,Bitmap image,HandsetModel model,String key,float x,float y,float amount){
  Canvas canvas=new Canvas(image.pixels);renderer.drawFeedback(canvas,image,model,key,x,y,amount);check(canvas.balanced(),"canvas state restored");frames++;return canvas;}
  public static void main(String[] args)throws Exception{
- HandsetSkinRenderer renderer=new HandsetSkinRenderer();File assets=new File(args[0]);File output=args.length>1?new File(args[1]):null;if(output!=null)output.mkdirs();
+ HandsetSkinRenderer renderer=new HandsetSkinRenderer();File assets=new File(args[0]);File output=args.length>2?new File(args[2]):null;if(output!=null)output.mkdirs();
  for(HandsetModel model:new HandsetModel[]{HandsetModel.N82,HandsetModel.NGAGE_QD}){
  Bitmap image=new Bitmap(ImageIO.read(new File(assets,model.assetName)));Canvas collage=new Canvas(image.pixels);
  String[] keys={"UP","RIGHT","DOWN","LEFT","OK","SOFT_LEFT","SOFT_RIGHT","MENU","CLEAR","CALL","POWER","1","2","3","4","5","6","7","8","9","*","0","#"};
@@ -152,7 +153,34 @@ public class HandsetSkinRendererHarness {
  if(output!=null){ImageIO.write(collage.image,"png",new File(output,model.id+"-held.png"));
  for(String direction:new String[]{"UP","RIGHT","DOWN","LEFT"}){Canvas rocker=draw(renderer,image,model,direction,0,0,1);ImageIO.write(rocker.image,"png",new File(output,model.id+"-"+direction.toLowerCase()+".png"));}}
  }
- System.out.println("Handset production renderer: "+checks+" checks, "+frames+" real-class frames; press/hold/release/rest, LCD isolation, polygon clip, four rocker directions and Canvas state passed.");
+ HandsetModel ultra=HandsetModel.ULTRA;
+ Bitmap ultraImage=new Bitmap(ImageIO.read(new File(args[1])));Canvas ultraCollage=new Canvas(ultraImage.pixels);
+ String[] caps={"MENU","CAMERA","PROFILE","MEDIA"};float[] capX={602,678,750,678},capY={1189,1113,1189,1262};
+ for(int i=0;i<caps.length;i++){
+ String key=caps[i];float x=capX[i],y=capY[i];float[] bounds=ultra.feedbackBounds(key,x,y);
+ check(ultra.keyAt(x,y).equals(key),"ULTRA source-photo round-key location "+key);
+ float rx=(bounds[2]-bounds[0])/2,ry=(bounds[3]-bounds[1])/2,cx=(bounds[0]+bounds[2])/2,cy=(bounds[1]+bounds[3])/2;
+ for(long elapsed:new long[]{0,35,75,2000,2105,2210}){
+ float strength=elapsed<=2000?HandsetPressMotion.pressAmount(elapsed):HandsetPressMotion.releaseAmount(elapsed-2000);
+ Canvas cap=draw(renderer,ultraImage,ultra,key,x,y,strength);
+ check((changes(ultraImage.pixels,cap.image,ultra,bounds)>0)==(strength>0),"ULTRA "+key+" press/hold/release/rest");
+ for(int py=(int)bounds[1]-1;py<=bounds[3]+1;py++)for(int px=(int)bounds[0]-1;px<=bounds[2]+1;px++){
+ double dx=(px+.5-cx)/rx,dy=(py+.5-cy)/ry;
+ if(dx*dx+dy*dy>1.01)check(cap.image.getRGB(px,py)==ultraImage.pixels.getRGB(px,py),"ULTRA round cap preserves surrounding shell "+key);}
+ if(output!=null&&key.equals("CAMERA"))ImageIO.write(cap.image,"png",new File(output,"ultra-camera-"+elapsed+".png"));
+ }
+ // A contrasting shell catches rectangular crop corners leaking into the depressed circular cap.
+ BufferedImage mask=new BufferedImage(ultra.width,ultra.height,BufferedImage.TYPE_INT_ARGB);
+ for(int py=(int)bounds[1]-1;py<=bounds[3]+1;py++)for(int px=(int)bounds[0]-1;px<=bounds[2]+1;px++){
+ double dx=(px+.5-cx)/(rx+1),dy=(py+.5-cy)/(ry+1);mask.setRGB(px,py,dx*dx+dy*dy<=1?0xff00ff00:0xffff00ff);}
+ Canvas isolated=draw(renderer,new Bitmap(mask),ultra,key,x,y,1);
+ for(int py=(int)bounds[1];py<bounds[3];py++)for(int px=(int)bounds[0];px<bounds[2];px++){
+ double dx=(px+.5-cx)/rx,dy=(py+.5-cy)/ry;int rgb=isolated.image.getRGB(px,py);
+ if(dx*dx+dy*dy<.90)check(!(((rgb>>16)&255)>((rgb>>8)&255)*2+40&&(rgb&255)>((rgb>>8)&255)*2+40),"ULTRA must not import shell pixels "+key+" at "+px+","+py+" rgb="+Integer.toHexString(rgb));}
+ renderer.drawFeedback(ultraCollage,ultraImage,ultra,key,x,y,1);
+ }
+ if(output!=null)ImageIO.write(ultraCollage.image,"png",new File(output,"ultra-four-caps-held.png"));
+ System.out.println("Handset production renderer: "+checks+" checks, "+frames+" real-class frames; press/hold/release/rest, ULTRA round caps, LCD isolation, polygon clip, four rocker directions and Canvas state passed.");
  }
 }
 ''',
@@ -169,9 +197,13 @@ with tempfile.TemporaryDirectory(prefix='handset-skins-') as temporary:
     classes = directory / 'classes'
     subprocess.run([javac, '-encoding', 'UTF-8', '-d', str(classes),
                     *map(str, directory.rglob('*.java'))], check=True)
+    ultra_png = directory / 'ultra.png'
+    subprocess.run(['ffmpeg', '-v', 'error', '-nostdin', '-i',
+                    str(ROOT / 'app/src/main/assets/images/nokia-ultra-body.webp'),
+                    '-frames:v', '1', str(ultra_png)], check=True)
     subprocess.run([java, '-Djava.awt.headless=true', '-cp', str(classes),
                     'com.nokia.ultra.HandsetSkinRendererHarness', str(ROOT / 'app/src/main/assets/images'),
-                    *([str(args.output.resolve())] if args.output else [])], check=True)
+                    str(ultra_png), *([str(args.output.resolve())] if args.output else [])], check=True)
     cache = Path('/root/.gradle/caches/modules-2/files-2.1')
     jars = list(cache.glob('junit/junit/4.13.2/*/*.jar')) + list(cache.glob('org.hamcrest/hamcrest-core/1.3/*/*.jar'))
     if not jars:

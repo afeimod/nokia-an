@@ -1,0 +1,39 @@
+tree ad5da2574f0f7561bcafb40a81faca3e9075192b
+parent 712ba3ebeee83c8afe788ddc6410d27e3252b06f
+author Claude <noreply@anthropic.com> 1796910406 +0000
+committer Claude <noreply@anthropic.com> 1796910406 +0000
+gpgsig -----BEGIN SSH SIGNATURE-----
+ U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgrLzsfFISF4by8Q+FKz27YpkK1USsBB+m
+ amu1QkJnbDsAAAADZ2l0AAAAAAAAAAZzaGE1MTIAAABTAAAAC3NzaC1lZDI1NTE5AAAAQIUdccqa
+ 2yjx0kdqIxzgZ6irvnmU84WNEZTq9C1lPMkbWyJVZCHyBoRHx8d9msLEGeCt4eG5AY3NhG96yyaJ
+ oAM=
+ -----END SSH SIGNATURE-----
+
+WIPI-C: lines go through the title's pixel operation; keyed translucency
+
+블레이드마스터3 (LGT) draws its sword strikes - rays, a ring and the disc
+inside it - with MC_grpDrawLine through a pixel operation of its own at
+0x6cb0 that blends them into the field. Fills and blits went through a
+context's operation; lines did not, so every strike came down as a solid
+yellow disc ringed in yellow over the fight. A line now meets what is
+under it, pixel by pixel along the same Bresenham walk an axis-aligned
+line's rectangle covers.
+
+The operation itself is a keyed translucency:
+
+    if second == key: return first
+    each channel: (first * (256 - alpha) + second * alpha) >> 8
+
+with the key and the alpha globals of the title's own. Asked per pixel it
+is right but costly - the title also copies its frame buffer through it
+for every fade - so it is recognised (PixelOp::Mix) and done here. The
+alpha is fitted from the probes, a probe that hit the key is let
+through, and a colour is asked once whether it is the key. The title
+moves the alpha between draws (each ring of a strike, each frame of a
+portrait fading in), so a known translucency is checked against white
+over black and black over white, which see every step, and only its
+strength is fitted again when it moved. Frames match those of asking
+the title for every pixel exactly.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01QHGyEBH8kDLH56gfw9fs2c

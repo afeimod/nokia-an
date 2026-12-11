@@ -15,6 +15,19 @@ public final class PresentationShadersTest {
       check(gl.contains("displayPixelScale"));
       check(!gl.contains("__HQ") && !gl.contains("__XBR"));
     }
+    String linear=PresentationShaders.fragment("linear",false,false);
+    check(linear.contains("void main(){vec3 col=samplePixel(uv).rgb;"));
+    check(!linear.contains("samplePixel(uv-dx)"));
+    check(!linear.contains(".5*col+.125"));
+    String scan=PresentationShaders.fragment("scanlines",false,false);
+    check(scan.contains("mix(.58,1."));
+    check(scan.contains("),3.)"));
+    String dot=PresentationShaders.fragment("dot",false,false);
+    check(dot.contains("mix(.55,1.,d)"));
+    check(dot.contains("floor(pixel),3."));
+    String crt=PresentationShaders.fragment("crt",false,false);
+    check(crt.contains("mask=vec3(.62)"));
+    check(crt.contains("pixel.y/3."));
     for(int i=0;i<3;i++) {
       String key="hq"+(i+2)+"x";
       ByteBuffer b=PresentationShaders.lookupRgba(key);

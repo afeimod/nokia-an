@@ -1,0 +1,164 @@
+diff --git a/wie_wipi_c/src/api/graphics.rs b/wie_wipi_c/src/api/graphics.rs
+index c28732f..32f437c 100644
+--- a/wie_wipi_c/src/api/graphics.rs
++++ b/wie_wipi_c/src/api/graphics.rs
+@@ -4238,16 +4238,16 @@ mod tests {
+         assert_eq!(kind, super::pixel_op::PixelOp::Mix { alpha: ALPHA });
+ 
+         // White under a black line: half of each.
+-        let destination = framebuffer_of(&mut context, 8, 2, &[0xffff_ffff; 16]).await;
++        let destination = framebuffer_of(&mut context, 32, 2, &[0xffff_ffff; 64]).await;
+         set_context(&mut context, pgc, Idx::FgPixelIdx, 0xff00_0000).await.unwrap();
+         let before = calls.load(core::sync::atomic::Ordering::Relaxed);
+-        super::draw_line(&mut context, destination, 0, 0, 7, 0, pgc).await.unwrap();
++        super::draw_line(&mut context, destination, 0, 0, 31, 0, pgc).await.unwrap();
+         // Asked about the strength and the colour, not once per pixel.
+-        assert!(calls.load(core::sync::atomic::Ordering::Relaxed) - before < 8);
++        assert!(calls.load(core::sync::atomic::Ordering::Relaxed) - before < 32);
+ 
+         // And a magenta line, the key, which leaves the white.
+         set_context(&mut context, pgc, Idx::FgPixelIdx, 0xffff_00ff).await.unwrap();
+-        super::draw_line(&mut context, destination, 0, 1, 7, 1, pgc).await.unwrap();
++        super::draw_line(&mut context, destination, 0, 1, 31, 1, pgc).await.unwrap();
+ 
+         let handle = read_generic(&context, context.data_ptr(destination).unwrap()).unwrap();
+         let drawn = super::FrameBuffer(handle).image(&mut context).unwrap();
+@@ -4263,6 +4263,79 @@ mod tests {
+         assert_eq!((key.r, key.g, key.b), (0xff, 0xff, 0xff), "the key colour should draw nothing");
+     }
+ 
++    /// In particular, 128 -> 129 is invisible to the two full-width probes,
++    /// but changes a 60-step green field blended over black. Check the actual
++    /// RGB565 drawing path.
++    #[futures_test::test]
++    async fn a_translucent_line_refreshes_even_a_single_alpha_step() {
++        use core::sync::atomic::{AtomicI32, Ordering};
++        static ALPHA: AtomicI32 = AtomicI32::new(128);
++        let mut context = test_context();
++        context.set_guest_function(|_, args| {
++            if args[1] == 0xf81f {
++                args[0]
++            } else {
++                super::pixel_op::alpha_mix(args[0] as u16, args[1] as u16, ALPHA.load(Ordering::Relaxed)) as u32
++            }
++        });
++        let pgc = context.alloc_raw(core::mem::size_of::<super::WIPICGraphicsContext>() as u32).unwrap();
++        init_context(&mut context, pgc).await.unwrap();
++        set_context(&mut context, pgc, Idx::PixelopIdx, 0x7101).await.unwrap();
++        set_context(&mut context, pgc, Idx::FgPixelIdx, 0).await.unwrap();
++        let framebuffer = super::FrameBuffer::new(&mut context, 5, 2, 16).unwrap();
++        let destination = context.alloc(core::mem::size_of::<wipi_types::wipic::WIPICFramebuffer>() as u32).unwrap();
++        let address = context.data_ptr(destination).unwrap();
++        write_generic(&mut context, address, framebuffer.0).unwrap();
++        let pixels = context.data_ptr(framebuffer.0.buf).unwrap();
++        let background = (60u16 << 5).to_le_bytes();
++        let mut initial = alloc::vec::Vec::with_capacity(20);
++        for _ in 0..10 {
++            initial.extend_from_slice(&background);
++        }
++        context.write_bytes(pixels, &initial).unwrap();
++
++        for (row, alpha) in [128, 129].into_iter().enumerate() {
++            ALPHA.store(alpha, Ordering::Relaxed);
++            super::draw_line(&mut context, destination, 0, row as i32, 4, row as i32, pgc).await.unwrap();
++            for column in 0..5 {
++                let drawn: u16 = read_generic(&context, pixels + (row as u32 * 5 + column) * 2).unwrap();
++                assert_eq!(drawn, super::pixel_op::alpha_mix(60 << 5, 0, alpha), "alpha {alpha}, column {column}");
++            }
++        }
++        let first: u16 = read_generic(&context, pixels).unwrap();
++        let second: u16 = read_generic(&context, pixels + 10).unwrap();
++        assert_ne!(first, second, "the second draw must not reuse the first strength");
++    }
++
++    /// A key may occur in the recognition probes; it must not disqualify the
++    /// mix, and changing strength must still match the guest's arithmetic.
++    #[futures_test::test]
++    async fn a_key_in_the_probes_keeps_its_background_during_a_dynamic_mix() {
++        use core::sync::atomic::{AtomicI32, Ordering};
++        static ALPHA: AtomicI32 = AtomicI32::new(93);
++        const KEY: u16 = 0x39e7;
++        let mut context = test_context();
++        context.set_guest_function(|_, args| {
++            if args[1] == KEY as u32 {
++                args[0]
++            } else {
++                super::pixel_op::alpha_mix(args[0] as u16, args[1] as u16, ALPHA.load(Ordering::Relaxed)) as u32
++            }
++        });
++        for alpha in [93, 94, 129, 200] {
++            ALPHA.store(alpha, Ordering::Relaxed);
++            let kind = super::pixel_op::classify(&mut context, 0x7201, 0).await.unwrap();
++            assert_eq!(kind, super::pixel_op::PixelOp::Mix { alpha });
++            assert!(super::pixel_op::mix_keys_out(&mut context, 0x7201, 0, KEY, alpha).await.unwrap());
++            for (destination, source) in [(0xf800, 0x001f), (0, 62 << 5), (0x1234, 0x9876)] {
++                assert_eq!(
++                    super::pixel_op::apply(kind, destination, source, false),
++                    Some(super::pixel_op::alpha_mix(destination, source, alpha))
++                );
++            }
++        }
++    }
++
+     /// The model is the title's own arithmetic: no strength is the first pixel,
+     /// all of it the second, and the channels do not carry into each other.
+     #[test]
+diff --git a/wie_wipi_c/src/api/graphics/pixel_op.rs b/wie_wipi_c/src/api/graphics/pixel_op.rs
+index 9029bfe..873bb08 100644
+--- a/wie_wipi_c/src/api/graphics/pixel_op.rs
++++ b/wie_wipi_c/src/api/graphics/pixel_op.rs
+@@ -355,21 +355,31 @@ pub async fn keys_out(context: &mut dyn WIPICContext, function: WIPICWord, param
+ /// walks its parameter through a handful of steps, so the room is for those.
+ const KNOWN_LIMIT: usize = 64;
+ 
+-/// Whether `operation` is still what `function` answers, held to one pair.
+-///
+-/// The pair is the first of the fixed probes, asked in the handset's own
+-/// argument order, and the model is replayed through the same one - so this
+-/// compares what the operation says against what we would have said for it.
++// The RGB565 green field spans every difference any channel can have.
++// These pairs distinguish all arithmetically different strengths in 0..=256;
++// the two black/white probes alone miss, for example, alpha 128 -> 129.
++const MIX_PROBES: [(u16, u16); 11] = [
++    (0xffff, 0x0000),
++    (0x0000, 0xffff),
++    (0x0000, 62 << 5),
++    (60 << 5, 0x0000),
++    (0x0000, 49 << 5),
++    (0x0000, 56 << 5),
++    (0x0000, 35 << 5),
++    (0x0000, 50 << 5),
++    (0x0000, 45 << 5),
++    (0x0000, 44 << 5),
++    (0x0000, 39 << 5),
++];
++
++/// Whether `operation` is still what `function` answers, held to fixed probes.
+ async fn still_answers(context: &mut dyn WIPICContext, function: WIPICWord, param: WIPICWord, operation: PixelOp) -> Result<bool> {
+-    // A translucency's strength can move a little between draws - 블레이드마스터3
+-    // fades a portrait in a step a frame - and the first probe, black under a
+-    // dark grey, answers the same for every strength within a band of
+-    // thirty-odd. White over black and black over white each answer with every
+-    // channel at its full width, a band of four at most, and offset from each
+-    // other, so the two together see any step a title takes.
++    // The title changes its global strength between draws, including single
++    // steps during fades. Validate every distinguishable step, not only the
++    // bands the full-width black/white pair can see.
+     if matches!(operation, PixelOp::Mix { .. }) {
+         let source_first = context.pixel_op_takes_source_first();
+-        for (destination, source) in [(0xffffu16, 0x0000u16), (0x0000, 0xffff)] {
++        for (destination, source) in MIX_PROBES {
+             let (a, b) = arguments(source_first, destination, source);
+             let expected = apply(operation, destination, source, source_first);
+             let answer = context.call_function(function, &[a as WIPICWord, b as WIPICWord, param]).await? as u16;
+@@ -432,8 +442,8 @@ pub async fn classify(context: &mut dyn WIPICContext, function: WIPICWord, param
+         // from forty.
+         if matches!(remembered, PixelOp::Mix { .. }) {
+             let source_first = context.pixel_op_takes_source_first();
+-            let mut asked = Vec::with_capacity(PROBES.len() + 2);
+-            for &(destination, source) in PROBES.iter().chain(&[(0xffff, 0x0000), (0x0000, 0xffff)]) {
++            let mut asked = Vec::with_capacity(PROBES.len() + MIX_PROBES.len());
++            for &(destination, source) in PROBES.iter().chain(&MIX_PROBES) {
+                 let (a, b) = arguments(source_first, destination, source);
+                 let answer = context.call_function(function, &[a as WIPICWord, b as WIPICWord, param]).await? as u16;
+                 asked.push(((a, b), answer));

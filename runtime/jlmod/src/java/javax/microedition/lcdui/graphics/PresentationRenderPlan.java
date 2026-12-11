@@ -42,6 +42,10 @@ public final class PresentationRenderPlan {
 			if (physical) {
 				w = outputWidth; h = outputHeight;
 				if (factor > 1) reason = append(reason, key + " after screen mask runs at physical size (no integer enlargement)");
+			} else if ("linear".equals(key) && i < filters.length - 1) {
+				// Bilinear sampling at source texel centers is an exact copy. Execute an
+				// intermediate linear layer at its presentation size so it interpolates once.
+				w = outputWidth; h = outputHeight;
 			} else if (factor > 1) {
 				long wantedWidth = (long) width * factor, wantedHeight = (long) height * factor;
 				if (wantedWidth <= (long) sourceWidth * 4 && wantedHeight <= (long) sourceHeight * 4
@@ -51,9 +55,8 @@ public final class PresentationRenderPlan {
 				} else reason = append(reason, key + " uses direct rule: cumulative 4x/texture/memory limit");
 			}
 			boolean last = i == filters.length - 1;
-			// Integer reconstruction gets a separate exact pass, then a final copy. Other
-			// final stages can sample directly into the fitted physical viewport.
-			boolean output = last && (physical || factor == 1 || w == width && h == height);
+			boolean output = last && (physical || w == width && h == height
+					|| factor == 1 && !"linear".equals(key));
 			passes.add(new Pass(key, output ? outputWidth : w, output ? outputHeight : h, output, physical));
 			width = w; height = h;
 		}

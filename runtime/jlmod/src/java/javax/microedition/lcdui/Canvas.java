@@ -273,6 +273,29 @@ public abstract class Canvas extends Displayable {
 		}
 	}
 
+	/** Change the inline guest's logical Canvas resolution without changing the LCD viewport. */
+	public static void setHostLogicalResolution(int logicalWidth, int logicalHeight) {
+		if (logicalWidth < 64 || logicalWidth > 1280 || logicalHeight < 64 || logicalHeight > 1280)
+			throw new IllegalArgumentException("Host logical resolution must be 64..1280 pixels per axis");
+		ArrayList<Canvas> canvases;
+		synchronized (liveCanvases) { canvases = new ArrayList<>(liveCanvases); }
+		for (Canvas canvas : canvases) {
+			if (!canvas.hostViewportOverride) continue;
+			canvas.presentationHandler.post(() -> {
+				int oldWidth = canvas.width, oldHeight = canvas.height;
+				canvas.hostLogicalWidth = logicalWidth;
+				canvas.hostLogicalHeight = logicalHeight;
+				// A logical size change invalidates the cached height below the soft bar.
+				canvas.hostLogicalContentHeight = 0;
+				canvas.cancelPointerInput();
+				if (canvas.displayWidth > 0 && canvas.displayHeight > 0) canvas.updateSize();
+				if (oldWidth != canvas.width || oldHeight != canvas.height)
+					Display.postEvent(CanvasEvent.getInstance(canvas, CanvasEvent.SIZE_CHANGED, canvas.width, canvas.height));
+				canvas.flushToScreen();
+			});
+		}
+	}
+
 	/** Host display mode; guest dimensions, raster scale and profile remain unchanged. */
 	public static void setPresentationStretch(boolean stretch) {
 		if (presentationStretch == stretch) return;

@@ -460,19 +460,22 @@ def exercise(gl, exported):
             transformed=gl.draw(transform,orientation,4,4,24,24,matrix=flip_matrix,**kwargs)
             flipped=gl.draw(p,orientation,4,4,24,24,flip=True,**kwargs)
             compare(key+'-vertical-texture-matrix-direction',transformed,flipped,1)
-    # Visibility is part of the filter contract, including exact 1:1 texel alignment.
-    # A uniform-only test would pass a plain copy shader for all three filters.
+    # Bilinear sampling at texel centers is identical to nearest; at 2x only the
+    # single edge transition is interpolated (no extra four-neighbor tent blur).
     edge = pixels(12,12,lambda x,y: (255,255,255,255) if x >= 6 else (0,0,0,255))
     for transform in (False, True):
         p = programs['linear',transform]
-        out = gl.draw(p,edge,12,12,12,12,linear=True)
-        expected = pixels(12,12,lambda x,y: (32,32,32,255) if x == 5 else
-                          (223,223,223,255) if x == 6 else
-                          (255,255,255,255) if x > 6 else (0,0,0,255))
-        compare('linear-aligned-edge-tent-'+str(transform),out,expected,1)
-        plain = gl.draw(programs['nearest',transform],edge,12,12,12,12)
-        changed = sum(out[i:i+3] != plain[i:i+3] for i in range(0,len(out),4))
-        check('linear-aligned-edge-visible-'+str(transform),changed >= 24,changed_pixels=changed)
+        aligned = gl.draw(p,edge,12,12,12,12,linear=True)
+        compare('linear-native-texel-centers-'+str(transform),aligned,edge,0)
+        enlarged = gl.draw(p,edge,12,12,24,24,linear=True)
+        row = [enlarged[(12*24+x)*4] for x in range(24)]
+        check('linear-only-one-edge-transition-'+str(transform),
+              row[10] == 0 and 0 < row[11] < row[12] < 255 and row[13] == 255,
+              edge_pixels=row[9:15])
+        plain = gl.draw(programs['nearest',transform],edge,12,12,24,24)
+        changed = sum(enlarged[i:i+3] != plain[i:i+3] for i in range(0,len(enlarged),4))
+        check('linear-interpolates-edge-without-global-blur-'+str(transform),0 < changed <= 48,
+              changed_pixels=changed)
     for key in ('dot','crt'):
         for transform in (False, True):
             out = gl.draw(programs[key,transform],bytes((200,200,200,255))*8*8,8,8,72,72)

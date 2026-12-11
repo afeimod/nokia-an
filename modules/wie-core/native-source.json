@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "repository": {
+    "url": "https://github.com/jjongjjongs/Mini-moblie",
+    "commit": "b628e983fb41ccbc8ff6a0864c84160c13e8d98e"
+  },
+  "patch": {
+    "path": "patches/wipi-dynamic-mix.patch",
+    "sha256": "b14b9b16e31e7b42c1ebfe6821b55cf0ffe35c39de5343221fdd9af930be5785"
+  },
+  "sourceFiles": {
+    "wie_wipi_c/src/api/graphics.rs": "5a8618cca7f02b42302c2bccb7b06f9a8df8bf56e693458efe1bf73f92fe9a40",
+    "wie_wipi_c/src/api/graphics/pixel_op.rs": "6d32d58f0f80db1a858e7f20531ac2e9ff46324889054284b346e0f17c60f0b1"
+  },
+  "buildInputs": {
+    "Cargo.lock": "671ff77d5ddb156f5d4a489a54a12e4bae431540313940cb56dc7833bb2ada6b",
+    "data/binary_patches.toml": "cd299f70cc27f9508522d87e7bcb94ecd25de741d1676eb7828be981b3152657"
+  }
+}

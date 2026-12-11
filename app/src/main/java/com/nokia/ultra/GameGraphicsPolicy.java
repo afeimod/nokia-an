@@ -29,9 +29,35 @@ public final class GameGraphicsPolicy {
     }
   }
 
-  /** Effective output differs from the persisted choice only in raw 1x mode. */
+  /** Preserve the established raw 1x behavior for Java, SIS, and MRP renderers. */
   public static String effectiveFilter(String filter, int scale) {
     return PresentationPolicy.effectiveFilter(filter, normalizeUpscale(scale));
+  }
+
+  /** Prefix executed before the scaled texture is presented on the physical LCD. */
+  public static String lcdBufferFilter(String value) {
+    String[] layers = normalizeFilter(value).split("\\+");
+    int split = layers.length;
+    while (split > 0 && PresentationPolicy.isScreenMask(layers[split - 1])) split--;
+    if (split == 0) return "nearest";
+    return join(layers, 0, split);
+  }
+
+  /** Screen-mask suffix executed at final LCD pixel density, after any supersampled FBO. */
+  public static String lcdOutputFilter(String value) {
+    String[] layers = normalizeFilter(value).split("\\+");
+    int split = layers.length;
+    while (split > 0 && PresentationPolicy.isScreenMask(layers[split - 1])) split--;
+    return split == layers.length ? "nearest" : join(layers, split, layers.length);
+  }
+
+  private static String join(String[] values, int start, int end) {
+    StringBuilder result = new StringBuilder();
+    for (int i = start; i < end; i++) {
+      if (result.length() != 0) result.append('+');
+      result.append(values[i]);
+    }
+    return result.toString();
   }
 
   public static int normalizeUpscale(int value) {

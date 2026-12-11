@@ -6,10 +6,22 @@
       "license": "项目原创代码 GPL-3.0-only；第三方分别许可",
       "description": "本页按组件保留各自原许可证。完整协议可以离线阅读；上游项目链接需要联网。代码协议不授予固件、商标或其他素材的额外权利。",
       "documents": [
-        {"title": "Nokia Ultra · GPL 3.0 原文", "path": "open-source/GPL-3.0.txt"},
-        {"title": "许可范围与阅读说明", "path": "open-source/NOTICE.txt"},
-        {"title": "运行时原始版权与授权头", "path": "open-source/RUNTIME-NOTICES.txt"},
-        {"title": "协议原文来源记录", "path": "open-source/NOTICE-SOURCES.txt"}
+        {
+          "title": "Nokia Ultra · GPL 3.0 原文",
+          "path": "open-source/GPL-3.0.txt"
+        },
+        {
+          "title": "许可范围与阅读说明",
+          "path": "open-source/NOTICE.txt"
+        },
+        {
+          "title": "运行时原始版权与授权头",
+          "path": "open-source/RUNTIME-NOTICES.txt"
+        },
+        {
+          "title": "协议原文来源记录",
+          "path": "open-source/NOTICE-SOURCES.txt"
+        }
       ],
       "sources": []
     },
@@ -17,20 +29,42 @@
       "title": "EKA2L1 · Symbian 运行时",
       "license": "GNU GPL v3 或更高版本（or-later）",
       "description": "EKA2L1 与贡献者的 Symbian 模拟运行时。随包运行时固定来自 afeimod/EKA2L1-Mod，提交 b2c393130083f133bd100f65f6142ed8d21e33c6。Nokia Ultra 对宿主、画面和按键集成进行了适配。上游链接用于标记来源；分发修改版仍须依实际许可提供完整对应源码等材料。运行时中的独立第三方依赖保留各自许可，GPL 不覆盖预置 Nokia 固件。",
-      "documents": [{"title": "GNU GPL 3.0 原文", "path": "open-source/GPL-3.0.txt"}],
-      "sources": [{"title": "固定版本的上游源码", "url": "https://github.com/afeimod/EKA2L1-Mod/tree/b2c393130083f133bd100f65f6142ed8d21e33c6"}]
+      "documents": [
+        {
+          "title": "GNU GPL 3.0 原文",
+          "path": "open-source/GPL-3.0.txt"
+        }
+      ],
+      "sources": [
+        {
+          "title": "固定版本的上游源码",
+          "url": "https://github.com/afeimod/EKA2L1-Mod/tree/b2c393130083f133bd100f65f6142ed8d21e33c6"
+        }
+      ]
     },
     {
       "title": "JL-Mod / J2ME Loader",
       "license": "Apache License 2.0；部分组件另有许可",
       "description": "JL-Mod（0.87.1-jlmod）及 J2ME Loader 提供 Java ME 运行时。Nokia Ultra 适配了宿主生命周期、LCD、按键、位图重建和滤镜链。保留 J2ME Loader、JL-Mod 作者与贡献者的原始版权。下方上游第三方声明按原样保存，其中包含历史依赖记录，不等同于当前所有依赖的版本清单。",
       "documents": [
-        {"title": "Apache 2.0 原文", "path": "open-source/Apache-2.0.txt"},
-        {"title": "JL-Mod 上游第三方声明", "path": "open-source/JL-Mod-NOTICES.html"}
+        {
+          "title": "Apache 2.0 原文",
+          "path": "open-source/Apache-2.0.txt"
+        },
+        {
+          "title": "JL-Mod 上游第三方声明",
+          "path": "open-source/JL-Mod-NOTICES.html"
+        }
       ],
       "sources": [
-        {"title": "JL-Mod 源码", "url": "https://github.com/woesss/JL-Mod"},
-        {"title": "J2ME Loader 源码", "url": "https://github.com/nikita36078/J2ME-Loader"}
+        {
+          "title": "JL-Mod 源码",
+          "url": "https://github.com/woesss/JL-Mod"
+        },
+        {
+          "title": "J2ME Loader 源码",
+          "url": "https://github.com/nikita36078/J2ME-Loader"
+        }
       ]
     },
     {
@@ -38,17 +72,44 @@
       "license": "GPL 3.0；Unicorn 为 GPL 2.0 / LGPL 2.1；stb_image 双许可",
       "description": "冒泡社区使用 MrsEWE44/mrpbox-android-open 的真实 ARM MRP 运行引擎，固定提交 6315fea7cf997ffdef41844656a68f6c50151f7e。Nokia Ultra 适配了内屏画面、机身按键、触摸、安装目录、暂停恢复和可重复退出启动。当前禁用上游不安全的异步网络接口，联网应用不受支持。Unicorn、stb_image 和字体资源保留各自来源与许可范围；本条不授予用户导入的 MRP 游戏任何额外权利。",
       "documents": [
-        {"title": "MRP 来源、修改与运行限制", "path": "mrp/NOTICE.txt"},
-        {"title": "MRPBox GPL 3.0 原文", "path": "mrp/licenses/MRPBox-GPL-3.0.txt"},
-        {"title": "Unicorn 许可范围原文", "path": "mrp/licenses/Unicorn-COPYING.txt"},
-        {"title": "Unicorn LGPL 2.1 原文", "path": "mrp/licenses/Unicorn-COPYING-LGPL-2.1.txt"},
-        {"title": "Unicorn 作者记录", "path": "mrp/licenses/Unicorn-AUTHORS.txt"},
-        {"title": "stb_image 原始许可", "path": "mrp/licenses/stb_image-LICENSE.txt"},
-        {"title": "运行资源来源与校验记录", "path": "mrp/ASSETS.json"}
+        {
+          "title": "MRP 来源、修改与运行限制",
+          "path": "mrp/NOTICE.txt"
+        },
+        {
+          "title": "MRPBox GPL 3.0 原文",
+          "path": "mrp/licenses/MRPBox-GPL-3.0.txt"
+        },
+        {
+          "title": "Unicorn 许可范围原文",
+          "path": "mrp/licenses/Unicorn-COPYING.txt"
+        },
+        {
+          "title": "Unicorn LGPL 2.1 原文",
+          "path": "mrp/licenses/Unicorn-COPYING-LGPL-2.1.txt"
+        },
+        {
+          "title": "Unicorn 作者记录",
+          "path": "mrp/licenses/Unicorn-AUTHORS.txt"
+        },
+        {
+          "title": "stb_image 原始许可",
+          "path": "mrp/licenses/stb_image-LICENSE.txt"
+        },
+        {
+          "title": "运行资源来源与校验记录",
+          "path": "mrp/ASSETS.json"
+        }
       ],
       "sources": [
-        {"title": "固定版本 MRPBox 源码", "url": "https://github.com/MrsEWE44/mrpbox-android-open/tree/6315fea7cf997ffdef41844656a68f6c50151f7e"},
-        {"title": "Unicorn 引擎源码", "url": "https://github.com/unicorn-engine/unicorn"}
+        {
+          "title": "固定版本 MRPBox 源码",
+          "url": "https://github.com/MrsEWE44/mrpbox-android-open/tree/6315fea7cf997ffdef41844656a68f6c50151f7e"
+        },
+        {
+          "title": "Unicorn 引擎源码",
+          "url": "https://github.com/unicorn-engine/unicorn"
+        }
       ]
     },
     {
@@ -56,16 +117,1134 @@
       "license": "MIT License（三个上游分别保留原文）",
       "description": "内屏中文输入采用离线拼音候选。字音、词语读音和词频分别来自固定版本 pinyin-data、phrase-pinyin-data 与 jieba，经过去声调、ü/v 归一化、词频排序和去重生成。后台一次加载，无联网输入请求。完整来源、版本、哈希和转换范围随包保存。",
       "documents": [
-        {"title": "离线拼音来源与生成说明", "path": "pinyin/NOTICE.md"},
-        {"title": "词库固定版本与校验记录", "path": "pinyin/SOURCES.json"},
-        {"title": "pinyin-data MIT 原文", "path": "pinyin/licenses/pinyin-data-MIT.txt"},
-        {"title": "phrase-pinyin-data MIT 原文", "path": "pinyin/licenses/phrase-pinyin-data-MIT.txt"},
-        {"title": "jieba MIT 原文", "path": "pinyin/licenses/jieba-MIT.txt"}
+        {
+          "title": "离线拼音来源与生成说明",
+          "path": "pinyin/NOTICE.md"
+        },
+        {
+          "title": "词库固定版本与校验记录",
+          "path": "pinyin/SOURCES.json"
+        },
+        {
+          "title": "pinyin-data MIT 原文",
+          "path": "pinyin/licenses/pinyin-data-MIT.txt"
+        },
+        {
+          "title": "phrase-pinyin-data MIT 原文",
+          "path": "pinyin/licenses/phrase-pinyin-data-MIT.txt"
+        },
+        {
+          "title": "jieba MIT 原文",
+          "path": "pinyin/licenses/jieba-MIT.txt"
+        }
       ],
       "sources": [
-        {"title": "pinyin-data 固定源码", "url": "https://github.com/mozillazg/pinyin-data/tree/056e333e26926c3f532519264ec32a6c71aafed2"},
-        {"title": "phrase-pinyin-data 固定源码", "url": "https://github.com/mozillazg/phrase-pinyin-data/tree/99b9fa87503f6598c94dd7c083c170b71675410b"},
-        {"title": "jieba 固定源码", "url": "https://github.com/fxsjy/jieba/tree/67fa2e36e72f69d9134b8a1037b83fbb070b9775"}
+        {
+          "title": "pinyin-data 固定源码",
+          "url": "https://github.com/mozillazg/pinyin-data/tree/056e333e26926c3f532519264ec32a6c71aafed2"
+        },
+        {
+          "title": "phrase-pinyin-data 固定源码",
+          "url": "https://github.com/mozillazg/phrase-pinyin-data/tree/99b9fa87503f6598c94dd7c083c170b71675410b"
+        },
+        {
+          "title": "jieba 固定源码",
+          "url": "https://github.com/fxsjy/jieba/tree/67fa2e36e72f69d9134b8a1037b83fbb070b9775"
+        }
+      ]
+    },
+    {
+      "title": "WIE / Mini · 韩版手机运行时",
+      "license": "MIT；Cargo 依赖分别许可",
+      "description": "韩版手机 ZIP 通过用户提供 Mini/WIE 的真实 Rust 核心运行，新增 Android JNI、独立 RMS/文件目录、按键、PCM 与 GPU 呈现宿主。保留 WIE 原作者 Inseok Lee 的 MIT 原文。MIDI 与即时存档暂不支持；游戏内容不由核心代码许可证授权。Android 依赖清单与缓存中实际提供的原始许可证逐字节保留；缺少独立协议文件的依赖在清单中明确留空，不将清单视为全部许可义务已完成。",
+      "documents": [
+        {
+          "title": "WIE 原始 MIT 许可与版权",
+          "path": "open-source/WIE-MIT-LICENSE.txt"
+        },
+        {
+          "title": "WIE Cargo 依赖版本与许可清单",
+          "path": "open-source/cargo-dependencies.csv"
+        },
+        {
+          "title": "Android 目标 Cargo 依赖清单",
+          "path": "open-source/cargo-dependencies-android.csv"
+        },
+        {
+          "title": "Rust 原始协议路径与 SHA-256",
+          "path": "open-source/cargo-license-files.csv"
+        },
+        {
+          "title": "ab_glyph 0.2.32 · LICENSE",
+          "path": "open-source/rust-licenses/ab_glyph-0.2.32-LICENSE"
+        },
+        {
+          "title": "ab_glyph_rasterizer 0.1.10 · LICENSE",
+          "path": "open-source/rust-licenses/ab_glyph_rasterizer-0.1.10-LICENSE"
+        },
+        {
+          "title": "adler2 2.0.1 · LICENSE-0BSD",
+          "path": "open-source/rust-licenses/adler2-2.0.1-LICENSE-0BSD"
+        },
+        {
+          "title": "adler2 2.0.1 · LICENSE-APACHE",
+          "path": "open-source/rust-licenses/adler2-2.0.1-LICENSE-APACHE"
+        },
+        {
+          "title": "adler2 2.0.1 · LICENSE-MIT",
+          "path": "open-source/rust-licenses/adler2-2.0.1-LICENSE-MIT"
+        },
+        {
+          "title": "anyhow 1.0.103 · LICENSE-APACHE",
+          "path": "open-source/rust-licenses/anyhow-1.0.103-LICENSE-APACHE"
+        },
+        {
+          "title": "anyhow 1.0.103 · LICENSE-MIT",
+          "path": "open-source/rust-licenses/anyhow-1.0.103-LICENSE-MIT"
+        },
+        {
+          "title": "async-recursion 1.1.1 · LICENSE-APACHE",
+          "path": "open-source/rust-licenses/async-recursion-1.1.1-LICENSE-APACHE"
+        },
+        {
+          "title": "async-recursion 1.1.1 · LICENSE-MIT",
+          "path": "open-source/rust-licenses/async-recursion-1.1.1-LICENSE-MIT"
+        },
+        {
+          "title": "async-trait 0.1.89 · LICENSE-APACHE",
+          "path": "open-source/rust-licenses/async-trait-0.1.89-LICENSE-APACHE"
+        },
+        {
+          "title": "async-trait 0.1.89 · LICENSE-MIT",
+          "path": "open-source/rust-licenses/async-trait-0.1.89-LICENSE-MIT"
+        },
+        {
+          "title": "autocfg 1.5.1 · LICENSE-APACHE",
+          "path": "open-source/rust-licenses/autocfg-1.5.1-LICENSE-APACHE"
+        },
+        {
+          "title": "autocfg 1.5.1 · LICENSE-MIT",
+          "path": "open-source/rust-licenses/autocfg-1.5.1-LICENSE-MIT"
+        },
+        {
+          "title": "bitflags 2.13.1 · LICENSE-APACHE",
+          "path": "open-source/rust-licenses/bitflags-2.13.1-LICENSE-APACHE"
+        },
+        {
+          "title": "bitflags 2.13.1 · LICENSE-MIT",
+          "path": "open-source/rust-licenses/bitflags-2.13.1-LICENSE-MIT"
+        },
+        {
+          "title": "bumpalo 3.20.3 · LICENSE-APACHE",
+          "path": "open-source/rust-licenses/bumpalo-3.20.3-LICENSE-APACHE"
+        },
+        {
+          "title": "bumpalo 3.20.3 · LICENSE-MIT",
+          "path": "open-source/rust-licenses/bumpalo-3.20.3-LICENSE-MIT"
+        },
+        {
+          "title": "bytemuck 1.25.1 · LICENSE-APACHE",
+          "path": "open-source/rust-licenses/bytemuck-1.25.1-LICENSE-APACHE"
+        },
+        {
+          "title": "bytemuck 1.25.1 · LICENSE-MIT",
+          "path": "open-source/rust-licenses/bytemuck-1.25.1-LICENSE-MIT"
+        },
+        {
+          "title": "bytemuck 1.25.1 · LICENSE-ZLIB",
+          "path": "open-source/rust-licenses/bytemuck-1.25.1-LICENSE-ZLIB"
+        },
+        {
+          "title": "bytemuck_derive 1.11.0 · LICENSE-APACHE",
+          "path": "open-source/rust-licenses/bytemuck_derive-1.11.0-LICENSE-APACHE"
+        },
+        {
+          "title": "bytemuck_derive 1.11.0 · LICENSE-MIT",
+          "path": "open-source/rust-licenses/bytemuck_derive-1.11.0-LICENSE-MIT"
+        },
+        {
+          "title": "bytemuck_derive 1.11.0 · LICENSE-ZLIB",
+          "path": "open-source/rust-licenses/bytemuck_derive-1.11.0-LICENSE-ZLIB"
+        },
+        {
+          "title": "byteorder-lite 0.1.0 · LICENSE-MIT",
+          "path": "open-source/rust-licenses/byteorder-lite-0.1.0-LICENSE-MIT"
+        },
+        {
+          "title": "bytes 1.12.1 · LICENSE",
+          "path": "open-source/rust-licenses/bytes-1.12.1-LICENSE"
+        },
+        {
+          "title": "cfg-if 1.0.4 · LICENSE-APACHE",
+          "path": "open-source/rust-licenses/cfg-if-1.0.4-LICENSE-APACHE"
+        },
+        {
+          "title": "cfg-if 1.0.4 · LICENSE-MIT",
+          "path": "open-source/rust-licenses/cfg-if-1.0.4-LICENSE-MIT"
+        },
+        {
+          "title": "chrono 0.4.45 · LICENSE.txt",
+          "path": "open-source/rust-licenses/chrono-0.4.45-LICENSE.txt"
+        },
+        {
+          "title": "color_quant 1.1.0 · LICENSE",
+          "path": "open-source/rust-licenses/color_quant-1.1.0-LICENSE"
+        },
+        {
+          "title": "combine 4.6.7 · LICENSE",
+          "path": "open-source/rust-licenses/combine-4.6.7-LICENSE"
+        },
+        {
+          "title": "concurrent-queue 2.5.0 · LICENSE-APACHE",
+          "path": "open-source/rust-licenses/concurrent-queue-2.5.0-LICENSE-APACHE"
+        },
+        {
+          "title": "concurrent-queue 2.5.0 · LICENSE-MIT",
+          "path": "open-source/rust-licenses/concurrent-queue-2.5.0-LICENSE-MIT"
+        },
+        {
+          "title": "core_maths 0.1.1 · LICENSE",
+          "path": "open-source/rust-licenses/core_maths-0.1.1-LICENSE"
+        },
+        {
+          "title": "crc32fast 1.5.0 · LICENSE-APACHE",
+          "path": "open-source/rust-licenses/crc32fast-1.5.0-LICENSE-APACHE"
+        },
+        {
+          "title": "crc32fast 1.5.0 · LICENSE-MIT",
+          "path": "open-source/rust-licenses/crc32fast-1.5.0-LICENSE-MIT"
+        },
+        {
+          "title": "crossbeam-channel 0.5.16 · LICENSE-APACHE",
+          "path": "open-source/rust-licenses/crossbeam-channel-0.5.16-LICENSE-APACHE"
+        },
+        {
+          "title": "crossbeam-channel 0.5.16 · LICENSE-MIT",
+          "path": "open-source/rust-licenses/crossbeam-channel-0.5.16-LICENSE-MIT"
+        },
+        {
+          "title": "crossbeam-channel 0.5.16 · LICENSE-THIRD-PARTY",
+          "path": "open-source/rust-licenses/crossbeam-channel-0.5.16-LICENSE-THIRD-PARTY"
+        },
+        {
+          "title": "crossbeam-deque 0.8.7 · LICENSE-APACHE",
+          "path": "open-source/rust-licenses/crossbeam-deque-0.8.7-LICENSE-APACHE"
+        },
+        {
+          "title": "crossbeam-deque 0.8.7 · LICENSE-MIT",
+          "path": "open-source/rust-licenses/crossbeam-deque-0.8.7-LICENSE-MIT"
+        },
+        {
+          "title": "crossbeam-epoch 0.9.20 · LICENSE-APACHE",
+          "path": "open-source/rust-licenses/crossbeam-epoch-0.9.20-LICENSE-APACHE"
+        },
+        {
+          "title": "crossbeam-epoch 0.9.20 · LICENSE-MIT",
+          "path": "open-source/rust-licenses/crossbeam-epoch-0.9.20-LICENSE-MIT"
+        },
+        {
+          "title": "crossbeam-queue 0.3.13 · LICENSE-APACHE",
+          "path": "open-source/rust-licenses/crossbeam-queue-0.3.13-LICENSE-APACHE"
+        },
+        {
+          "title": "crossbeam-queue 0.3.13 · LICENSE-MIT",
+          "path": "open-source/rust-licenses/crossbeam-queue-0.3.13-LICENSE-MIT"
+        },
+        {
+          "title": "crossbeam-utils 0.8.22 · LICENSE-APACHE",
+          "path": "open-source/rust-licenses/crossbeam-utils-0.8.22-LICENSE-APACHE"
+        },
+        {
+          "title": "crossbeam-utils 0.8.22 · LICENSE-MIT",
+          "path": "open-source/rust-licenses/crossbeam-utils-0.8.22-LICENSE-MIT"
+        },
+        {
+          "title": "crossbeam 0.8.4 · LICENSE-APACHE",
+          "path": "open-source/rust-licenses/crossbeam-0.8.4-LICENSE-APACHE"
+        },
+        {
+          "title": "crossbeam 0.8.4 · LICENSE-MIT",
+          "path": "open-source/rust-licenses/crossbeam-0.8.4-LICENSE-MIT"
+        },
+        {
+          "title": "displaydoc 0.2.6 · LICENSE-APACHE",
+          "path": "open-source/rust-licenses/displaydoc-0.2.6-LICENSE-APACHE"
+        },
+        {
+          "title": "displaydoc 0.2.6 · LICENSE-MIT",
+          "path": "open-source/rust-licenses/displaydoc-0.2.6-LICENSE-MIT"
+        },
+        {
+          "title": "dyn-clone 1.0.20 · LICENSE-APACHE",
+          "path": "open-source/rust-licenses/dyn-clone-1.0.20-LICENSE-APACHE"
+        },
+        {
+          "title": "dyn-clone 1.0.20 · LICENSE-MIT",
+          "path": "open-source/rust-licenses/dyn-clone-1.0.20-LICENSE-MIT"
+        },
+        {
+          "title": "dyn-hash 1.0.0 · LICENSE-APACHE",
+          "path": "open-source/rust-licenses/dyn-hash-1.0.0-LICENSE-APACHE"
+        },
+        {
+          "title": "dyn-hash 1.0.0 · LICENSE-MIT",
+          "path": "open-source/rust-licenses/dyn-hash-1.0.0-LICENSE-MIT"
+        },
+        {
+          "title": "elf 0.8.0 · LICENSE-APACHE",
+          "path": "open-source/rust-licenses/elf-0.8.0-LICENSE-APACHE"
+        },
+        {
+          "title": "elf 0.8.0 · LICENSE-MIT",
+          "path": "open-source/rust-licenses/elf-0.8.0-LICENSE-MIT"
+        },
+        {
+          "title": "encoding_rs 0.8.35 · LICENSE-APACHE",
+          "path": "open-source/rust-licenses/encoding_rs-0.8.35-LICENSE-APACHE"
+        },
+        {
+          "title": "encoding_rs 0.8.35 · LICENSE-MIT",
+          "path": "open-source/rust-licenses/encoding_rs-0.8.35-LICENSE-MIT"
+        },
+        {
+          "title": "encoding_rs 0.8.35 · LICENSE-WHATWG",
+          "path": "open-source/rust-licenses/encoding_rs-0.8.35-LICENSE-WHATWG"
+        },
+        {
+          "title": "equivalent 1.0.2 · LICENSE-APACHE",
+          "path": "open-source/rust-licenses/equivalent-1.0.2-LICENSE-APACHE"
+        },
+        {
+          "title": "equivalent 1.0.2 · LICENSE-MIT",
+          "path": "open-source/rust-licenses/equivalent-1.0.2-LICENSE-MIT"
+        },
+        {
+          "title": "event-listener 5.4.1 · LICENSE-APACHE",
+          "path": "open-source/rust-licenses/event-listener-5.4.1-LICENSE-APACHE"
+        },
+        {
+          "title": "event-listener 5.4.1 · LICENSE-MIT",
+          "path": "open-source/rust-licenses/event-listener-5.4.1-LICENSE-MIT"
+        },
+        {
+          "title": "fdeflate 0.3.7 · LICENSE-APACHE",
+          "path": "open-source/rust-licenses/fdeflate-0.3.7-LICENSE-APACHE"
+        },
+        {
+          "title": "fdeflate 0.3.7 · LICENSE-MIT",
+          "path": "open-source/rust-licenses/fdeflate-0.3.7-LICENSE-MIT"
+        },
+        {
+          "title": "flate2 1.1.9 · LICENSE-APACHE",
+          "path": "open-source/rust-licenses/flate2-1.1.9-LICENSE-APACHE"
+        },
+        {
+          "title": "flate2 1.1.9 · LICENSE-MIT",
+          "path": "open-source/rust-licenses/flate2-1.1.9-LICENSE-MIT"
+        },
+        {
+          "title": "foldhash 0.2.0 · LICENSE",
+          "path": "open-source/rust-licenses/foldhash-0.2.0-LICENSE"
+        },
+        {
+          "title": "form_urlencoded 1.2.2 · LICENSE-APACHE",
+          "path": "open-source/rust-licenses/form_urlencoded-1.2.2-LICENSE-APACHE"
+        },
+        {
+          "title": "form_urlencoded 1.2.2 · LICENSE-MIT",
+          "path": "open-source/rust-licenses/form_urlencoded-1.2.2-LICENSE-MIT"
+        },
+        {
+          "title": "futures-channel 0.3.32 · LICENSE-APACHE",
+          "path": "open-source/rust-licenses/futures-channel-0.3.32-LICENSE-APACHE"
+        },
+        {
+          "title": "futures-channel 0.3.32 · LICENSE-MIT",
+          "path": "open-source/rust-licenses/futures-channel-0.3.32-LICENSE-MIT"
+        },
+        {
+          "title": "futures-core 0.3.32 · LICENSE-APACHE",
+          "path": "open-source/rust-licenses/futures-core-0.3.32-LICENSE-APACHE"
+        },
+        {
+          "title": "futures-core 0.3.32 · LICENSE-MIT",
+          "path": "open-source/rust-licenses/futures-core-0.3.32-LICENSE-MIT"
+        },
+        {
+          "title": "futures-executor 0.3.32 · LICENSE-APACHE",
+          "path": "open-source/rust-licenses/futures-executor-0.3.32-LICENSE-APACHE"
+        },
+        {
+          "title": "futures-executor 0.3.32 · LICENSE-MIT",
+          "path": "open-source/rust-licenses/futures-executor-0.3.32-LICENSE-MIT"
+        },
+        {
+          "title": "futures-io 0.3.32 · LICENSE-APACHE",
+          "path": "open-source/rust-licenses/futures-io-0.3.32-LICENSE-APACHE"
+        },
+        {
+          "title": "futures-io 0.3.32 · LICENSE-MIT",
+          "path": "open-source/rust-licenses/futures-io-0.3.32-LICENSE-MIT"
+        },
+        {
+          "title": "futures-sink 0.3.32 · LICENSE-APACHE",
+          "path": "open-source/rust-licenses/futures-sink-0.3.32-LICENSE-APACHE"
+        },
+        {
+          "title": "futures-sink 0.3.32 · LICENSE-MIT",
+          "path": "open-source/rust-licenses/futures-sink-0.3.32-LICENSE-MIT"
+        },
+        {
+          "title": "futures-task 0.3.32 · LICENSE-APACHE",
+          "path": "open-source/rust-licenses/futures-task-0.3.32-LICENSE-APACHE"
+        },
+        {
+          "title": "futures-task 0.3.32 · LICENSE-MIT",
+          "path": "open-source/rust-licenses/futures-task-0.3.32-LICENSE-MIT"
+        },
+        {
+          "title": "futures-util 0.3.32 · LICENSE-APACHE",
+          "path": "open-source/rust-licenses/futures-util-0.3.32-LICENSE-APACHE"
+        },
+        {
+          "title": "futures-util 0.3.32 · LICENSE-MIT",
+          "path": "open-source/rust-licenses/futures-util-0.3.32-LICENSE-MIT"
+        },
+        {
+          "title": "futures 0.3.32 · LICENSE-APACHE",
+          "path": "open-source/rust-licenses/futures-0.3.32-LICENSE-APACHE"
+        },
+        {
+          "title": "futures 0.3.32 · LICENSE-MIT",
+          "path": "open-source/rust-licenses/futures-0.3.32-LICENSE-MIT"
+        },
+        {
+          "title": "gdbstub 0.7.10 · LICENSE",
+          "path": "open-source/rust-licenses/gdbstub-0.7.10-LICENSE"
+        },
+        {
+          "title": "gdbstub_arch 0.3.3 · LICENSE",
+          "path": "open-source/rust-licenses/gdbstub_arch-0.3.3-LICENSE"
+        },
+        {
+          "title": "gif 0.14.2 · LICENSE-APACHE",
+          "path": "open-source/rust-licenses/gif-0.14.2-LICENSE-APACHE"
+        },
+        {
+          "title": "gif 0.14.2 · LICENSE-MIT",
+          "path": "open-source/rust-licenses/gif-0.14.2-LICENSE-MIT"
+        },
+        {
+          "title": "glob 0.3.3 · LICENSE-APACHE",
+          "path": "open-source/rust-licenses/glob-0.3.3-LICENSE-APACHE"
+        },
+        {
+          "title": "glob 0.3.3 · LICENSE-MIT",
+          "path": "open-source/rust-licenses/glob-0.3.3-LICENSE-MIT"
+        },
+        {
+          "title": "hashbrown 0.17.1 · LICENSE-APACHE",
+          "path": "open-source/rust-licenses/hashbrown-0.17.1-LICENSE-APACHE"
+        },
+        {
+          "title": "hashbrown 0.17.1 · LICENSE-MIT",
+          "path": "open-source/rust-licenses/hashbrown-0.17.1-LICENSE-MIT"
+        },
+        {
+          "title": "icu_collections 2.2.0 · LICENSE",
+          "path": "open-source/rust-licenses/icu_collections-2.2.0-LICENSE"
+        },
+        {
+          "title": "icu_locale_core 2.2.0 · LICENSE",
+          "path": "open-source/rust-licenses/icu_locale_core-2.2.0-LICENSE"
+        },
+        {
+          "title": "icu_normalizer 2.2.0 · LICENSE",
+          "path": "open-source/rust-licenses/icu_normalizer-2.2.0-LICENSE"
+        },
+        {
+          "title": "icu_normalizer_data 2.2.0 · LICENSE",
+          "path": "open-source/rust-licenses/icu_normalizer_data-2.2.0-LICENSE"
+        },
+        {
+          "title": "icu_properties 2.2.0 · LICENSE",
+          "path": "open-source/rust-licenses/icu_properties-2.2.0-LICENSE"
+        },
+        {
+          "title": "icu_properties_data 2.2.0 · LICENSE",
+          "path": "open-source/rust-licenses/icu_properties_data-2.2.0-LICENSE"
+        },
+        {
+          "title": "icu_provider 2.2.0 · LICENSE",
+          "path": "open-source/rust-licenses/icu_provider-2.2.0-LICENSE"
+        },
+        {
+          "title": "idna 1.1.0 · LICENSE-APACHE",
+          "path": "open-source/rust-licenses/idna-1.1.0-LICENSE-APACHE"
+        },
+        {
+          "title": "idna 1.1.0 · LICENSE-MIT",
+          "path": "open-source/rust-licenses/idna-1.1.0-LICENSE-MIT"
+        },
+        {
+          "title": "idna_adapter 1.2.2 · LICENSE-APACHE",
+          "path": "open-source/rust-licenses/idna_adapter-1.2.2-LICENSE-APACHE"
+        },
+        {
+          "title": "idna_adapter 1.2.2 · LICENSE-MIT",
+          "path": "open-source/rust-licenses/idna_adapter-1.2.2-LICENSE-MIT"
+        },
+        {
+          "title": "image 0.25.10 · LICENSE-APACHE",
+          "path": "open-source/rust-licenses/image-0.25.10-LICENSE-APACHE"
+        },
+        {
+          "title": "image 0.25.10 · LICENSE-MIT",
+          "path": "open-source/rust-licenses/image-0.25.10-LICENSE-MIT"
+        },
+        {
+          "title": "indexmap 2.14.0 · LICENSE-APACHE",
+          "path": "open-source/rust-licenses/indexmap-2.14.0-LICENSE-APACHE"
+        },
+        {
+          "title": "indexmap 2.14.0 · LICENSE-MIT",
+          "path": "open-source/rust-licenses/indexmap-2.14.0-LICENSE-MIT"
+        },
+        {
+          "title": "java-locator 0.1.9 · LICENSE",
+          "path": "open-source/rust-licenses/java-locator-0.1.9-LICENSE"
+        },
+        {
+          "title": "jni-sys 0.3.1 · LICENSE-APACHE",
+          "path": "open-source/rust-licenses/jni-sys-0.3.1-LICENSE-APACHE"
+        },
+        {
+          "title": "jni-sys 0.3.1 · LICENSE-MIT",
+          "path": "open-source/rust-licenses/jni-sys-0.3.1-LICENSE-MIT"
+        },
+        {
+          "title": "jni-sys 0.4.1 · LICENSE-APACHE",
+          "path": "open-source/rust-licenses/jni-sys-0.4.1-LICENSE-APACHE"
+        },
+        {
+          "title": "jni-sys 0.4.1 · LICENSE-MIT",
+          "path": "open-source/rust-licenses/jni-sys-0.4.1-LICENSE-MIT"
+        },
+        {
+          "title": "jni 0.21.1 · LICENSE-APACHE",
+          "path": "open-source/rust-licenses/jni-0.21.1-LICENSE-APACHE"
+        },
+        {
+          "title": "jni 0.21.1 · LICENSE-MIT",
+          "path": "open-source/rust-licenses/jni-0.21.1-LICENSE-MIT"
+        },
+        {
+          "title": "lazy_static 1.5.0 · LICENSE-APACHE",
+          "path": "open-source/rust-licenses/lazy_static-1.5.0-LICENSE-APACHE"
+        },
+        {
+          "title": "lazy_static 1.5.0 · LICENSE-MIT",
+          "path": "open-source/rust-licenses/lazy_static-1.5.0-LICENSE-MIT"
+        },
+        {
+          "title": "libloading 0.7.4 · LICENSE",
+          "path": "open-source/rust-licenses/libloading-0.7.4-LICENSE"
+        },
+        {
+          "title": "libm 0.2.16 · LICENSE.txt",
+          "path": "open-source/rust-licenses/libm-0.2.16-LICENSE.txt"
+        },
+        {
+          "title": "litemap 0.8.2 · LICENSE",
+          "path": "open-source/rust-licenses/litemap-0.8.2-LICENSE"
+        },
+        {
+          "title": "lock_api 0.4.14 · LICENSE-APACHE",
+          "path": "open-source/rust-licenses/lock_api-0.4.14-LICENSE-APACHE"
+        },
+        {
+          "title": "lock_api 0.4.14 · LICENSE-MIT",
+          "path": "open-source/rust-licenses/lock_api-0.4.14-LICENSE-MIT"
+        },
+        {
+          "title": "log 0.4.33 · LICENSE-APACHE",
+          "path": "open-source/rust-licenses/log-0.4.33-LICENSE-APACHE"
+        },
+        {
+          "title": "log 0.4.33 · LICENSE-MIT",
+          "path": "open-source/rust-licenses/log-0.4.33-LICENSE-MIT"
+        },
+        {
+          "title": "managed 0.8.0 · LICENSE-0BSD.txt",
+          "path": "open-source/rust-licenses/managed-0.8.0-LICENSE-0BSD.txt"
+        },
+        {
+          "title": "md5 0.8.1 · LICENSE.md",
+          "path": "open-source/rust-licenses/md5-0.8.1-LICENSE.md"
+        },
+        {
+          "title": "memchr 2.8.3 · COPYING",
+          "path": "open-source/rust-licenses/memchr-2.8.3-COPYING"
+        },
+        {
+          "title": "memchr 2.8.3 · LICENSE-MIT",
+          "path": "open-source/rust-licenses/memchr-2.8.3-LICENSE-MIT"
+        },
+        {
+          "title": "minimal-lexical 0.2.1 · LICENSE-APACHE",
+          "path": "open-source/rust-licenses/minimal-lexical-0.2.1-LICENSE-APACHE"
+        },
+        {
+          "title": "minimal-lexical 0.2.1 · LICENSE-MIT",
+          "path": "open-source/rust-licenses/minimal-lexical-0.2.1-LICENSE-MIT"
+        },
+        {
+          "title": "minimal-lexical 0.2.1 · LICENSE.md",
+          "path": "open-source/rust-licenses/minimal-lexical-0.2.1-LICENSE.md"
+        },
+        {
+          "title": "miniz_oxide 0.8.9 · LICENSE",
+          "path": "open-source/rust-licenses/miniz_oxide-0.8.9-LICENSE"
+        },
+        {
+          "title": "miniz_oxide 0.8.9 · LICENSE-APACHE.md",
+          "path": "open-source/rust-licenses/miniz_oxide-0.8.9-LICENSE-APACHE.md"
+        },
+        {
+          "title": "miniz_oxide 0.8.9 · LICENSE-MIT.md",
+          "path": "open-source/rust-licenses/miniz_oxide-0.8.9-LICENSE-MIT.md"
+        },
+        {
+          "title": "miniz_oxide 0.8.9 · LICENSE-ZLIB.md",
+          "path": "open-source/rust-licenses/miniz_oxide-0.8.9-LICENSE-ZLIB.md"
+        },
+        {
+          "title": "moxcms 0.8.1 · LICENSE-APACHE.md",
+          "path": "open-source/rust-licenses/moxcms-0.8.1-LICENSE-APACHE.md"
+        },
+        {
+          "title": "moxcms 0.8.1 · LICENSE.md",
+          "path": "open-source/rust-licenses/moxcms-0.8.1-LICENSE.md"
+        },
+        {
+          "title": "nom-derive 0.10.1 · LICENSE-APACHE",
+          "path": "open-source/rust-licenses/nom-derive-0.10.1-LICENSE-APACHE"
+        },
+        {
+          "title": "nom-derive 0.10.1 · LICENSE-MIT",
+          "path": "open-source/rust-licenses/nom-derive-0.10.1-LICENSE-MIT"
+        },
+        {
+          "title": "nom 7.1.3 · LICENSE",
+          "path": "open-source/rust-licenses/nom-7.1.3-LICENSE"
+        },
+        {
+          "title": "nom 8.0.0 · LICENSE",
+          "path": "open-source/rust-licenses/nom-8.0.0-LICENSE"
+        },
+        {
+          "title": "num-traits 0.2.19 · LICENSE-APACHE",
+          "path": "open-source/rust-licenses/num-traits-0.2.19-LICENSE-APACHE"
+        },
+        {
+          "title": "num-traits 0.2.19 · LICENSE-MIT",
+          "path": "open-source/rust-licenses/num-traits-0.2.19-LICENSE-MIT"
+        },
+        {
+          "title": "once_cell 1.21.4 · LICENSE-APACHE",
+          "path": "open-source/rust-licenses/once_cell-1.21.4-LICENSE-APACHE"
+        },
+        {
+          "title": "once_cell 1.21.4 · LICENSE-MIT",
+          "path": "open-source/rust-licenses/once_cell-1.21.4-LICENSE-MIT"
+        },
+        {
+          "title": "owned_ttf_parser 0.25.1 · LICENSE",
+          "path": "open-source/rust-licenses/owned_ttf_parser-0.25.1-LICENSE"
+        },
+        {
+          "title": "parking_lot 0.12.5 · LICENSE-APACHE",
+          "path": "open-source/rust-licenses/parking_lot-0.12.5-LICENSE-APACHE"
+        },
+        {
+          "title": "parking_lot 0.12.5 · LICENSE-MIT",
+          "path": "open-source/rust-licenses/parking_lot-0.12.5-LICENSE-MIT"
+        },
+        {
+          "title": "parking_lot_core 0.9.12 · LICENSE-APACHE",
+          "path": "open-source/rust-licenses/parking_lot_core-0.9.12-LICENSE-APACHE"
+        },
+        {
+          "title": "parking_lot_core 0.9.12 · LICENSE-MIT",
+          "path": "open-source/rust-licenses/parking_lot_core-0.9.12-LICENSE-MIT"
+        },
+        {
+          "title": "pastey 0.2.3 · LICENSE-APACHE",
+          "path": "open-source/rust-licenses/pastey-0.2.3-LICENSE-APACHE"
+        },
+        {
+          "title": "pastey 0.2.3 · LICENSE-MIT",
+          "path": "open-source/rust-licenses/pastey-0.2.3-LICENSE-MIT"
+        },
+        {
+          "title": "percent-encoding 2.3.2 · LICENSE-APACHE",
+          "path": "open-source/rust-licenses/percent-encoding-2.3.2-LICENSE-APACHE"
+        },
+        {
+          "title": "percent-encoding 2.3.2 · LICENSE-MIT",
+          "path": "open-source/rust-licenses/percent-encoding-2.3.2-LICENSE-MIT"
+        },
+        {
+          "title": "pin-project-lite 0.2.17 · LICENSE-APACHE",
+          "path": "open-source/rust-licenses/pin-project-lite-0.2.17-LICENSE-APACHE"
+        },
+        {
+          "title": "pin-project-lite 0.2.17 · LICENSE-MIT",
+          "path": "open-source/rust-licenses/pin-project-lite-0.2.17-LICENSE-MIT"
+        },
+        {
+          "title": "png 0.18.1 · LICENSE-APACHE",
+          "path": "open-source/rust-licenses/png-0.18.1-LICENSE-APACHE"
+        },
+        {
+          "title": "png 0.18.1 · LICENSE-MIT",
+          "path": "open-source/rust-licenses/png-0.18.1-LICENSE-MIT"
+        },
+        {
+          "title": "potential_utf 0.1.5 · LICENSE",
+          "path": "open-source/rust-licenses/potential_utf-0.1.5-LICENSE"
+        },
+        {
+          "title": "proc-macro2 1.0.106 · LICENSE-APACHE",
+          "path": "open-source/rust-licenses/proc-macro2-1.0.106-LICENSE-APACHE"
+        },
+        {
+          "title": "proc-macro2 1.0.106 · LICENSE-MIT",
+          "path": "open-source/rust-licenses/proc-macro2-1.0.106-LICENSE-MIT"
+        },
+        {
+          "title": "pxfm 0.1.30 · LICENSE-APACHE.md",
+          "path": "open-source/rust-licenses/pxfm-0.1.30-LICENSE-APACHE.md"
+        },
+        {
+          "title": "pxfm 0.1.30 · LICENSE.md",
+          "path": "open-source/rust-licenses/pxfm-0.1.30-LICENSE.md"
+        },
+        {
+          "title": "quote 1.0.46 · LICENSE-APACHE",
+          "path": "open-source/rust-licenses/quote-1.0.46-LICENSE-APACHE"
+        },
+        {
+          "title": "quote 1.0.46 · LICENSE-MIT",
+          "path": "open-source/rust-licenses/quote-1.0.46-LICENSE-MIT"
+        },
+        {
+          "title": "rustversion 1.0.23 · LICENSE-APACHE",
+          "path": "open-source/rust-licenses/rustversion-1.0.23-LICENSE-APACHE"
+        },
+        {
+          "title": "rustversion 1.0.23 · LICENSE-MIT",
+          "path": "open-source/rust-licenses/rustversion-1.0.23-LICENSE-MIT"
+        },
+        {
+          "title": "same-file 1.0.6 · COPYING",
+          "path": "open-source/rust-licenses/same-file-1.0.6-COPYING"
+        },
+        {
+          "title": "same-file 1.0.6 · LICENSE-MIT",
+          "path": "open-source/rust-licenses/same-file-1.0.6-LICENSE-MIT"
+        },
+        {
+          "title": "scopeguard 1.2.0 · LICENSE-APACHE",
+          "path": "open-source/rust-licenses/scopeguard-1.2.0-LICENSE-APACHE"
+        },
+        {
+          "title": "scopeguard 1.2.0 · LICENSE-MIT",
+          "path": "open-source/rust-licenses/scopeguard-1.2.0-LICENSE-MIT"
+        },
+        {
+          "title": "serde 1.0.228 · LICENSE-APACHE",
+          "path": "open-source/rust-licenses/serde-1.0.228-LICENSE-APACHE"
+        },
+        {
+          "title": "serde 1.0.228 · LICENSE-MIT",
+          "path": "open-source/rust-licenses/serde-1.0.228-LICENSE-MIT"
+        },
+        {
+          "title": "serde_core 1.0.228 · LICENSE-APACHE",
+          "path": "open-source/rust-licenses/serde_core-1.0.228-LICENSE-APACHE"
+        },
+        {
+          "title": "serde_core 1.0.228 · LICENSE-MIT",
+          "path": "open-source/rust-licenses/serde_core-1.0.228-LICENSE-MIT"
+        },
+        {
+          "title": "serde_derive 1.0.228 · LICENSE-APACHE",
+          "path": "open-source/rust-licenses/serde_derive-1.0.228-LICENSE-APACHE"
+        },
+        {
+          "title": "serde_derive 1.0.228 · LICENSE-MIT",
+          "path": "open-source/rust-licenses/serde_derive-1.0.228-LICENSE-MIT"
+        },
+        {
+          "title": "serde_spanned 1.1.1 · LICENSE-APACHE",
+          "path": "open-source/rust-licenses/serde_spanned-1.1.1-LICENSE-APACHE"
+        },
+        {
+          "title": "serde_spanned 1.1.1 · LICENSE-MIT",
+          "path": "open-source/rust-licenses/serde_spanned-1.1.1-LICENSE-MIT"
+        },
+        {
+          "title": "simd-adler32 0.3.10 · LICENSE.md",
+          "path": "open-source/rust-licenses/simd-adler32-0.3.10-LICENSE.md"
+        },
+        {
+          "title": "slab 0.4.12 · LICENSE",
+          "path": "open-source/rust-licenses/slab-0.4.12-LICENSE"
+        },
+        {
+          "title": "smallvec 1.15.2 · LICENSE-APACHE",
+          "path": "open-source/rust-licenses/smallvec-1.15.2-LICENSE-APACHE"
+        },
+        {
+          "title": "smallvec 1.15.2 · LICENSE-MIT",
+          "path": "open-source/rust-licenses/smallvec-1.15.2-LICENSE-MIT"
+        },
+        {
+          "title": "spin 0.12.2 · LICENSE",
+          "path": "open-source/rust-licenses/spin-0.12.2-LICENSE"
+        },
+        {
+          "title": "stable_deref_trait 1.2.1 · LICENSE-APACHE",
+          "path": "open-source/rust-licenses/stable_deref_trait-1.2.1-LICENSE-APACHE"
+        },
+        {
+          "title": "stable_deref_trait 1.2.1 · LICENSE-MIT",
+          "path": "open-source/rust-licenses/stable_deref_trait-1.2.1-LICENSE-MIT"
+        },
+        {
+          "title": "syn 1.0.109 · LICENSE-APACHE",
+          "path": "open-source/rust-licenses/syn-1.0.109-LICENSE-APACHE"
+        },
+        {
+          "title": "syn 1.0.109 · LICENSE-MIT",
+          "path": "open-source/rust-licenses/syn-1.0.109-LICENSE-MIT"
+        },
+        {
+          "title": "syn 2.0.119 · LICENSE-APACHE",
+          "path": "open-source/rust-licenses/syn-2.0.119-LICENSE-APACHE"
+        },
+        {
+          "title": "syn 2.0.119 · LICENSE-MIT",
+          "path": "open-source/rust-licenses/syn-2.0.119-LICENSE-MIT"
+        },
+        {
+          "title": "synstructure 0.13.2 · LICENSE",
+          "path": "open-source/rust-licenses/synstructure-0.13.2-LICENSE"
+        },
+        {
+          "title": "thiserror-impl 1.0.69 · LICENSE-APACHE",
+          "path": "open-source/rust-licenses/thiserror-impl-1.0.69-LICENSE-APACHE"
+        },
+        {
+          "title": "thiserror-impl 1.0.69 · LICENSE-MIT",
+          "path": "open-source/rust-licenses/thiserror-impl-1.0.69-LICENSE-MIT"
+        },
+        {
+          "title": "thiserror 1.0.69 · LICENSE-APACHE",
+          "path": "open-source/rust-licenses/thiserror-1.0.69-LICENSE-APACHE"
+        },
+        {
+          "title": "thiserror 1.0.69 · LICENSE-MIT",
+          "path": "open-source/rust-licenses/thiserror-1.0.69-LICENSE-MIT"
+        },
+        {
+          "title": "tinystr 0.8.3 · LICENSE",
+          "path": "open-source/rust-licenses/tinystr-0.8.3-LICENSE"
+        },
+        {
+          "title": "toml 1.1.3+spec-1.1.0 · LICENSE-APACHE",
+          "path": "open-source/rust-licenses/toml-1.1.3+spec-1.1.0-LICENSE-APACHE"
+        },
+        {
+          "title": "toml 1.1.3+spec-1.1.0 · LICENSE-MIT",
+          "path": "open-source/rust-licenses/toml-1.1.3+spec-1.1.0-LICENSE-MIT"
+        },
+        {
+          "title": "toml_datetime 1.1.1+spec-1.1.0 · LICENSE-APACHE",
+          "path": "open-source/rust-licenses/toml_datetime-1.1.1+spec-1.1.0-LICENSE-APACHE"
+        },
+        {
+          "title": "toml_datetime 1.1.1+spec-1.1.0 · LICENSE-MIT",
+          "path": "open-source/rust-licenses/toml_datetime-1.1.1+spec-1.1.0-LICENSE-MIT"
+        },
+        {
+          "title": "toml_parser 1.1.2+spec-1.1.0 · LICENSE-APACHE",
+          "path": "open-source/rust-licenses/toml_parser-1.1.2+spec-1.1.0-LICENSE-APACHE"
+        },
+        {
+          "title": "toml_parser 1.1.2+spec-1.1.0 · LICENSE-MIT",
+          "path": "open-source/rust-licenses/toml_parser-1.1.2+spec-1.1.0-LICENSE-MIT"
+        },
+        {
+          "title": "tracing-attributes 0.1.28 · LICENSE",
+          "path": "open-source/rust-licenses/tracing-attributes-0.1.28-LICENSE"
+        },
+        {
+          "title": "tracing-core 0.1.36 · LICENSE",
+          "path": "open-source/rust-licenses/tracing-core-0.1.36-LICENSE"
+        },
+        {
+          "title": "tracing 0.1.41 · LICENSE",
+          "path": "open-source/rust-licenses/tracing-0.1.41-LICENSE"
+        },
+        {
+          "title": "ttf-parser 0.25.1 · LICENSE-APACHE",
+          "path": "open-source/rust-licenses/ttf-parser-0.25.1-LICENSE-APACHE"
+        },
+        {
+          "title": "ttf-parser 0.25.1 · LICENSE-MIT",
+          "path": "open-source/rust-licenses/ttf-parser-0.25.1-LICENSE-MIT"
+        },
+        {
+          "title": "typed-path 0.12.3 · LICENSE-APACHE",
+          "path": "open-source/rust-licenses/typed-path-0.12.3-LICENSE-APACHE"
+        },
+        {
+          "title": "typed-path 0.12.3 · LICENSE-MIT",
+          "path": "open-source/rust-licenses/typed-path-0.12.3-LICENSE-MIT"
+        },
+        {
+          "title": "unicode-ident 1.0.24 · LICENSE-APACHE",
+          "path": "open-source/rust-licenses/unicode-ident-1.0.24-LICENSE-APACHE"
+        },
+        {
+          "title": "unicode-ident 1.0.24 · LICENSE-MIT",
+          "path": "open-source/rust-licenses/unicode-ident-1.0.24-LICENSE-MIT"
+        },
+        {
+          "title": "unicode-ident 1.0.24 · LICENSE-UNICODE",
+          "path": "open-source/rust-licenses/unicode-ident-1.0.24-LICENSE-UNICODE"
+        },
+        {
+          "title": "url 2.5.8 · LICENSE-APACHE",
+          "path": "open-source/rust-licenses/url-2.5.8-LICENSE-APACHE"
+        },
+        {
+          "title": "url 2.5.8 · LICENSE-MIT",
+          "path": "open-source/rust-licenses/url-2.5.8-LICENSE-MIT"
+        },
+        {
+          "title": "utf8_iter 1.0.4 · LICENSE-APACHE",
+          "path": "open-source/rust-licenses/utf8_iter-1.0.4-LICENSE-APACHE"
+        },
+        {
+          "title": "utf8_iter 1.0.4 · LICENSE-MIT",
+          "path": "open-source/rust-licenses/utf8_iter-1.0.4-LICENSE-MIT"
+        },
+        {
+          "title": "walkdir 2.5.0 · COPYING",
+          "path": "open-source/rust-licenses/walkdir-2.5.0-COPYING"
+        },
+        {
+          "title": "walkdir 2.5.0 · LICENSE-MIT",
+          "path": "open-source/rust-licenses/walkdir-2.5.0-LICENSE-MIT"
+        },
+        {
+          "title": "weezl 0.1.12 · LICENSE-APACHE",
+          "path": "open-source/rust-licenses/weezl-0.1.12-LICENSE-APACHE"
+        },
+        {
+          "title": "weezl 0.1.12 · LICENSE-MIT",
+          "path": "open-source/rust-licenses/weezl-0.1.12-LICENSE-MIT"
+        },
+        {
+          "title": "winnow 1.0.4 · LICENSE-MIT",
+          "path": "open-source/rust-licenses/winnow-1.0.4-LICENSE-MIT"
+        },
+        {
+          "title": "writeable 0.6.3 · LICENSE",
+          "path": "open-source/rust-licenses/writeable-0.6.3-LICENSE"
+        },
+        {
+          "title": "yoke-derive 0.8.2 · LICENSE",
+          "path": "open-source/rust-licenses/yoke-derive-0.8.2-LICENSE"
+        },
+        {
+          "title": "yoke 0.8.3 · LICENSE",
+          "path": "open-source/rust-licenses/yoke-0.8.3-LICENSE"
+        },
+        {
+          "title": "zerofrom-derive 0.1.7 · LICENSE",
+          "path": "open-source/rust-licenses/zerofrom-derive-0.1.7-LICENSE"
+        },
+        {
+          "title": "zerofrom 0.1.8 · LICENSE",
+          "path": "open-source/rust-licenses/zerofrom-0.1.8-LICENSE"
+        },
+        {
+          "title": "zerotrie 0.2.4 · LICENSE",
+          "path": "open-source/rust-licenses/zerotrie-0.2.4-LICENSE"
+        },
+        {
+          "title": "zerovec-derive 0.11.3 · LICENSE",
+          "path": "open-source/rust-licenses/zerovec-derive-0.11.3-LICENSE"
+        },
+        {
+          "title": "zerovec 0.11.6 · LICENSE",
+          "path": "open-source/rust-licenses/zerovec-0.11.6-LICENSE"
+        },
+        {
+          "title": "zip 8.6.0 · LICENSE",
+          "path": "open-source/rust-licenses/zip-8.6.0-LICENSE"
+        },
+        {
+          "title": "zlib-rs 0.6.6 · LICENSE",
+          "path": "open-source/rust-licenses/zlib-rs-0.6.6-LICENSE"
+        },
+        {
+          "title": "zopfli 0.8.3 · COPYING",
+          "path": "open-source/rust-licenses/zopfli-0.8.3-COPYING"
+        },
+        {
+          "title": "zune-core 0.5.1 · LICENSE-APACHE",
+          "path": "open-source/rust-licenses/zune-core-0.5.1-LICENSE-APACHE"
+        },
+        {
+          "title": "zune-core 0.5.1 · LICENSE-MIT",
+          "path": "open-source/rust-licenses/zune-core-0.5.1-LICENSE-MIT"
+        },
+        {
+          "title": "zune-core 0.5.1 · LICENSE-ZLIB",
+          "path": "open-source/rust-licenses/zune-core-0.5.1-LICENSE-ZLIB"
+        },
+        {
+          "title": "zune-jpeg 0.5.15 · LICENSE-APACHE",
+          "path": "open-source/rust-licenses/zune-jpeg-0.5.15-LICENSE-APACHE"
+        },
+        {
+          "title": "zune-jpeg 0.5.15 · LICENSE-MIT",
+          "path": "open-source/rust-licenses/zune-jpeg-0.5.15-LICENSE-MIT"
+        },
+        {
+          "title": "zune-jpeg 0.5.15 · LICENSE-ZLIB",
+          "path": "open-source/rust-licenses/zune-jpeg-0.5.15-LICENSE-ZLIB"
+        }
+      ],
+      "sources": [
+        {
+          "title": "WIE 原始源码",
+          "url": "https://github.com/dlunch/wie"
+        }
+      ]
+    },
+    {
+      "title": "LLVM / libc++ · Android 原生运行依赖",
+      "license": "Apache 2.0 with LLVM Exceptions；NOTICE 内独立组件分别许可",
+      "description": "原样保留 Android NDK 30.0.16248370 的 LLVM 工具链 NOTICE。新增主机 JNI 库与应用已有两种 ARM libc++_shared.so 使用同一 NDK 运行库，避免重复打包。该声明覆盖工具链原始许可，不代替各模拟核心的协议或二进制对应源码义务。",
+      "documents": [
+        {
+          "title": "NDK LLVM / libc++ 完整原始 NOTICE",
+          "path": "legal/LICENSE-LLVM-NDK.txt"
+        }
+      ],
+      "sources": []
+    },
+    {
+      "title": "FCEUX · FC 运行核心",
+      "license": "GNU GPL 2.0 或更高版本",
+      "description": "使用用户提供 NesStation 中的 FCEUX 源码及 JNI 桥接，仅构建两种 ARM ABI。保留源文件版权及 GPL 2.0-or-later 授权；本组件不是 FCEUmm。修改版分发须同时满足完整对应源码等义务，游戏 ROM 不随代码许可证授权。",
+      "documents": [
+        {
+          "title": "FCEUX 原始版权与来源",
+          "path": "legal/NOTICE-FCEUX.txt"
+        },
+        {
+          "title": "GNU GPL 2.0 完整原文",
+          "path": "legal/LICENSE-FCEUX.txt"
+        }
+      ],
+      "sources": [
+        {
+          "title": "FCEUX 上游源码",
+          "url": "https://github.com/TASEmulators/fceux"
+        }
+      ]
+    },
+    {
+      "title": "Snes9x · SFC 运行核心",
+      "license": "Snes9x 原始非商业许可证",
+      "description": "SFC 核心由用户提供项目中的 Snes9x 源码构建。不得出售或用于商业产品等活动，具体以完整原文为准；本项目 GPL 不替代该组件许可。未附加商业使用授权，也不提供商业游戏 ROM。",
+      "documents": [
+        {
+          "title": "Snes9x 完整上游协议",
+          "path": "legal/LICENSE-snes9x-upstream"
+        },
+        {
+          "title": "Snes9x 来源说明",
+          "path": "legal/LICENSE-snes9x.txt"
+        }
+      ],
+      "sources": [
+        {
+          "title": "Snes9x 上游源码",
+          "url": "https://github.com/snes9xgit/snes9x"
+        }
+      ]
+    },
+    {
+      "title": "mGBA · GB / GBC / GBA 运行核心",
+      "license": "Mozilla Public License 2.0",
+      "description": "GB、GBC、GBA 共用 mGBA 核心，由用户提供源码裁剪构建。保留 MPL 2.0 文件级许可及源文件版权；JNI、配置与路径由 Nokia Ultra 适配。BIOS 与游戏由用户自行合法提供，不纳入代码许可。",
+      "documents": [
+        {
+          "title": "mGBA 完整上游协议",
+          "path": "legal/LICENSE-mGBA-upstream"
+        },
+        {
+          "title": "mGBA 来源说明",
+          "path": "legal/LICENSE-mGBA.txt"
+        }
+      ],
+      "sources": [
+        {
+          "title": "mGBA 上游源码",
+          "url": "https://github.com/mgba-emu/mgba"
+        }
+      ]
+    },
+    {
+      "title": "Genesis Plus GX · MD 运行核心",
+      "license": "原始非商业许可证；独立组件分别许可",
+      "description": "保留用户项目提供的 ARM libretro 动态核心，Nokia Ultra 适配 JNI 宿主。上游明确禁止出售及用于商业产品或活动，修改版须依原文提供完整源码。不能将本组件概括为 GPL 2.0；完整文件另含 Nuked OPN2、Tremor 等独立许可。未推定用户拥有上游组件的额外商业授权。",
+      "documents": [
+        {
+          "title": "Genesis Plus GX 完整原始许可与组件声明",
+          "path": "legal/LICENSE-Genesis-Plus-GX.txt"
+        }
+      ],
+      "sources": [
+        {
+          "title": "Genesis Plus GX 原始许可来源",
+          "url": "https://github.com/libretro/Genesis-Plus-GX/blob/master/LICENSE.txt"
+        }
+      ]
+    },
+    {
+      "title": "Geargrafx · PCE 运行核心",
+      "license": "GNU GPL 3.0",
+      "description": "PCE 使用用户提供的两种 ARM Geargrafx libretro 动态核心及移植 JNI 宿主。完整 GPL 3.0 原文取自上游 LICENSE，不以先前的简略来源说明代替。具体二进制版本与源码对应关系须依实际分发记录确认，不授予 ROM、BIOS 等资源权利。",
+      "documents": [
+        {
+          "title": "Geargrafx 完整 GPL 3.0 原文",
+          "path": "legal/LICENSE-Geargrafx.txt"
+        }
+      ],
+      "sources": [
+        {
+          "title": "Geargrafx 原始协议与源码",
+          "url": "https://github.com/drhelius/Geargrafx/blob/main/LICENSE"
+        }
       ]
     },
     {
@@ -73,33 +1252,70 @@
       "license": "LGPL 2.1 或更高版本",
       "description": "HQX 着色器改编自 libretro glsl-shaders。版权：Maxim Stepin（2003）、Cameron Zemek（2010）、Jules Blok（2014）。原始 LUT 查找表保留于运行时。协议采用 LGPL 2.1 或更高版本；下方声明记录本项目的适配方式与上游来源。",
       "documents": [
-        {"title": "GNU LGPL 2.1 原文", "path": "licenses/HQX-LICENSE.txt"},
-        {"title": "HQX / xBR 版权与修改声明", "path": "licenses/PresentationShaders-NOTICE.txt"}
+        {
+          "title": "GNU LGPL 2.1 原文",
+          "path": "licenses/HQX-LICENSE.txt"
+        },
+        {
+          "title": "HQX / xBR 版权与修改声明",
+          "path": "licenses/PresentationShaders-NOTICE.txt"
+        }
       ],
-      "sources": [{"title": "HQX 上游着色器", "url": "https://github.com/libretro/glsl-shaders/tree/master/hqx"}]
+      "sources": [
+        {
+          "title": "HQX 上游着色器",
+          "url": "https://github.com/libretro/glsl-shaders/tree/master/hqx"
+        }
+      ]
     },
     {
       "title": "xBR-lv2 高清滤镜",
       "license": "MIT License",
       "description": "Hyllian 的 xBR-lv2 着色器，Copyright (C) 2011–2016 Hyllian。应用对多级滤镜处理和坐标进行了适配，保留原始授权及版权声明。",
       "documents": [
-        {"title": "xBR MIT 原文与版权", "path": "licenses/xBR-LICENSE.txt"},
-        {"title": "HQX / xBR 版权与修改声明", "path": "licenses/PresentationShaders-NOTICE.txt"}
+        {
+          "title": "xBR MIT 原文与版权",
+          "path": "licenses/xBR-LICENSE.txt"
+        },
+        {
+          "title": "HQX / xBR 版权与修改声明",
+          "path": "licenses/PresentationShaders-NOTICE.txt"
+        }
       ],
-      "sources": [{"title": "xBR-lv2 上游源码", "url": "https://github.com/libretro/glsl-shaders/blob/master/xbr/shaders/xbr-lv2.glsl"}]
+      "sources": [
+        {
+          "title": "xBR-lv2 上游源码",
+          "url": "https://github.com/libretro/glsl-shaders/blob/master/xbr/shaders/xbr-lv2.glsl"
+        }
+      ]
     },
     {
       "title": "Ruffle · Flash 播放器",
       "license": "MIT OR Apache License 2.0",
       "description": "Copyright (c) 2018 Ruffle LLC and Ruffle contributors。当前兼容播放器使用参考项目中的 Ruffle 0.4.1；Ruffle 0.8.0 作为历史资源仍保留在包内。具体提交、哈希与来源见原始第三方声明。MIT 与 Apache 2.0 是 Ruffle 提供的二选一许可，不是对参考项目其他代码、SimHei 字体或媒体资源的授权。",
       "documents": [
-        {"title": "Ruffle MIT 原文与版权", "path": "browser/LICENSE_MIT"},
-        {"title": "Ruffle Apache 2.0 原文", "path": "browser/LICENSE_APACHE"},
-        {"title": "Ruffle 与字体原始来源声明", "path": "browser/THIRD_PARTY_NOTICES.txt"}
+        {
+          "title": "Ruffle MIT 原文与版权",
+          "path": "browser/LICENSE_MIT"
+        },
+        {
+          "title": "Ruffle Apache 2.0 原文",
+          "path": "browser/LICENSE_APACHE"
+        },
+        {
+          "title": "Ruffle 与字体原始来源声明",
+          "path": "browser/THIRD_PARTY_NOTICES.txt"
+        }
       ],
       "sources": [
-        {"title": "Ruffle 项目源码", "url": "https://github.com/ruffle-rs/ruffle"},
-        {"title": "参考资源固定版本", "url": "https://github.com/afeimod/AnwindWeb/tree/9a7b299ca767450f77130d06ea1f92a524cd10ef"}
+        {
+          "title": "Ruffle 项目源码",
+          "url": "https://github.com/ruffle-rs/ruffle"
+        },
+        {
+          "title": "参考资源固定版本",
+          "url": "https://github.com/afeimod/AnwindWeb/tree/9a7b299ca767450f77130d06ea1f92a524cd10ef"
+        }
       ]
     },
     {
@@ -107,21 +1323,47 @@
       "license": "SIL Open Font License 1.1",
       "description": "保留的 Noto Sans、Serif、Mono 与 Noto Sans SC 字体分别保留其作者和版权说明，适用 OFL 1.1。当前 Flash 兼容字体来自参考项目 SimHei，不能套用本条 Noto 字体协议；其未找到独立再分发许可的情况已在来源声明中保留。",
       "documents": [
-        {"title": "Noto OFL 原文与版权", "path": "browser/LICENSE_Noto_OFL"},
-        {"title": "Noto Sans SC OFL 原文与版权", "path": "browser/LICENSE_NotoSansSC_OFL"},
-        {"title": "字体来源与许可范围", "path": "browser/THIRD_PARTY_NOTICES.txt"}
+        {
+          "title": "Noto OFL 原文与版权",
+          "path": "browser/LICENSE_Noto_OFL"
+        },
+        {
+          "title": "Noto Sans SC OFL 原文与版权",
+          "path": "browser/LICENSE_NotoSansSC_OFL"
+        },
+        {
+          "title": "字体来源与许可范围",
+          "path": "browser/THIRD_PARTY_NOTICES.txt"
+        }
       ],
-      "sources": [{"title": "Noto 字体项目", "url": "https://github.com/notofonts"}]
+      "sources": [
+        {
+          "title": "Noto 字体项目",
+          "url": "https://github.com/notofonts"
+        }
+      ]
     },
     {
       "title": "Android 与 Java 依赖",
       "license": "Apache 2.0 等；以各依赖原文为准",
       "description": "包括 AndroidX、CameraX、Material Components、Kotlin、Gson、ACRA、AmbilWarna、donations、PNGJ、RxJava/RxAndroid、Zip4j 等。运行时依赖清单和依赖包内的原始 LICENSE / NOTICE 分别保存，原始声明优先于此处概述。ASM、文件选择器、FFmpeg 与原生 3D/音频组件在独立条目说明。",
       "documents": [
-        {"title": "Apache 2.0 原文", "path": "open-source/Apache-2.0.txt"},
-        {"title": "随包运行时依赖清单", "path": "open-source/DEPENDENCIES.txt"},
-        {"title": "依赖包原始许可与版权", "path": "open-source/DEPENDENCY-NOTICES.txt"},
-        {"title": "JL-Mod 上游第三方声明", "path": "open-source/JL-Mod-NOTICES.html"}
+        {
+          "title": "Apache 2.0 原文",
+          "path": "open-source/Apache-2.0.txt"
+        },
+        {
+          "title": "随包运行时依赖清单",
+          "path": "open-source/DEPENDENCIES.txt"
+        },
+        {
+          "title": "依赖包原始许可与版权",
+          "path": "open-source/DEPENDENCY-NOTICES.txt"
+        },
+        {
+          "title": "JL-Mod 上游第三方声明",
+          "path": "open-source/JL-Mod-NOTICES.html"
+        }
       ],
       "sources": []
     },
@@ -130,51 +1372,112 @@
       "license": "Mozilla Public License 2.0",
       "description": "JL-Mod 使用的文件选择器分支。原始上游版权和 MPL 2.0 保持有效；当前依赖坐标 com.github.woesss:filepicker:4.4.0。",
       "documents": [
-        {"title": "MPL 2.0 原文", "path": "open-source/MPL-2.0.txt"},
-        {"title": "JL-Mod 上游第三方声明", "path": "open-source/JL-Mod-NOTICES.html"}
+        {
+          "title": "MPL 2.0 原文",
+          "path": "open-source/MPL-2.0.txt"
+        },
+        {
+          "title": "JL-Mod 上游第三方声明",
+          "path": "open-source/JL-Mod-NOTICES.html"
+        }
       ],
-      "sources": [{"title": "文件选择器源码", "url": "https://github.com/woesss/filepicker"}]
+      "sources": [
+        {
+          "title": "文件选择器源码",
+          "url": "https://github.com/woesss/filepicker"
+        }
+      ]
     },
     {
       "title": "ASM · Java 字节码工具",
       "license": "BSD 3-Clause",
       "description": "ASM 9.6 用于 Java 字节码处理。保留 ASM 项目原始版权、授权条件及免责声明。",
-      "documents": [{"title": "ASM BSD 原文与版权", "path": "open-source/ASM-LICENSE.txt"}],
-      "sources": [{"title": "ASM 官方项目", "url": "https://asm.ow2.io/"}]
+      "documents": [
+        {
+          "title": "ASM BSD 原文与版权",
+          "path": "open-source/ASM-LICENSE.txt"
+        }
+      ],
+      "sources": [
+        {
+          "title": "ASM 官方项目",
+          "url": "https://asm.ow2.io/"
+        }
+      ]
     },
     {
       "title": "MobileFFmpeg",
       "license": "GNU LGPL v3",
       "description": "JL-Mod 使用的 MobileFFmpeg v4.3.2-compact，FFmpeg 与其依赖保留原作者及各自许可证。上游声明将此组件列为 LGPL 3；该协议引用 GPL 3，因此两份原文一起提供。具体 native 构建选项和其他库的许可证以对应源码与构建记录为准。",
       "documents": [
-        {"title": "GNU LGPL 3.0 原文", "path": "open-source/LGPL-3.0.txt"},
-        {"title": "GNU GPL 3.0 原文", "path": "open-source/GPL-3.0.txt"},
-        {"title": "JL-Mod 上游第三方声明", "path": "open-source/JL-Mod-NOTICES.html"}
+        {
+          "title": "GNU LGPL 3.0 原文",
+          "path": "open-source/LGPL-3.0.txt"
+        },
+        {
+          "title": "GNU GPL 3.0 原文",
+          "path": "open-source/GPL-3.0.txt"
+        },
+        {
+          "title": "JL-Mod 上游第三方声明",
+          "path": "open-source/JL-Mod-NOTICES.html"
+        }
       ],
-      "sources": [{"title": "MobileFFmpeg 分支源码", "url": "https://github.com/nikita36078/mobile-ffmpeg"}]
+      "sources": [
+        {
+          "title": "MobileFFmpeg 分支源码",
+          "url": "https://github.com/nikita36078/mobile-ffmpeg"
+        }
+      ]
     },
     {
       "title": "M3G · Mobile 3D Graphics",
       "license": "Eclipse Public License 1.0",
       "description": "Nokia Corporation 的 M3G 参考实现及相关贡献者，原始 C/C++ 文件保留 Nokia 版权和 EPL 1.0 声明。本条只覆盖相应开源代码，不授予 Nokia 固件、录音或其他素材的许可。",
       "documents": [
-        {"title": "EPL 1.0 原文", "path": "open-source/EPL-1.0.txt"},
-        {"title": "JL-Mod 上游第三方声明", "path": "open-source/JL-Mod-NOTICES.html"}
+        {
+          "title": "EPL 1.0 原文",
+          "path": "open-source/EPL-1.0.txt"
+        },
+        {
+          "title": "JL-Mod 上游第三方声明",
+          "path": "open-source/JL-Mod-NOTICES.html"
+        }
       ],
-      "sources": [{"title": "JL-Mod M3G 源码", "url": "https://github.com/woesss/JL-Mod/tree/master/app/src/main/cpp/m3g"}]
+      "sources": [
+        {
+          "title": "JL-Mod M3G 源码",
+          "url": "https://github.com/woesss/JL-Mod/tree/master/app/src/main/cpp/m3g"
+        }
+      ]
     },
     {
       "title": "TinySoundFont · MIDI 音源",
       "license": "MIT License",
       "description": "Copyright (C) 2017–2023 Bernhard Schelling。基于 Steve Folta 的 SFZero（2012）。用于 SoundFont 音频合成，原始 MIT 许可证和版权完整保留。",
-      "documents": [{"title": "TinySoundFont MIT 原文与版权", "path": "open-source/TinySoundFont-MIT.txt"}],
-      "sources": [{"title": "TinySoundFont 项目源码", "url": "https://github.com/schellingb/TinySoundFont"}]
+      "documents": [
+        {
+          "title": "TinySoundFont MIT 原文与版权",
+          "path": "open-source/TinySoundFont-MIT.txt"
+        }
+      ],
+      "sources": [
+        {
+          "title": "TinySoundFont 项目源码",
+          "url": "https://github.com/schellingb/TinySoundFont"
+        }
+      ]
     },
     {
       "title": "砖块模拟器 · 用户提供 APK 移植",
       "license": "未识别到开源许可；原权利人保留权利",
       "description": "来自用户提供的 com.supersonic.brickgame 1.12（supersonicTeam, 2012）。移植原五款游戏规则与 LCD 画面，移除原机壳、广告和崩溃上传，按键和帮助由 Nokia Ultra 提供。原游戏代码、图片、声音与 DS-Digital 字体不纳入本项目 GPL 授权；未识别到原包的独立再分发授权。下方记录来源、哈希与适配范围。",
-      "documents": [{"title": "原版归属、移植范围与验证", "path": "brick-game/NOTICE-brick-game.md"}],
+      "documents": [
+        {
+          "title": "原版归属、移植范围与验证",
+          "path": "brick-game/NOTICE-brick-game.md"
+        }
+      ],
       "sources": []
     },
     {
@@ -182,10 +1485,34 @@
       "license": "各权利人保留；不统一归入开源许可",
       "description": "固件、机身图、商标、开机视频、音效和用户内容分别保留原权利。以下记录说明已核实的来源及许可范围，不构成额外的素材授权。",
       "documents": [
-        {"title": "许可范围与素材说明", "path": "open-source/NOTICE.txt"},
-        {"title": "声音来源原始记录", "path": "sounds/SOURCES.md"},
-        {"title": "主题来源原始记录", "path": "shell-themes/SOURCES.md"},
-        {"title": "参考播放器与字体原始声明", "path": "browser/THIRD_PARTY_NOTICES.txt"}
+        {
+          "title": "许可范围与素材说明",
+          "path": "open-source/NOTICE.txt"
+        },
+        {
+          "title": "声音来源原始记录",
+          "path": "sounds/SOURCES.md"
+        },
+        {
+          "title": "主题来源原始记录",
+          "path": "shell-themes/SOURCES.md"
+        },
+        {
+          "title": "参考播放器与字体原始声明",
+          "path": "browser/THIRD_PARTY_NOTICES.txt"
+        }
+      ],
+      "sources": []
+    },
+    {
+      "title": "FDS BIOS 镜像 · disksys.rom",
+      "license": "未识别到独立再分发许可；权利由原权利人保留",
+      "description": "记录集成中随包 FDS BIOS 的来源与 SHA-256，仅用于来源识别，不声称取得 BIOS 再分发许可。代码和核心许可不覆盖该 ROM 镜像。",
+      "documents": [
+        {
+          "title": "FDS BIOS 来源与权利说明",
+          "path": "portable-bios/NOTICE-disksys.md"
+        }
       ],
       "sources": []
     }

@@ -90,6 +90,29 @@ public class GameGraphicsSettingsTest {
     assertEquals(2, settings.getUpscale(false));
   }
 
+  @Test public void lcdMaskFiltersAreAppliedAtFinalOutputResolution() {
+    assertEquals("nearest", GameGraphicsPolicy.lcdBufferFilter("crt"));
+    assertEquals("crt", GameGraphicsPolicy.lcdOutputFilter("crt"));
+    assertEquals("hq2x+sharp", GameGraphicsPolicy.lcdBufferFilter("hq2x+sharp+crt"));
+    assertEquals("crt", GameGraphicsPolicy.lcdOutputFilter("hq2x+sharp+crt"));
+    assertEquals("linear", GameGraphicsPolicy.lcdBufferFilter("linear+crt"));
+    assertEquals("crt", GameGraphicsPolicy.lcdOutputFilter("linear+crt"));
+    assertEquals("hq2x", GameGraphicsPolicy.lcdBufferFilter("hq2x+dot"));
+    assertEquals("dot", GameGraphicsPolicy.lcdOutputFilter("hq2x+dot"));
+    assertEquals("nearest", GameGraphicsPolicy.lcdBufferFilter("nearest"));
+    assertEquals("nearest", GameGraphicsPolicy.lcdOutputFilter("nearest"));
+    assertEquals("nearest", GameGraphicsPolicy.lcdBufferFilter("scanlines+dot"));
+    assertEquals("scanlines+dot", GameGraphicsPolicy.lcdOutputFilter("scanlines+dot"));
+  }
+
+  @Test public void portableFilterChoiceRemainsIndependentOfBufferMultiplier() {
+    String requested = "crt";
+    assertEquals(requested, GameGraphicsPolicy.normalizeFilter(requested));
+    assertEquals("nearest", GameGraphicsPolicy.lcdBufferFilter(requested));
+    assertEquals("crt", GameGraphicsPolicy.lcdOutputFilter(requested));
+    assertEquals(1, GameGraphicsPolicy.normalizeUpscale(1));
+  }
+
   @Test public void pixelFilterFactorsAreIndependentFromRasterResolution() {
     GameGraphicsSettings settings = new GameGraphicsSettings(preferences(new HashMap<>()));
     assertEquals(12, GameGraphicsPolicy.filters().size());

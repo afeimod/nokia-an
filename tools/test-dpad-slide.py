@@ -90,6 +90,11 @@ public final class MainActivity {
   boolean dispatchHandsetKey(String key,boolean down){return sink.change("browser:"+key,key,down);}
  }
  static final class Media {boolean handleKey(String key,boolean down){return false;}}
+ static final class PortableGamesPage {
+  boolean handleKey(String key,boolean down,String owner){throw new AssertionError("inactive portable route");}
+  void releaseKeys(){}
+ }
+ PortableGamesPage portableGames;int portableTapSerial;
  final Handler handler=new Handler();final Sink sink=new Sink();
  final HandsetModel handset;final String route;final Shell shell;
  boolean powered=true,booting,taskSwitcherOpen,resumed=true;
@@ -124,6 +129,10 @@ public final class MainActivity {
   Shell(){scale=.73f;ox=17.25f;oy=31.5f;}
   // Rendering is outside this input contract; source contact maps remain real.
   void pulseAt(String key,float[] point,Long started){}
+  boolean canBeginPortableTouch(String key){return false;}
+  boolean handlePortableTouch(MotionEvent event){throw new AssertionError("inactive portable route");}
+  void beginPortableTouch(MotionEvent event,int index){throw new AssertionError("inactive portable route");}
+  void releasePortableTouches(){}
   /*METHODS*/
  }
  static int checks,cases,failures;static String context="";
@@ -134,7 +143,8 @@ public final class MainActivity {
  float[] point(String key){
   if(key.isEmpty())return new float[]{handset.lcdLeft+handset.lcdWidth/2f,handset.lcdTop+handset.lcdHeight/2f};
   if(key.equals("OUTSIDE"))return new float[]{-20,-20};
-  float[] b=handset.keyBounds(key,handset.width/2f,handset.height/2f);
+  float[] b=handset.isQd()&&key.equals("OK")?handset.keyBounds(key,451,523)
+      :handset.keyBounds(key,handset.width/2f,handset.height/2f);
   float[] p={(b[0]+b[2])/2,(b[1]+b[3])/2};
   check(handset.keyAt(p[0],p[1]).equals(key),"real geometry fixture "+key+" at "+Arrays.toString(p));return p;
  }

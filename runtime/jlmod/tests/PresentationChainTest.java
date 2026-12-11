@@ -82,6 +82,18 @@ public final class PresentationChainTest {
     }
   }
   public static void main(String[] args) {
+    for(String filter:new String[]{"nearest","linear","sharp","crt","scanlines","dot"})
+      for(int scale=1;scale<=4;scale++) {
+        GLES20.reset();
+        PresentationPostProcessor pp=new PresentationPostProcessor(new PresentationPolicy(filter,scale));
+        pp.setFinalLinearSampling(false);
+        pp.draw(42,256,512,240,320,QUAD,1080,1920);
+        check(GLES20.draws.size()==1,"single-pass raster output "+filter+"/"+scale);
+        int expected=filter.equals("linear")?GLES20.GL_LINEAR:GLES20.GL_NEAREST;
+        check(GLES20.textureParameters.get("42:"+GLES20.GL_TEXTURE_MIN_FILTER)==expected,
+            "filter sampling mode "+filter+"/"+scale);
+        release(pp);
+      }
     maskPhase();
     check(PresentationPolicy.normalizeFilterChain(" HQ2X + Dot + CRT ").equals("hq2x+dot+crt"),"canonical normalization");
     for(String invalid:new String[]{"","dot+","+dot","dot++crt","dot+crt+linear+sharp","invalid"}) {

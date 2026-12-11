@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Validate every offline license reference; optionally verify exact copies inside an APK."""
 import argparse
+import csv
+import hashlib
 import json
 from pathlib import Path, PurePosixPath
 from urllib.parse import urlsplit
@@ -8,7 +10,9 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS = [ROOT / 'app/src/main/assets', ROOT / 'runtime/jlmod/src/assets',
-          ROOT / 'runtime/mrp/src/main/assets']
+          ROOT / 'runtime/mrp/src/main/assets',
+          ROOT / 'modules/console-core/src/main/assets',
+          ROOT / 'modules/wie-core/src/main/assets']
 
 
 def require(condition, message):
@@ -66,9 +70,25 @@ def check(apk=None):
     require('or-later' in eka['license'], 'EKA2L1 original or-later grant must be retained')
     require('3. Neither the name' in asset('open-source/ASM-LICENSE.txt').read_text(),
             'Incomplete original ASM BSD conditions')
+    fds_bios = ROOT / 'app/src/main/assets/portable-bios/disksys.rom'
+    require(hashlib.sha256(fds_bios.read_bytes()).hexdigest()
+            == '99c18490ed9002d9c6d999b9d8d15be5c051bdfa7cc7e73318053c9a994b0178',
+            'Bundled FDS BIOS differs from recorded source image')
+    fds_notice = asset('portable-bios/NOTICE-disksys.md').read_text(encoding='utf-8')
+    require('No separate license' in fds_notice and '99c18490ed9002d9c6d999b9d8d15be5c051bdfa7cc7e73318053c9a994b0178' in fds_notice,
+            'FDS BIOS provenance or rights limitation is missing')
     epl = asset('open-source/EPL-1.0.txt').read_text()
     require('Eclipse Public License - v 1.0' in epl and 'Each party waives its rights to a jury trial' in epl,
             'Incomplete EPL text')
+    # Registry license copies must match their recorded original bytes, not just
+    # exist in the catalog. Local Cargo cache paths are provenance, not inputs.
+    inventory = asset('open-source/cargo-license-files.csv')
+    with inventory.open(encoding='utf-8', newline='') as stream:
+        for record in csv.DictReader(stream):
+            path = 'open-source/' + record['asset_path']
+            require(path in documents, f'Rust license not readable from catalog: {path}')
+            digest = hashlib.sha256(asset(path).read_bytes()).hexdigest()
+            require(digest == record['sha256'], f'Original Rust license bytes altered: {path}')
     if apk:
         with zipfile.ZipFile(apk) as package:
             for path in sorted(documents):

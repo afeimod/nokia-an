@@ -83,7 +83,11 @@ public final class HandsetModel {
 
   /** Return a logical key, or the empty string for body/LCD pixels. */
   public String keyAt(float x, float y) {
-    if (geometry == null) return KeyMap.at(x, y);
+    if (geometry == null) {
+      String key = KeyMap.at(x, y);
+      if (isDirection(key) && !insideEllipse(x, y, ultraPad())) return "";
+      return key;
+    }
     if (Float.isNaN(x) || Float.isInfinite(x) || Float.isNaN(y) || Float.isInfinite(y)
         || x < 0 || y < 0 || x >= width || y >= height) return "";
     if (x >= lcdLeft && x <= lcdLeft + lcdWidth
@@ -151,15 +155,33 @@ public final class HandsetModel {
 
   /** Physical rocker outer edge for every direction; center OK presses remain independent. */
   public float[] feedbackBounds(String key, float x, float y) {
-    return wholePadFeedback(key) ? copy(geometry.pad) : keyBounds(key, x, y);
+    if (roundFeedbackControl(key, x)) return ultraRoundBounds(key);
+    return wholePadFeedback(key) ? (geometry == null ? ultraPad() : copy(geometry.pad)) : keyBounds(key, x, y);
   }
 
   /**
    * Optional clockwise physical-key polygon in source pixels. Empty means use a round rectangle.
    * Hit testing and artwork clipping share the same polygon, including the QD's slanted keys.
    */
+  public boolean roundFeedbackControl(String key, float x) {
+    return this == ULTRA && key != null && isUltraRoundControl(key, x);
+  }
+
   public float[] feedbackOutline(String key, float x, float y) {
-    if (geometry == null || key == null || wholePadFeedback(key)) return new float[0];
+    if (key == null) return new float[0];
+    if (roundFeedbackControl(key, x)) {
+      float[] bounds = ultraRoundBounds(key);
+      float[] ellipse = new float[32];
+      float cx = centerX(bounds), cy = centerY(bounds);
+      float rx = (bounds[2] - bounds[0]) / 2, ry = (bounds[3] - bounds[1]) / 2;
+      for (int i = 0; i < 16; i++) {
+        double angle = i * Math.PI / 8;
+        ellipse[i * 2] = cx + (float) Math.cos(angle) * rx;
+        ellipse[i * 2 + 1] = cy + (float) Math.sin(angle) * ry;
+      }
+      return ellipse;
+    }
+    if (geometry == null || wholePadFeedback(key)) return new float[0];
     Region region = controlRegion(key, x, y, false);
     if (region == null && !"OK".equals(key)) region = controlRegion(key, x, y, true);
     if (region == null && "OK".equals(key) && geometry.circularPad) {
@@ -200,12 +222,14 @@ public final class HandsetModel {
 
   /** Corner radius of the physical rocker, in original asset pixels. */
   public float directionPadRadius() {
-    return geometry == null ? 0 : geometry.padRadius;
+    return geometry == null ? (this == ULTRA ? 126 : 0) : geometry.padRadius;
   }
 
-  public boolean wholePadFeedback(String key) {
-    return geometry != null && isDirection(key);
-  }
+  public boolean circularDirectionPad() { return this == ULTRA; }
+
+  private static float[] ultraPad() { return new float[] {48, 1062, 300, 1310}; }
+
+  public boolean wholePadFeedback(String key) { return (geometry != null || this == ULTRA) && isDirection(key); }
 
   public boolean usesEndAsPower() {
     return geometry != null;
@@ -411,6 +435,22 @@ public final class HandsetModel {
   private static float centerX(float[] rect) { return (rect[0] + rect[2]) / 2; }
   private static float centerY(float[] rect) { return (rect[1] + rect[3]) / 2; }
 
+  private static float[] ultraRoundBounds(String key) {
+    switch (key) {
+      // Physical cap edges in the original 851x1847 artwork, including each raised rim.
+      case "MENU": return new float[] {561, 1148, 644, 1230};
+      case "CAMERA": return new float[] {638, 1074, 717, 1152};
+      case "PROFILE": return new float[] {709, 1148, 791, 1230};
+      case "MEDIA": return new float[] {637, 1224, 718, 1300};
+      default: return emptyBounds();
+    }
+  }
+
+  private static boolean isUltraRoundControl(String key, float x) {
+    return (key.equals("MENU") && x >= 300)
+        || key.equals("CAMERA") || key.equals("PROFILE") || key.equals("MEDIA");
+  }
+
   private static float[] ultraBounds(String key, float x) {
     switch (key) {
       case "POWER":
@@ -448,9 +488,11 @@ public final class HandsetModel {
           if (i >= 0) {
             int row = i / 3;
             int col = i % 3;
-            float[] xs = {95, 309, 538, 752};
-            float[] ys = {1342, 1444, 1545, 1644, 1746};
-            return new float[] {xs[col] + 2, ys[row] + 2, xs[col + 1] - 2, ys[row + 1] - 2};
+            float[] xs = {96, 314, 539};
+            float[] rights = {304, 529, 754};
+            float[] ys = {1350, 1450, 1550, 1651};
+            float[] bottoms = {1440, 1540, 1640, 1747};
+            return new float[] {xs[col] + 2, ys[row] + 2, rights[col] - 2, bottoms[row] - 2};
           }
         }
         return emptyBounds();

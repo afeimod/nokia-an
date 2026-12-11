@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Original NesStation adaptive icon layers, including its sky background. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item><shape android:shape="rectangle"><solid android:color="#B7D7F2"/><corners android:radius="32dp"/></shape></item>
+    <item android:drawable="@drawable/nesstation_original"/>
+</layer-list>

@@ -1,0 +1,59 @@
+plugins {
+    id 'com.android.library'
+}
+
+android {
+    namespace 'com.nokia.ultra.wie'
+    compileSdk 35
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    sourceSets {
+        main {
+            jniLibs.srcDirs = ['src/main/jniLibs']
+        }
+    }
+}
+
+// The JNI libraries are staged separately from Rust. Reject stale prebuilts or
+// a half-updated ABI pair before Gradle can package an apparently working APK.
+def verifyWieNativeArtifacts = tasks.register('verifyWieNativeArtifacts') {
+    doLast {
+        def manifestFile = file('native-build.json')
+        def lockFile = file('native-source.json')
+        def patchFile = file('patches/wipi-dynamic-mix.patch')
+        [manifestFile, lockFile, patchFile].each { input ->
+            if (!input.isFile()) throw new GradleException("Missing WIE build evidence: ${input}. Run scripts/build-native.sh first.")
+        }
+        def sha256 = { File input ->
+            def digest = java.security.MessageDigest.getInstance('SHA-256')
+            input.withInputStream { stream ->
+                byte[] buffer = new byte[65536]
+                int count
+                while ((count = stream.read(buffer)) != -1) digest.update(buffer, 0, count)
+            }
+            digest.digest().encodeHex().toString()
+        }
+        def manifest = new groovy.json.JsonSlurper().parse(manifestFile)
+        if (manifest.schemaVersion != 1 || manifest.sourceLockSha256 != sha256(lockFile)
+                || manifest.patchSha256 != sha256(patchFile)) {
+            throw new GradleException('WIE source/patch does not match the staged native build. Rebuild both ARM ABIs.')
+        }
+        ['arm64-v8a', 'armeabi-v7a'].each { abi ->
+            def library = file("src/main/jniLibs/${abi}/libwie_android.so")
+            def record = manifest.abis[abi]
+            if (!library.isFile() || record == null || library.length() != record.bytes
+                    || sha256(library) != record.sha256) {
+                throw new GradleException("WIE ${abi} library is stale or incomplete. Rebuild and stage both ARM ABIs.")
+            }
+        }
+    }
+}
+tasks.named('preBuild').configure { dependsOn verifyWieNativeArtifacts }
+
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+}

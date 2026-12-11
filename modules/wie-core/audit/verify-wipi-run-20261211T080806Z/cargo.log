@@ -1,0 +1,140 @@
+warning: unused workspace dependency `anyhow`
+  --> Cargo.toml:31:1
+   |
+31 | anyhow = { version = "^1.0" }
+   | ^^^^^^
+   |
+   = note: `cargo::unused_workspace_dependencies` is set to `warn` by default
+help: consider removing the workspace dependency `anyhow`
+warning: unused workspace dependency `async-recursion`
+  --> Cargo.toml:33:1
+   |
+33 | async-recursion = { version = "^1.1", default-features = false }
+   | ^^^^^^^^^^^^^^^
+   |
+help: consider removing the workspace dependency `async-recursion`
+warning: unused workspace dependency `bitflags`
+  --> Cargo.toml:35:1
+   |
+35 | bitflags = { version = "^2.13", default-features = false }
+   | ^^^^^^^^
+   |
+help: consider removing the workspace dependency `bitflags`
+warning: unused workspace dependency `clap`
+  --> Cargo.toml:37:1
+   |
+37 | clap = { version = "^4.6", features = ["derive"] }
+   | ^^^^
+   |
+help: consider removing the workspace dependency `clap`
+warning: unused workspace dependency `dyn-clone`
+  --> Cargo.toml:38:1
+   |
+38 | dyn-clone = { version = "^1.0", default-features = false }
+   | ^^^^^^^^^
+   |
+help: consider removing the workspace dependency `dyn-clone`
+warning: unused workspace dependency `futures`
+  --> Cargo.toml:39:1
+   |
+39 | futures = { version = "^0.3", default-features = false, features = ["alloc"] }
+   | ^^^^^^^
+   |
+help: consider removing the workspace dependency `futures`
+warning: unused workspace dependency `java_constants`
+  --> Cargo.toml:49:1
+   |
+49 | java_constants = { path = "/root/nokia/modules/wie-core/build/wipi-source/third_party/rustjava/java_constants" }
+   | ^^^^^^^^^^^^^^
+   |
+help: consider removing the workspace dependency `java_constants`
+warning: unused workspace dependency `libc`
+  --> Cargo.toml:32:1
+   |
+32 | libc = { version = "^0.2" }
+   | ^^^^
+   |
+help: consider removing the workspace dependency `libc`
+warning: unused workspace dependency `md5`
+  --> Cargo.toml:40:1
+   |
+40 | md5 = { version = "^0.8", default-features = false }
+   | ^^^
+   |
+help: consider removing the workspace dependency `md5`
+warning: unused workspace dependency `polling`
+  --> Cargo.toml:41:1
+   |
+41 | polling = { version = "^3.11" }
+   | ^^^^^^^
+   |
+help: consider removing the workspace dependency `polling`
+warning: unused workspace dependency `wie_core_arm`
+  --> Cargo.toml:58:1
+   |
+58 | wie_core_arm = { path = "/root/nokia/modules/wie-core/build/wipi-source/wie_core_arm" }
+   | ^^^^^^^^^^^^
+   |
+help: consider removing the workspace dependency `wie_core_arm`
+warning: unused workspace dependency `wie_gnex`
+  --> Cargo.toml:61:1
+   |
+61 | wie_gnex = { path = "/root/nokia/modules/wie-core/build/wipi-source/wie_gnex" }
+   | ^^^^^^^^
+   |
+help: consider removing the workspace dependency `wie_gnex`
+warning: unused workspace dependency `wie_midp`
+  --> Cargo.toml:56:1
+   |
+56 | wie_midp = { path = "/root/nokia/modules/wie-core/build/wipi-source/wie_midp" }
+   | ^^^^^^^^
+   |
+help: consider removing the workspace dependency `wie_midp`
+warning: unused workspace dependency `wie_skvm`
+  --> Cargo.toml:60:1
+   |
+60 | wie_skvm = { path = "/root/nokia/modules/wie-core/build/wipi-source/wie_skvm" }
+   | ^^^^^^^^
+   |
+help: consider removing the workspace dependency `wie_skvm`
+warning: unused workspace dependency `wie_wipi_java`
+  --> Cargo.toml:63:1
+   |
+63 | wie_wipi_java = { path = "/root/nokia/modules/wie-core/build/wipi-source/wie_wipi_java" }
+   | ^^^^^^^^^^^^^
+   |
+help: consider removing the workspace dependency `wie_wipi_java`
+warning: workspace (manifest) generated 15 warnings
+warning: profile package spec `arm32_cpu` in profile `dev` did not match any packages
+warning: profile package spec `wie_core_arm` in profile `dev` did not match any packages
+   Compiling wie_wipi_c v0.0.1 (/root/nokia/modules/wie-core/audit/verify-wipi-run-20261211T080806Z/workspace/wie_wipi_c)
+   Compiling test_utils v0.0.1 (/root/nokia/modules/wie-core/audit/verify-wipi-run-20261211T080806Z/workspace/test_utils)
+warning: unused import: `WIPICContext`
+   --> wie_wipi_c/src/api/m3d.rs:668:26
+    |
+668 |     use crate::context::{WIPICContext, test::TestContext};
+    |                          ^^^^^^^^^^^^
+    |
+    = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+error[E0502]: cannot borrow `context` as immutable because it is also borrowed as mutable
+    --> wie_wipi_c/src/api/graphics.rs:4356:37
+     |
+4356 |         write_generic(&mut context, context.data_ptr(destination).unwrap(), framebuffer.0).unwrap();
+     |         ------------- ------------  ^^^^^^^ immutable borrow occurs here
+     |         |             |
+     |         |             mutable borrow occurs here
+     |         mutable borrow later used by call
+
+error[E0502]: cannot borrow `context` as immutable because it is also borrowed as mutable
+    --> wie_wipi_c/src/api/graphics.rs:4390:37
+     |
+4390 |         write_generic(&mut context, context.data_ptr(destination).unwrap(), framebuffer.0).unwrap();
+     |         ------------- ------------  ^^^^^^^ immutable borrow occurs here
+     |         |             |
+     |         |             mutable borrow occurs here
+     |         mutable borrow later used by call
+
+For more information about this error, try `rustc --explain E0502`.
+warning: `wie_wipi_c` (lib test) generated 1 warning
+error: could not compile `wie_wipi_c` (lib test) due to 2 previous errors; 1 warning emitted

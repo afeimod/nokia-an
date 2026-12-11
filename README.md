@@ -58,6 +58,20 @@
 
 内置 `app/src/main/assets/video/nokia-startup.mp4` 是本次用户附件 `1000400497.mp4` 的原样副本：257795 字节，H.264 High Profile / Level 3.1、516×688、30 fps、AAC LC 双声道，约 4.412 秒。没有裁剪、重编码、变速、替换或重采样音轨。SHA-256 为 `e2768606dc2f8a508faa2cf6027ac7d492fdb8a76cc2aefda1f1ca296d09b1fc`，来源说明随视频资源保存。原视频能否解码取决于设备 H.264 解码器能力。
 
+## 韩版手机与小型主机集成
+
+- 主菜单“冒泡社区”旁新增“韩版模拟器”，“游戏”旁新增“小型主机”；游戏库、内置文件浏览与导入确认、设置、按键映射、错误提示和运行画面均显示在现有机身 LCD 内。导入后游戏保存在应用独立目录，不依赖 Android 文件选择器完成日常浏览。
+- 韩版入口直接保留并导入原始 ZIP，通过 WIE Rust/JNI 运行，机身键盘可逐键映射到游戏动作，支持同时按住。支持核心已有的 PCM 音频；MIDI 与即时状态存档尚未实现。游戏写入的 RMS / 文件保留，重新启动不清空这些数据。并非任意 Java JAR / ZIP 都受支持。
+- “设置 → 游戏设置 → Java 内部逻辑分辨率 → 自定义宽高”（运行中的 Java 游戏也可从“游戏设置 → 内部逻辑分辨率”进入）可分别输入宽度、高度，每边 64–1280 像素。编辑页预填已保存的尺寸，上下键切换字段；保存时一起校验和持久化两维，输入有误则保留原页和输入，取消不保存。当前尺寸会选中对应预设或“自定义宽高”；运行中的游戏会收到尺寸改变通知，固定布局游戏可能需要重启。切换时会重算非全屏 Canvas 的软键栏可绘高度，隐藏的 Canvas 也更新缓冲和尺寸通知，避免宽度已变而高度仍沿用旧值。这是客体 Canvas 的逻辑尺寸，与 1–4× 渲染倍率和 LCD 显示比例分别设置。
+- WIPI-C 特效核心固定于 [Mini-moblie `b628e98`](https://github.com/jjongjjongs/Mini-moblie/commit/b628e983fb41ccbc8ff6a0864c84160c13e8d98e)，线条、填充、图像及帧缓冲复制经过游戏自己的像素回调；RGB565 按通道执行 `(first * (256 - alpha) + second * alpha) >> 8`，色键保留原背景。透明度在每次绘制前重新检查，色键不跨绘制缓存，覆盖淡入淡出和连续特效的状态变化。永久源码锁、补丁和双 ARM 构建记录位于韩版模块中，Gradle 在打包前核验两种 ABI 的哈希，防止继续使用修复前的预编译库。图中提交对应 Blade Master 3；宿主像素回归不等于该游戏的 Android 实机战斗画面验收。
+- 小型主机支持 FC、SFC、GB、GBC、GBA、MD 与 PCE 七种系统；ZIP 只接收单个受支持 ROM，拒绝目录穿越、多 ROM 与超限包。重复安装同一内容保留已有存档，卸载会删除该游戏数据。机身按键可逐键映射并同时按住，映射按平台保存。
+- 画面复用 Java 的 GLES 滤镜，提供原生比例、固定比例、全屏拉伸及 1–4× 呈现倍率；呈现放大不提高客体游戏内部解析度。FC FDS 支持 BIOS 检查、软盘弹出与换面；GB / GBC / GBA 卡带可以使用核心的内置启动替代实现。FC 可设置 FCEUmm 超频，SFC 可设置真实的 Snes9x CPU / SuperFX 超频参数；选项在 ROM 初始化前应用。
+- 随包的 FDS `disksys.rom` 原样来自用户提供的 NesStation 项目，SHA-256 为 `99c18490ed9002d9c6d999b9d8d15be5c051bdfa7cc7e73318053c9a994b0178`。来源记录不表示已识别或取得该 BIOS 的第三方再分发许可；请按实际权利与发行地区要求处理。Snes9x 和 Genesis Plus GX 也含非商业许可限制。
+- 菜单、后台和退出暂停或清理输入 / 音频。主机即时存档提供十个槽位，读写能力仍取决于具体核心与状态文件兼容性。未连接 Android 测试设备时，源码检查和宿主测试不能替代真机 GPU、声音、输入与游戏运行验收。
+- 原生模块分别位于 [console-core](<modules/console-core/>) 与 [wie-core](<modules/wie-core/>)；APK 仅包含 `arm64-v8a`、`armeabi-v7a`。默认打包已构建的 JNI 库，缺少任一必要 ARM 运行库时拒绝组装 APK，避免只有菜单而不能运行的包。
+- 原生模块分别位于 [console-core](<modules/console-core/>) 与 [wie-core](<modules/wie-core/>)；APK 仅包含 `arm64-v8a`、`armeabi-v7a`。默认打包已构建的 JNI 库，缺少任一必要 ARM 运行库时拒绝组装 APK，避免只有菜单而不能运行的包。
+- Snes9x 和 Genesis Plus GX 含非商业许可限制；拥有宿主项目不改变第三方组件的许可。许可全文与来源随应用提供，商业使用、二进制对应源码与再分发义务仍需逐项核对，不能仅靠上游链接视为已履行。
+
 ## GitHub Actions 手动构建
 
 工作流**只有 `workflow_dispatch`**。推送、Pull Request 和定时任务均不会自动构建。
@@ -84,6 +98,17 @@ chmod +x gradlew
 ```
 
 Windows 使用 `gradlew.bat`；Android Studio 可打开项目根目录。APK 位于 `app/build/outputs/apk/`。
+
+仅在跨架构主机无法执行 SDK / NDK 的 strip、且所有待打包原生库已预先去除调试信息时，可显式传入 `-PprestrippedNative=true`。该参数跳过 AGP 的二次符号剥离；默认构建不受影响，它不替代原生库编译或 ABI 校验。
+
+组装后检查双 ARM 架构、必要运行库、JNI 导出与 ELF 依赖，并验证应用内许可资源：
+
+```sh
+python3 tools/verify-portable-apk.py app/build/outputs/apk/debug/app-debug.apk --report portable-apk-report.json
+python3 tools/check-open-source.py --apk app/build/outputs/apk/debug/app-debug.apk
+```
+
+[APK 静态检查器](<tools/verify-portable-apk.py>) 不验证签名，也不能证明 Android 真机上的游戏、GPU、声音与输入已通过；签名需另用 Android Build Tools 的 `apksigner verify` 检查。
 
 
 

@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "builtAtUtc": "2026-12-11T09:07:27.450801+00:00",
+  "sourceCommit": "b628e983fb41ccbc8ff6a0864c84160c13e8d98e",
+  "sourceLockSha256": "254e1e979e8d74bc1fd9072ab357e649d8211ab92f12774c839daf564a32569b",
+  "patchSha256": "b14b9b16e31e7b42c1ebfe6821b55cf0ffe35c39de5343221fdd9af930be5785",
+  "sourceFiles": {
+    "Cargo.lock": "671ff77d5ddb156f5d4a489a54a12e4bae431540313940cb56dc7833bb2ada6b",
+    "wie_wipi_c/src/api/graphics.rs": "5a8618cca7f02b42302c2bccb7b06f9a8df8bf56e693458efe1bf73f92fe9a40",
+    "wie_wipi_c/src/api/graphics/pixel_op.rs": "6d32d58f0f80db1a858e7f20531ac2e9ff46324889054284b346e0f17c60f0b1",
+    "data/binary_patches.toml": "cd299f70cc27f9508522d87e7bcb94ecd25de741d1676eb7828be981b3152657"
+  },
+  "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+  "cargo": "cargo 1.100.1 (3acc79c0c 2026-11-05)",
+  "stripTool": "/usr/bin/aarch64-linux-gnu-strip",
+  "abis": {
+    "arm64-v8a": {
+      "sha256": "45fa3b5c0d3937da3e2214c92077a36f469cb50e1b04f35112ff11f36ef1ad56",
+      "unstrippedSha256": "779772fff1aeb8a6dc158abdbb3025cdddb41ef69a15eb6f4fd448a3b41138aa",
+      "bytes": 35378432,
+      "elfClass": 64,
+      "machine": 183,
+      "requiredJniExports": 13,
+      "needed": [
+        "liblog.so",
+        "libdl.so",
+        "libm.so",
+        "libc.so"
+      ]
+    },
+    "armeabi-v7a": {
+      "sha256": "95a1c42ac25433f862142f789fbc94b3d393552ab31fc8f4e4e56f968ab8ce0a",
+      "unstrippedSha256": "75626203d381edc491d3c8a7fe53fb7876c6ce83bc714547e90358548d419e6f",
+      "bytes": 27014736,
+      "elfClass": 32,
+      "machine": 40,
+      "requiredJniExports": 13,
+      "needed": [
+        "liblog.so",
+        "libdl.so",
+        "libm.so",
+        "libc.so"
+      ]
+    }
+  },
+  "scope": "Source-verified native build and payload hashes; device rendering is not established by this manifest."
+}

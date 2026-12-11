@@ -59,25 +59,21 @@ public final class PresentationShaders {
 	private static String standard(String filter) {
 		String mode;
 		if ("nearest".equals(filter)) mode = "";
-		else if ("linear".equals(filter)) mode = ""
-				// A small normalized tent also smooths aligned texels, where GL_LINEAR
-				// alone is identical to nearest. Preserve flat colors and clamp every tap.
-				+ "vec2 dx=vec2(1.,0.)/size,dy=vec2(0.,1.)/size;"
-				+ "col=.5*col+.125*(samplePixel(uv-dx).rgb+samplePixel(uv+dx).rgb"
-				+ "+samplePixel(uv-dy).rgb+samplePixel(uv+dy).rgb);";
+		else if ("linear".equals(filter)) mode = "";
 		else if ("sharp".equals(filter)) mode = ""
 				+ "vec3 a=samplePixel(uv-vec2(1.,0.)/size).rgb,b=samplePixel(uv+vec2(1.,0.)/size).rgb;"
 				+ "vec3 c=samplePixel(uv-vec2(0.,1.)/size).rgb,d=samplePixel(uv+vec2(0.,1.)/size).rgb;"
 				+ "col=clamp(col+.5*(col-(a+b+c+d)*.25),vec3(0.),vec3(1.));";
 		else if ("crt".equals(filter)) mode = "vec2 pixel=(gl_FragCoord.xy+displayPixelOrigin)*displayPixelScale;"
-				+ "float stripe=mod(floor(pixel.x),3.);vec3 mask=vec3(.72);"
+				+ "float stripe=mod(floor(pixel.x),3.);vec3 mask=vec3(.62);"
 				+ "if(stripe<1.)mask.r=1.;else if(stripe<2.)mask.g=1.;else mask.b=1.;"
-				+ "float line=.78+.22*(.5+.5*cos(6.2831853*pixel.y/3.));col*=mask*line;"
-				+ "vec2 c=uv/max(extent,vec2(.0001))-.5;col*=1.-.08*dot(c*c,vec2(1.));";
-		else if ("scanlines".equals(filter)) mode = "float py=mod((gl_FragCoord.y+displayPixelOrigin.y)*displayPixelScale.y,2.5);"
-				+ "col*=mix(.70,1.,smoothstep(.35,1.0,py));";
-		else if ("dot".equals(filter)) mode = "vec2 q=mod((gl_FragCoord.xy+displayPixelOrigin)*displayPixelScale,3.)-vec2(1.5);"
-				+ "float d=1.-smoothstep(.45,1.4,length(q));col*=mix(.60,1.,d);";
+				+ "float line=.62+.38*(.5+.5*cos(6.2831853*pixel.y/3.));col*=mask*line;"
+				+ "vec2 c=uv/max(extent,vec2(.0001))-.5;col*=1.-.04*dot(c*c,vec2(1.));";
+		else if ("scanlines".equals(filter)) mode = "float py=mod(floor((gl_FragCoord.y+displayPixelOrigin.y)*displayPixelScale.y),3.);"
+				+ "col*=mix(.58,1.,step(1.,py));";
+		else if ("dot".equals(filter)) mode = "vec2 pixel=(gl_FragCoord.xy+displayPixelOrigin)*displayPixelScale;"
+				+ "vec2 q=mod(floor(pixel),3.)-vec2(1.);"
+				+ "float d=1.-smoothstep(.15,1.35,length(q));col*=mix(.55,1.,d);";
 		else throw new IllegalArgumentException("Unknown presentation filter: " + filter);
 		return "void main(){vec3 col=samplePixel(uv).rgb;" + mode + "gl_FragColor=vec4(col,1.);}\n";
 	}

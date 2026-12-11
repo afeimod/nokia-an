@@ -149,6 +149,7 @@ public class MicroActivity extends AppCompatActivity {
 	private OverlayView inlineOverlay;
 	private String inlineAppPath;
 	private String inlineAppName;
+	private int inlineDefaultCanvasWidth, inlineDefaultCanvasHeight;
 	private String pendingInlinePath, pendingInlineTitle;
 	private FrameLayout pendingInlineContainer;
 	private boolean inlineGuestChromeVisible;
@@ -328,15 +329,20 @@ public class MicroActivity extends AppCompatActivity {
 			if (!profileFile.isFile()) {
 				if (!profileDir.isDirectory() && !profileDir.mkdirs()) throw new IOException("Cannot create MIDlet profile directory");
 				ProfileModel defaults = new ProfileModel(profileDir);
-				defaults.screenWidth = 240;
-				defaults.screenHeight = 320;
+				defaults.screenWidth = inlineDefaultCanvasWidth > 0 ? inlineDefaultCanvasWidth : 240;
+				defaults.screenHeight = inlineDefaultCanvasHeight > 0 ? inlineDefaultCanvasHeight : 320;
 				defaults.showKeyboard = false;
 				defaults.graphicsMode = 2;
 				if (!ProfilesManager.saveConfig(defaults)) throw new IOException("Cannot save default MIDlet profile");
 			}
 			microLoader = new MicroLoader(appPath);
 			if (!microLoader.init()) throw new IOException("Cannot load MIDlet profile");
-			// Keep a game's saved guest resolution; stretching belongs to presentation.
+			// The host's explicit Java internal-resolution setting is authoritative for inline
+			// games. Persist it into this MIDlet profile so reopening does not revert it.
+			if (inlineDefaultCanvasWidth > 0 && inlineDefaultCanvasHeight > 0) {
+				microLoader.params.screenWidth = inlineDefaultCanvasWidth;
+				microLoader.params.screenHeight = inlineDefaultCanvasHeight;
+			}
 			if (microLoader.params.screenWidth <= 0) microLoader.params.screenWidth = 240;
 			if (microLoader.params.screenHeight <= 0) microLoader.params.screenHeight = 320;
 			microLoader.params.showKeyboard = false;
@@ -719,6 +725,34 @@ public class MicroActivity extends AppCompatActivity {
 
 	public final boolean isInlineHostMode() { return inlineHost; }
 	public final OverlayView getControlsOverlay() { return inlineHost ? inlineOverlay : controlsOverlay; }
+
+	public final int[] getInlineCanvasResolution() {
+		if (!inlineHost || !inlineActive || microLoader == null || microLoader.params == null) return null;
+		return new int[] {microLoader.params.screenWidth, microLoader.params.screenHeight};
+	}
+
+	public final void setInlineDefaultCanvasResolution(int width, int height) {
+		if (width < 64 || width > 1280 || height < 64 || height > 1280)
+			throw new IllegalArgumentException("Default logical resolution must be 64..1280");
+		inlineDefaultCanvasWidth = width;
+		inlineDefaultCanvasHeight = height;
+	}
+
+	/** Persist and apply a logical MIDP Canvas size for the currently inline-hosted MIDlet. */
+	public final boolean setInlineCanvasResolution(int width, int height) {
+		if (!inlineHost || !inlineActive || microLoader == null || microLoader.params == null
+				|| width < 64 || width > 1280 || height < 64 || height > 1280) return false;
+		int oldWidth = microLoader.params.screenWidth, oldHeight = microLoader.params.screenHeight;
+		microLoader.params.screenWidth = width;
+		microLoader.params.screenHeight = height;
+		if (!ru.playsoftware.j2meloader.config.ProfilesManager.saveConfig(microLoader.params)) {
+			microLoader.params.screenWidth = oldWidth; microLoader.params.screenHeight = oldHeight;
+			return false;
+		}
+		Displayable.setVirtualSize(width, height);
+		javax.microedition.lcdui.Canvas.setHostLogicalResolution(width, height);
+		return true;
+	}
 
 	/** Hooks are called on the UI thread. Override these in the handset shell for LCD-owned UI. */
 	protected void onInlineLifecycle(Lifecycle.Event event) {}
