@@ -56,8 +56,14 @@ public final class PortableGameView extends TextureView implements TextureView.S
     default boolean blockingAudioWrites() { return false; }
     default boolean dedicatedNativeAudioPump() { return false; }
     default void pumpMidi() {}
+    /** The guest intentionally ended, including a first-run data setup exit. */
+    default boolean exitedByTitle() { return false; }
   }
-  public interface Listener { void error(String message); void stateResult(boolean ok); }
+  public interface Listener {
+    void error(String message);
+    void stateResult(boolean ok);
+    default void finished() {}
+  }
   private static final java.util.concurrent.Semaphore CORE_LEASE = new java.util.concurrent.Semaphore(1, true);
   private boolean ownsCore;
   private final Engine engine;
@@ -235,6 +241,10 @@ public final class PortableGameView extends TextureView implements TextureView.S
           nativeAudioHandler.postDelayed(this, 2);
           return;
         }
+        // A paused streaming track may still hold a full buffer. Restart its
+        // consumer before a blocking write, or neither write nor play can finish.
+        if (nativeAudioTrack.getPlayState() == AudioTrack.PLAYSTATE_PAUSED)
+          nativeAudioTrack.play();
         int offset = 0;
         while (offset < shorts && !nativeAudioStopped && !stopped && !nativeAudioPaused) {
           int written = nativeAudioTrack.write(nativePcm, offset, shorts - offset, AudioTrack.WRITE_BLOCKING);
@@ -307,6 +317,11 @@ public final class PortableGameView extends TextureView implements TextureView.S
         engine.input(buttons.get());
         for (int i = 0; i < speed; i++) {
           engine.step();
+          if (engine.exitedByTitle()) {
+            stop();
+            main.post(listener::finished);
+            return;
+          }
           int frames = 0;
           if (nativeAudioHandler == null) {
             frames = engine.audio(pcm); // Non-WIE cores retain the existing owner-thread audio route.

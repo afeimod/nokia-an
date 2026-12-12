@@ -34,6 +34,7 @@ public final class NativeBridge {
   public static final List<String> keyEvents = new ArrayList<>();
   public static void nativeKey(int code, int pressed) { keyEvents.add(code + ":" + pressed); }
   public static int nativeRunning() { return 1; }
+  public static int nativeExitedByTitle() { return 0; }
   public static String nativeLastError() { return ""; }
   public static String nativeStart(byte[] bytes, String dir, String model) { throw new AssertionError("No guest data"); }
   public static void nativeStop() { throw new AssertionError("No native runtime"); }

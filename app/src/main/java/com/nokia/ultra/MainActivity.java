@@ -29,6 +29,8 @@ import org.json.*;
 public class MainActivity extends javax.microedition.shell.MicroActivity
     implements DeviceServices.Listener {
   private final Handler handler = new Handler(Looper.getMainLooper());
+  private MenuNavigationRepeat menuNavigation;
+  private boolean menuWindowFocused = true;
   private final ExecutorService worker = Executors.newSingleThreadExecutor();
   private final ExecutorService imageWorker = Executors.newSingleThreadExecutor();
   private final HashMap<String, Bitmap> assets = new HashMap<>();
@@ -327,6 +329,11 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
   @Override
   public void onWindowFocusChanged(boolean hasFocus) {
     super.onWindowFocusChanged(hasFocus);
+    menuWindowFocused = hasFocus;
+    if (!hasFocus) {
+      cancelMenuNavigation();
+      if (shell != null) shell.cancelHold();
+    }
     if (hasFocus) {
       enterImmersiveMode();
       restoreLcdGeometry();
@@ -517,14 +524,17 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     }
     if (browser != null && browser.onActivityResult(req, result, data)) return;
     if (req == INSTALL_PACKAGE_DOCUMENT) {
-      if (result == RESULT_OK && data != null && data.getData() != null) {
-        Uri uri = data.getData();
-        if ((data.getFlags() & Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION) != 0) {
-          try { getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION); }
-          catch (SecurityException ignored) { /* A transient open-document grant is enough for staging. */ }
-        }
-        installPackage(new DeviceServices.Row(queryDisplayName(uri), "SAF 所选安装文件", uri.toString()));
+      Uri uri = result == RESULT_OK ? InstallDocumentPicker.selectedUri(data) : null;
+      if (uri != null) {
+        String name = queryDisplayName(uri);
+        if (isInstallPackageName(name))
+          installPackage(new DeviceServices.Row(name, "手机文件管理器所选安装文件", uri.toString()));
+        else notice("文件类型不支持", "请选择 SIS / SISX / JAR / JAD / N-Gage / ZIP 安装包。");
+      } else if (result == RESULT_OK) {
+        notice("选择安装包失败", "文件管理器没有返回可读取的文件，请重新选择。");
       }
+      // The returned, temporary read grant is enough for immediate streaming.
+      // Do not retain a broad or unreturned grant across future app sessions.
       enterImmersiveMode();
       return;
     }
@@ -994,6 +1004,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
   }
 
   private void releaseContent() {
+    cancelMenuNavigation();
     // A restored shell snapshot also owns this panel; detach before finishing that snapshot.
     if (mediaPanel != null && !mediaPanel.isVideoMode()) mediaPanel.detachForHostDestroy();
     TaskSession leaving = taskSessions.get(activeTaskId);
@@ -1768,6 +1779,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
   }
 
   private void dismissOverlay() {
+    cancelMenuNavigation();
     FrameLayout closing = overlay;
     Runnable cancel = overlayCancel;
     InputOverlayFormState savedForm = inputOverlayFormState;
@@ -2260,6 +2272,8 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       rows.add(new DeviceServices.Row(eka.getProfile().title + " 模拟盘", "首次展开 C: / D: / E: / Z:", "prepare-drives"));
     rows.addAll(device.documentRoots());
     rows.add(new DeviceServices.Row("添加存储目录", "首次由 Android 授权；之后在内屏浏览", "grant"));
+    if ("packages".equals(type)) rows.add(new DeviceServices.Row("从手机文件管理器选择",
+        "仅授权所选文件，支持 Android 16", "phone-picker"));
     list(
         type.isEmpty()
             ? "文件管理"
@@ -2269,6 +2283,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
         rows,
         row -> {
           if (row.key.equals("grant")) device.chooseDirectory();
+          else if (row.key.equals("phone-picker")) chooseInstallPackageFromPhone();
           else if (row.key.equals("phone-storage")) openPhoneStorage(type);
           else if (row.key.equals("prepare-drives")) prepareDrives(type);
           else push(() -> files(row.title, row.key, type));
@@ -2279,9 +2294,10 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
         () ->
             sheet(
                 "存储目录",
-                new String[] {"打开", "F: 手机存储授权", "添加存储目录", "管理 / 取消存储授权", "刷新"},
+                new String[] {"打开", "从手机文件管理器选择", "F: 手机存储授权", "添加存储目录", "管理 / 取消存储授权", "刷新"},
                 new Runnable[] {
                   this::accept,
+                  this::chooseInstallPackageFromPhone,
                   () -> openPhoneStorage(type),
                   device::chooseDirectory,
                   () -> push(this::storageGrants),
@@ -2386,9 +2402,10 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
         () ->
             sheet(
                 "文件",
-                new String[] {"打开", "新建文件夹", "重命名", "删除", "刷新"},
+                new String[] {"打开", "从手机文件管理器选择", "新建文件夹", "重命名", "删除", "刷新"},
                 new Runnable[] {
                   this::accept,
+                  this::chooseInstallPackageFromPhone,
                   () -> textEntry("新建文件夹", "", value -> device.createFolder(key, value)),
                   () -> {
                     if (rows.isEmpty()) return;
@@ -7200,6 +7217,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
   }
 
   private void showTaskSwitcher() {
+    cancelMenuNavigation();
     if (!powered || booting || overlay != null) return;
     ArrayList<TaskSession> tasks = liveTaskSessions();
     if (tasks.isEmpty()) {
@@ -8303,10 +8321,12 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     if (!handset.isQd()) rows.add(new DeviceServices.Row("查看 N-Gage 2 待安装包",
         "检查 E:/n-gage，手动打开平台自动安装", "continue-ngage"));
     rows.add(new DeviceServices.Row("从内屏文件管理选择", "手机文件、已授权目录与当前设备模拟盘", "files"));
+    rows.add(new DeviceServices.Row("从手机文件管理器选择", "Android 系统单文件授权，无需存储或媒体权限", "phone-picker"));
     rows.add(new DeviceServices.Row("N-Gage 安装说明", handset.isQd()
         ? "当前 RH-29 / S60v1 / EKA1" : "当前 RM-409 / S60v3 / EKA2", "help"));
     list("安装 SIS / Java / N-Gage", rows, row -> {
-      if ("files".equals(row.key)) push(() -> fileRoots(""));
+      if ("files".equals(row.key)) chooseInstallPackage();
+      else if ("phone-picker".equals(row.key)) chooseInstallPackageFromPhone();
       else if ("continue-ngage".equals(row.key)) continueNgageInstall();
       else if ("help".equals(row.key)) notice("N-Gage 安装", handset.isQd()
           ? "当前使用 RH-29 N-Gage QD 固件，用户盘采用默认共享 C:/D:/E:。卡带 ZIP 中有 System 文件夹时，将它解压到 E: 盘根目录；没有 System 时识别 apps，放入 E:/system/apps。目录名不区分大小写。SIS 按当前固件安装；S60v3 / N-Gage 2 软件请切换 5320 机身。"
@@ -8344,14 +8364,16 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
 
   private void chooseInstallPackage() {
     if (!canModifyGamePackages("安装")) return;
-    Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT)
-        .addCategory(Intent.CATEGORY_OPENABLE)
-        .setType("*/*")
-        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+    push(() -> fileRoots("packages"));
+  }
+
+  private void chooseInstallPackageFromPhone() {
+    if (!canModifyGamePackages("安装")) return;
+    cancelMenuNavigation();
     try {
-      startActivityForResult(intent, INSTALL_PACKAGE_DOCUMENT);
-    } catch (ActivityNotFoundException error) {
-      notice("选择安装包", "系统文件选择器不可用。也可在内屏选择已授权目录后打开安装包。");
+      startActivityForResult(InstallDocumentPicker.intent(), INSTALL_PACKAGE_DOCUMENT);
+    } catch (ActivityNotFoundException | SecurityException error) {
+      notice("选择安装包", "系统文件选择器不可用。可返回内屏选择应用文件或已授权目录中的安装包。");
     }
   }
 
@@ -8436,14 +8458,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
   private void copyPackage(String key, File target) throws IOException {
     try (InputStream in = device.open(key);
         FileOutputStream out = new FileOutputStream(target)) {
-      byte[] buffer = new byte[65536];
-      int count;
-      long size = 0;
-      while ((count = in.read(buffer)) != -1) {
-        size += count;
-        if (size > 512L * 1024 * 1024) throw new IOException("安装包超过 512 MB");
-        out.write(buffer, 0, count);
-      }
+      InstallDocumentPicker.copy(in, out);
     }
   }
 
@@ -9448,6 +9463,40 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     shell.invalidate();
   }
 
+  private boolean canRepeatMenuNavigation() {
+    if (!powered || booting || !resumed || !menuWindowFocused) return false;
+    if (overlay != null || taskSwitcherOpen) return true;
+    // Each embedded player/runtime owns its press/release and optional repeat loop.
+    return portableGames == null && !isRuntimeForeground() && mrpGame == null
+        && brickGame == null && snakeView == null && browser == null
+        && flashPlayer == null && mediaPanel == null && camera == null;
+  }
+
+  private MenuNavigationRepeat menuNavigation() {
+    if (menuNavigation == null) menuNavigation = new MenuNavigationRepeat(
+        new MenuNavigationRepeat.Scheduler() {
+          public void postDelayed(Runnable action, long delay) { handler.postDelayed(action, delay); }
+          public void removeCallbacks(Runnable action) { handler.removeCallbacks(action); }
+        }, new MenuNavigationRepeat.Host() {
+          public boolean canMove() { return canRepeatMenuNavigation(); }
+          public void move(String direction) { key(direction); }
+        });
+    return menuNavigation;
+  }
+
+  private boolean beginMenuNavigation(String source, String direction) {
+    return MenuNavigationRepeat.isDirection(direction) && canRepeatMenuNavigation()
+        && menuNavigation().press(source, direction);
+  }
+
+  private boolean releaseMenuNavigation(String source) {
+    return menuNavigation != null && menuNavigation.release(source);
+  }
+
+  void cancelMenuNavigation() {
+    if (menuNavigation != null) menuNavigation.cancel();
+  }
+
   private void key(String key) {
     if (key.isEmpty() || !powered || booting) return;
     if (portableGames != null && overlay == null && !taskSwitcherOpen) {
@@ -10024,6 +10073,17 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
         shell.pulse(value);
       }
       return true;
+    }
+    if (MenuNavigationRepeat.isDirection(value)) {
+      String owner = "menu-hardware:" + externalSource;
+      if (event.getAction() == KeyEvent.ACTION_UP && releaseMenuNavigation(owner)) return true;
+      if (canRepeatMenuNavigation()) {
+        // Android's repeat events are consumed; one owner-controlled timer moves the menu.
+        if (event.getAction() != KeyEvent.ACTION_DOWN || event.getRepeatCount() > 0) return true;
+        if ((event.getFlags() & KeyEvent.FLAG_SOFT_KEYBOARD) == 0) { playKeySound(); keyHaptic(false); }
+        shell.pulse(value);
+        if (beginMenuNavigation(owner, value)) return true;
+      }
     }
     if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
       if (value.equals("POWER")) shell.beginHold(value, 425, 1190);
@@ -11453,6 +11513,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     void cancelHold() { cancelHold(true); }
 
     void cancelHold(boolean releaseExternal) {
+      cancelMenuNavigation();
       if (releaseExternal) {
         if (portableGames != null) portableGames.releaseKeys();
         for (String key : new java.util.LinkedHashSet<>(externalRuntimeKeys.values()))
@@ -11623,7 +11684,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       directionHoldGesture = true;
       if (!fired && powered && !booting) {
         fired = true;
-        MainActivity.this.key(key);
+        if (!beginMenuNavigation("touch:" + pointer, key)) MainActivity.this.key(key);
       }
     }
 

@@ -90,23 +90,24 @@ public final class WieCore implements AutoCloseable {
 
     /** Advances one guest frame and captures any runtime error. */
     public void tick() {
-        if (!loaded) {
-            lastError = "WIE runtime is not loaded";
-            return;
-        }
+        if (!loaded || !WieNative.isRunning()) return;
         WieNative.tick();
         updateError();
     }
+
+    /** Whether the loaded guest is still executing, including between UI frames. */
+    public boolean isRunning() { return loaded && WieNative.isRunning(); }
+
+    /** True only when this guest ended itself without a native runtime error. */
+    public boolean exitedByTitle() { return loaded && WieNative.exitedByTitle(); }
 
     /**
      * Applies the current libretro joypad bitmask. Each changed bit becomes a
      * key down/up event; unchanged bits do not generate repeat events.
      */
     public void input(int libretroBits) {
-        if (!loaded) {
-            lastError = "WIE runtime is not loaded";
-            return;
-        }
+        if (!loaded) return;
+        if (!WieNative.isRunning()) { pressedBits = 0; return; }
         applyInput(libretroBits, WieNative::key);
         updateError();
     }
@@ -127,10 +128,8 @@ public final class WieCore implements AutoCloseable {
 
     /** Copies the current native image into a reused ARGB_8888 Bitmap. */
     public Bitmap frame() {
-        if (!loaded) {
-            lastError = "WIE runtime is not loaded";
-            return null;
-        }
+        if (!loaded) return null;
+        if (!WieNative.isRunning()) return bitmap; // Keep the title's final instruction screen.
         WieNative.getFrameBuffer(pixels);
         updateError();
         bitmap.setPixels(pixels, 0, width, 0, 0, width, height);

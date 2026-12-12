@@ -6,9 +6,10 @@ public final class MidiSynthBridge {
   private MidiSynthBridge() {}
   public static native boolean nativeAvailable();
   private static native byte[] nativeHandle(byte[] event);
-  private static native byte[] nativeRender(int frames);
+  private static native byte[] nativeRender(int durationMs);
   private static native void nativeReset();
   public static byte[] handle(byte[] event) { return nativeHandle(event); }
-  public static byte[] render(int frames) { return nativeRender(frames); }
+  /** Renders 5–50 milliseconds, not a frame count; returns headered PCM16. */
+  public static byte[] render(int durationMs) { return nativeRender(durationMs); }
   public static void reset() { nativeReset(); }
 }

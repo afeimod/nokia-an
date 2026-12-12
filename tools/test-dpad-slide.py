@@ -119,6 +119,9 @@ public final class MainActivity {
  boolean browserKey(String key,boolean down){return false;}
  void playKeySound(){}void keyHaptic(boolean strong){}void startBoot(){powered=true;booting=true;}
  void endToStandby(){standbyCommands++;shell.cancelHold();}
+ // Menu timer policy has its own executable host suite; these routes check guest contacts.
+ boolean beginMenuNavigation(String source,String direction){return false;}
+ void cancelMenuNavigation(){}
  void key(String key){/*KEY_PREAMBLE*/commands.add(key);}
  void showTaskSwitcher(){taskSwitches++;taskSwitcherOpen=true;shell.cancelHold();}
  void powerMenu(){powerMenus++;overlay=new Object();shell.cancelHold();}

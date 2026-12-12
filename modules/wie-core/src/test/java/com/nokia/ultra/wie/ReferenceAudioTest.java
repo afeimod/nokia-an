@@ -28,6 +28,15 @@ public class ReferenceAudioTest {
     assertEquals(0, audio.queuedBytes());
   }
 
+  @Test public void oneShotWaveChannelIsASlotAndItsMonoSamplesAreDuplicated() {
+    ReferenceAudio audio = new ReferenceAudio();
+    audio.accept(packet(ReferenceAudio.OP_PLAY_WAVE, 7, 44100, 3,
+        (short)1000, (short)-2000, (short)3000), null, null);
+    short[] output = new short[6];
+    assertEquals(3, audio.read(output, 3));
+    assertArrayEquals(new short[] {1000,1000,-2000,-2000,3000,3000}, output);
+  }
+
   @Test public void resamplesStereoStreamToConfiguredOutputRate() {
     ReferenceAudio audio = new ReferenceAudio(44100);
     audio.accept(packet(ReferenceAudio.OP_PCM_STREAM, 2, 22050, 8,

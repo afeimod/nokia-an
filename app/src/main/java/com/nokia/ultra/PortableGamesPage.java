@@ -68,9 +68,10 @@ final class PortableGamesPage extends FrameLayout {
   private String navigationOwner = "", navigationDirection = "";
   private final Runnable navigationRepeat = new Runnable() {
     @Override public void run() {
-      if (destroyed || playing || navigationDirection.isEmpty() || !commandOwners.contains(navigationOwner)) return;
-      move(navigationDirection);
-      postDelayed(this, 95);
+      if (destroyed || !active || overlayPaused || playing || navigationDirection.isEmpty()
+          || !commandOwners.contains(navigationOwner)) return;
+      moveMenu(navigationDirection);
+      postDelayed(this, 80);
     }
   };
 
@@ -219,6 +220,11 @@ final class PortableGamesPage extends FrameLayout {
   }
   private void accept() { if (!actions.isEmpty()) actions.get(index).run(); }
   private void move(String direction) { select(PortableMenuNavigation.move(index, choices.size(), gridStart, columns, direction)); }
+  private void moveMenu(String direction) {
+    if ("message".equals(pageKind) && ("UP".equals(direction) || "DOWN".equals(direction)))
+      scroll.smoothScrollBy(0, "UP".equals(direction) ? -90 : 90);
+    else move(direction);
+  }
   void back() { if (playing) options(); else if (backAction != null) backAction.run(); }
 
   private void library() {
@@ -374,7 +380,24 @@ final class PortableGamesPage extends FrameLayout {
     current = entry; mapping = loadMapping(korean() ? "KOREAN" : entry.system);
     final long owner = ++session;
     game = new PortableGameView(activity, makeEngine(entry, saves), new PortableGameView.Listener() {
-      public void error(String error) { if (!destroyed && owner == session) { stopGame(); message("运行失败", error, PortableGamesPage.this::library); } }
+      public void error(String error) { if (!destroyed && owner == session) {
+        stopGame();
+        if (korean()) {
+          page("运行失败", "message", PortableGamesPage.this::library, PortableGamesPage.this::library);
+          explanation(KoreanRuntimeDiagnostics.failure(error, entry.title, entry.id));
+          row("游戏包信息", () -> packageInfo(entry));
+          row("返回游戏库", PortableGamesPage.this::library); select(0);
+        } else message("运行失败", error, PortableGamesPage.this::library);
+      } }
+      public void finished() {
+        if (destroyed || owner != session) return;
+        stopGame();
+        page("游戏已结束", "guest-finished", PortableGamesPage.this::library, PortableGamesPage.this::library);
+        explanation("游戏主动结束，已保留它写入的数据。部分韩版游戏首次建立数据后会要求重新启动，属于游戏正常流程。");
+        row("重新进入游戏", () -> run(entry));
+        row("返回游戏库", PortableGamesPage.this::library);
+        select(0);
+      }
       public void stateResult(boolean ok) { if (!destroyed && owner == session && revision == statePage) message(ok ? "存档操作完成" : "存档操作失败", ok ? "存档请求已处理" : "核心不支持或存档不存在 / 不兼容", PortableGamesPage.this::options); }
     });
     viewport.addView(game, new LayoutParams(-1, -1));
@@ -399,6 +422,7 @@ final class PortableGamesPage extends FrameLayout {
         return true;
       }
       public void step() { core.tick(); if (!core.getLastError().isEmpty()) throw new IllegalStateException(core.getLastError()); }
+      public boolean exitedByTitle() { return core.exitedByTitle(); }
       public android.graphics.Bitmap frame() { return core.frame(); }
       public void input(int bits) { core.input(bits); }
       public int audio(short[] b) { return core.readAudio(b); }
@@ -529,6 +553,7 @@ final class PortableGamesPage extends FrameLayout {
     if (korean()) {
       if (current != null) row("韩版游戏模拟速度：" + String.format(Locale.ROOT, "%.1f×", savedGameSpeedTenths(current) / 10f), this::gameSpeedPage);
       row("韩版机型尺寸", () -> setting("尺寸（下次启动生效）", "handset", new String[] {"240×320", "176×220", "128×160"}, new String[] {"240x320", "176x220", "128x160"}, this::options));
+      row("游戏包信息（AID / 文件指纹）", this::packageInfoList);
     } else {
       row("运行速度", () -> choose("运行速度", new String[] {"正常 1×", "快进 2×（静音）", "快进 4×（静音）"}, settings.getInt("speed", 1) == 4 ? 2 : settings.getInt("speed", 1) == 2 ? 1 : 0,
           i -> { settings.edit().putInt("speed", new int[] {1, 2, 4}[i]).apply(); options(); }, this::options));
@@ -544,6 +569,47 @@ final class PortableGamesPage extends FrameLayout {
       row("退出游戏", () -> { stopGame(); library(); });
     } else row("卸载游戏", this::removeList);
     row("使用说明与按键", this::help); select(0);
+  }
+  private void packageInfoList() {
+    if (current != null) { packageInfo(current); return; }
+    page("选择游戏包", "package-info", this::options, this::packageInfoList);
+    final int owner = revision;
+    io.execute(() -> {
+      try {
+        List<PortableGameStore.Entry> entries = store.list();
+        post(() -> {
+          if (destroyed || owner != revision) return;
+          for (PortableGameStore.Entry entry : entries) row(entry.title, () -> packageInfo(entry));
+          if (entries.isEmpty()) explanation("没有已导入的游戏包。"); select(0);
+        });
+      } catch (Exception failure) { post(() -> {
+        if (!destroyed && owner == revision) message("读取失败", failure.getMessage(), this::options);
+      }); }
+    });
+  }
+  private void packageInfo(PortableGameStore.Entry entry) {
+    page("游戏包信息", "package-info", this::options, () -> packageInfo(entry));
+    explanation("正在读取 " + entry.title + "…");
+    final int owner = revision;
+    io.execute(() -> {
+      try {
+        if (entry.packageFile.length() <= 0 || entry.packageFile.length() > PortableGameStore.MAX_BYTES)
+          throw new java.io.IOException("游戏包大小无效");
+        java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream((int) entry.packageFile.length());
+        try (InputStream in = new java.io.FileInputStream(entry.packageFile)) {
+          byte[] buffer = new byte[32768]; int count;
+          while ((count = in.read(buffer)) != -1) {
+            if ((long) bytes.size() + count > PortableGameStore.MAX_BYTES) throw new java.io.IOException("游戏包超过大小限制");
+            bytes.write(buffer, 0, count);
+          }
+        }
+        String report = com.jjongjjongs.minimobile.NativeBridge.nativeInspect(bytes.toByteArray());
+        String detail = KoreanRuntimeDiagnostics.packageInfo(entry.title, entry.id, entry.size, report);
+        post(() -> { if (!destroyed && owner == revision) message("游戏包信息", detail, this::options); });
+      } catch (Exception | LinkageError failure) { post(() -> {
+        if (!destroyed && owner == revision) message("无法读取游戏包", failure.getMessage(), this::options);
+      }); }
+    });
   }
   private void removeList() {
     page("选择卸载的游戏", "remove", this::options, this::removeList); final int owner = revision;
@@ -698,7 +764,7 @@ final class PortableGamesPage extends FrameLayout {
     message("使用说明", "游戏库、导入、设置与游戏画面都位于机身 LCD 内。方向键移动光标，确认 / 5 选择，右软键返回；菜单键打开设置。\n\n"
         + "游戏按键由机身键盘发送，可同时按住方向与动作。设置 → 机身键盘可逐键修改，也可按游戏动作查找；映射按平台保存。"
         + (korean() ? "默认菜单键打开设置；C 键和挂机键发送对应游戏动作，也可改绑设置。\n\n" : "机身菜单键和 C 键可调用设置。\n\n")
-        + (korean() ? "导入韩版原始 ZIP。RMS / 游戏文件独立保存，暂不支持即时存档与 MIDI。不是任意 JAR / ZIP 都能运行。\n\n" : "支持 FC / SFC / GB / GBC / GBA / MD / PCE。ZIP 每包一个 ROM。提供 10 个即时存档槽，需核心支持。FC 磁碟机支持 FDS 和换面，使用项目提供的 disksys.rom。GB / GBC / GBA 自带启动替代实现，也可导入原机 BIOS。PCE 此版支持卡带。\n\n")
+        + (korean() ? "导入韩版原始 ZIP。RMS / 游戏文件独立保存，支持核心可解码的 PCM、MIDI 与 MMF 音频，暂不支持即时存档。无声时也请检查游戏内部音量：部分安装包自带静音设置，模拟器的声音开关不会改写游戏配置。不是任意 JAR / ZIP 都能运行。\n\n" : "支持 FC / SFC / GB / GBC / GBA / MD / PCE。ZIP 每包一个 ROM。提供 10 个即时存档槽，需核心支持。FC 磁碟机支持 FDS 和换面，使用项目提供的 disksys.rom。GB / GBC / GBA 自带启动替代实现，也可导入原机 BIOS。PCE 此版支持卡带。\n\n")
         + "铺满 LCD 可能拉伸画面；高清倍率改变呈现缓冲，不改变游戏内部解析度。新增目录权限需要 Android 系统授权。", this::options);
   }
   private void confirm(String title, String body, Runnable yes, Runnable no) {
@@ -709,7 +775,12 @@ final class PortableGamesPage extends FrameLayout {
     page(title, "message", close, close); explanation(body == null ? "未知错误" : body); row("确定", close); select(0);
     final ScrollView messageScroll = scroll; messageScroll.post(() -> messageScroll.scrollTo(0, 0));
   }
-  boolean canHoldKey(String key) { return !destroyed && active && playing && game != null && mapping != null && mapping.bits(key) != 0; }
+  boolean canHoldKey(String key) {
+    if (destroyed || !active || overlayPaused) return false;
+    if (!playing) return "UP".equals(key) || "DOWN".equals(key) || "LEFT".equals(key)
+        || "RIGHT".equals(key) || "2".equals(key) || "8".equals(key);
+    return game != null && mapping != null && mapping.bits(key) != 0;
+  }
   boolean handleKey(String key, boolean down, String owner) {
     if (destroyed) return false;
     if (!down) {
@@ -725,18 +796,14 @@ final class PortableGamesPage extends FrameLayout {
       return true;
     }
     commandOwners.add(owner);
-    if ("message".equals(pageKind) && (key.equals("UP") || key.equals("DOWN") || key.equals("2") || key.equals("8"))) {
-      scroll.smoothScrollBy(0, key.equals("UP") || key.equals("2") ? -90 : 90); return true;
-    }
     switch (key) {
-      case "UP": case "DOWN": case "LEFT": case "RIGHT":
-        move(key); navigationOwner = owner; navigationDirection = key;
-        removeCallbacks(navigationRepeat); postDelayed(navigationRepeat, 380); break;
+      case "UP": case "DOWN": case "LEFT": case "RIGHT": case "2": case "8":
+        String direction = "2".equals(key) ? "UP" : "8".equals(key) ? "DOWN" : key;
+        moveMenu(direction); navigationOwner = owner; navigationDirection = direction;
+        removeCallbacks(navigationRepeat); postDelayed(navigationRepeat, 350); break;
       case "OK": case "5": case "SOFT_LEFT": case "CALL": case "POWER": accept(); break;
       case "SOFT_RIGHT": case "CLEAR": case "END": back(); break;
       case "MENU": options(); break;
-      case "2": move("UP"); break;
-      case "8": move("DOWN"); break;
       default: break;
     }
     return true;
@@ -779,7 +846,10 @@ final class PortableGamesPage extends FrameLayout {
     if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() > 0 && (!playing || !canHoldKey(control))) return true;
     return handleKey(control, event.getAction() == KeyEvent.ACTION_DOWN, owner);
   }
-  void releaseKeys() { held.clear(); if (game != null) game.releaseButtons(); }
+  void releaseKeys() {
+    removeCallbacks(navigationRepeat); navigationDirection = ""; navigationOwner = "";
+    commandOwners.clear(); held.clear(); if (game != null) game.releaseButtons();
+  }
   void onHostResume() { if (destroyed) return; active = true; if (game != null) { game.onResume(); game.setPaused(overlayPaused || !playing); } }
   void onHostPause() { active = false; commandOwners.clear(); releaseKeys(); if (game != null) { game.setPaused(true); game.onPause(); } }
   void setOverlayPaused(boolean paused) { overlayPaused = paused; releaseKeys(); if (game != null) game.setPaused(paused || !active || !playing); }

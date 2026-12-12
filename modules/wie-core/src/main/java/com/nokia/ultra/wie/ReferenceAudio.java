@@ -83,10 +83,11 @@ public final class ReferenceAudio {
     int declaredSamples = readIntLE(packet, 6);
     if (!validRate(rate) || declaredSamples <= 0) return;
     int bytes = Math.min(packet.length - HEADER_BYTES, safeTimesTwo(declaredSamples));
-    // Reference playWave configures stereo PCM16; discard a partial frame.
-    bytes &= ~3;
+    // Opcode 1's byte after the opcode identifies the playback slot, not
+    // channel count. The native clip payload is always mono PCM16.
+    bytes &= ~1;
     if (bytes == 0) return;
-    enqueue(Arrays.copyOfRange(packet, HEADER_BYTES, HEADER_BYTES + bytes), rate, 2);
+    enqueue(Arrays.copyOfRange(packet, HEADER_BYTES, HEADER_BYTES + bytes), rate, 1);
   }
 
   private void enqueueStream(byte[] packet) {

@@ -16,7 +16,13 @@ public final class NativeBridge {
   public static native int nativeSleepHintMs();
   public static native void nativeSetTouch(int enabled);
   public static native String nativeLastError();
+  /** Read-only package/container summary from the same native loader. */
+  public static native String nativeInspect(byte[] packageBytes);
+  public static native String nativeLog();
+  public static native long nativeGuestProgress();
   public static native int nativeRunning();
+  /** A stopped guest requested its own exit; this is not a runtime fault. */
+  public static native int nativeExitedByTitle();
   public static native void nativeStop();
   public static native byte[] nativeRenderAudio(int stereoFrames);
   public static native byte[] nativePollOutput();

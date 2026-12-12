@@ -23,15 +23,40 @@ public final class WieNative {
     private static final int CHANNELS = 2;
     private static final int MAX_FRAME_PIXELS = 2_097_152;
     private static final ReferenceAudio referenceAudio = new ReferenceAudio(SAMPLE_RATE);
+    private static volatile boolean midiEventsReceived;
     private static final ReferenceAudio.MidiSynth midiSynth = new ReferenceAudio.MidiSynth() {
-        public boolean available() { return midiAudioSupported(); }
-        public synchronized byte[] handle(byte[] event) { return MidiSynthBridge.handle(event); }
-        public synchronized byte[] render(int durationMs) { return MidiSynthBridge.render(durationMs); }
-        public synchronized void reset() { MidiSynthBridge.reset(); }
+        private Boolean available;
+        public synchronized boolean available() {
+            if (available == null) {
+                try { available = MidiSynthBridge.nativeAvailable(); }
+                catch (RuntimeException | LinkageError failure) { available = false; }
+            }
+            return available;
+        }
+        public synchronized byte[] handle(byte[] event) {
+            if (!available()) return null;
+            try { return MidiSynthBridge.handle(event); }
+            catch (RuntimeException | LinkageError failure) { available = false; return null; }
+        }
+        public synchronized byte[] render(int durationMs) {
+            if (!available()) return null;
+            try { return MidiSynthBridge.render(durationMs); }
+            catch (RuntimeException | LinkageError failure) { available = false; return null; }
+        }
+        public synchronized void reset() {
+            midiEventsReceived = false;
+            // Current WIE renders SMAF/MIDI natively. An optional legacy synth
+            // must never prevent the core from starting or stop its PCM pump.
+            if (Boolean.TRUE.equals(available)) {
+                try { MidiSynthBridge.reset(); }
+                catch (RuntimeException | LinkageError failure) { available = false; }
+            }
+        }
     };
     private static int width;
     private static int height;
     private static volatile boolean loaded;
+    private static volatile boolean exitedByTitle;
     private static boolean nativeStarted;
     private static volatile String lastError = "";
 
@@ -106,32 +131,43 @@ public final class WieNative {
     public static int workBudgetMs() { return tickBudgetMs; }
 
     public static void pumpMidi() {
-        if (loaded) referenceAudio.renderMidiSlice(midiSynth);
+        if (loaded && midiEventsReceived) referenceAudio.renderMidiSlice(midiSynth);
     }
 
     public static void tick() {
-        if (!loaded) { lastError = "WIE runtime is not loaded"; return; }
+        if (!loaded) return; // Preserve the last terminal status until close/load.
         String result = NativeBridge.nativeTick(tickBudgetMs);
         drainReferencePackets();
-        if (NativeBridge.nativeRunning() == 0) {
-            lastError = nonEmpty(NativeBridge.nativeLastError(), result, "WIE guest stopped");
-            loaded = false;
-        }
+        if (NativeBridge.nativeRunning() == 0) recordStopped(result, "WIE guest stopped");
     }
 
     /** Sends a reference JNI wire code from WieKey, never an Android KEYCODE. */
     public static void key(int key, boolean down) {
-        if (!loaded) { lastError = "WIE runtime is not loaded"; return; }
+        if (!loaded) return;
         NativeBridge.nativeKey(key, down ? 1 : 0);
-        if (NativeBridge.nativeRunning() == 0) {
-            lastError = nonEmpty(NativeBridge.nativeLastError(), "WIE guest stopped after key event");
-            loaded = false;
-        }
+        if (NativeBridge.nativeRunning() == 0) recordStopped("", "WIE guest stopped after key event");
     }
+
+    /** Read native termination before nativeStop resets its title-exit flag. */
+    private static void recordStopped(String result, String fallback) {
+        String error = NativeBridge.nativeLastError();
+        boolean titleExit = NativeBridge.nativeExitedByTitle() != 0;
+        // An explicit error always wins; an empty result alone is not proof of
+        // normal completion. Initialisation may deliberately exit once and keep
+        // its new data for the player's next launch.
+        exitedByTitle = titleExit && (error == null || error.trim().isEmpty())
+                && (result == null || result.trim().isEmpty());
+        lastError = exitedByTitle ? "" : nonEmpty(error, result, fallback);
+        loaded = false;
+    }
+
+    public static boolean isRunning() { return loaded; }
+    public static boolean exitedByTitle() { return exitedByTitle; }
 
     /** Reference RGB565 frames contain width and height in the first two shorts. */
     public static void getFrameBuffer(int[] argb) {
-        if (!loaded || argb == null) { lastError = "WIE framebuffer is unavailable"; return; }
+        if (!loaded) return;
+        if (argb == null) { lastError = "WIE framebuffer is unavailable"; return; }
         if (argb.length < width * height) { lastError = "WIE output framebuffer is undersized"; return; }
         short[] frame = NativeBridge.nativeFrame();
         if (!setDimensions(frame)) return; // Reference bridge may return no newly-published frame; retain last image.
@@ -155,7 +191,7 @@ public final class WieNative {
     public static int audioSampleRate() { return loaded ? SAMPLE_RATE : 0; }
     public static int audioChannelCount() { return loaded ? CHANNELS : 0; }
     public static boolean midiAudioSupported() {
-        try { return MidiSynthBridge.nativeAvailable(); } catch (LinkageError error) { return false; }
+        return midiSynth.available();
     }
 
     /** Pulls native PCM16 stereo plus the reference packet audio queue. */
@@ -182,6 +218,7 @@ public final class WieNative {
         }
         nativeStarted = false;
         loaded = false;
+        exitedByTitle = false;
         width = height = 0;
         referenceAudio.reset(midiSynth);
     }
@@ -214,6 +251,9 @@ public final class WieNative {
         for (int i = 0; i < 64; i++) {
             byte[] packet = NativeBridge.nativePollOutput();
             if (packet == null || packet.length == 0) break;
+            int kind = packet[0] & 0xff;
+            if ((kind == 2 && packet.length < ReferenceAudio.HEADER_BYTES) || (kind >= 3 && kind <= 7))
+                midiEventsReceived = true;
             referenceAudio.accept(packet, midiSynth, null);
         }
     }

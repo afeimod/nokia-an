@@ -1,0 +1,169 @@
+{
+  "captured_utc": "2026-12-11T16:08:54.066809+00:00",
+  "java_declarations": "/root/nokia/modules/wie-core/src/main/java/com/jjongjjongs/minimobile/NativeBridge.java",
+  "required_export_count": 17,
+  "libraries": {
+    "arm64-v8a": {
+      "elf_class": 64,
+      "machine": 183,
+      "type": 3,
+      "load_segments": [
+        {
+          "offset": 0,
+          "virtual_address": 0,
+          "alignment": 16384
+        },
+        {
+          "offset": 16250400,
+          "virtual_address": 16266784,
+          "alignment": 16384
+        },
+        {
+          "offset": 34099248,
+          "virtual_address": 34132016,
+          "alignment": 16384
+        },
+        {
+          "offset": 35304424,
+          "virtual_address": 35353576,
+          "alignment": 16384
+        }
+      ],
+      "jni_exports": [
+        "Java_com_jjongjjongs_minimobile_NativeBridge_nativeAudioStats",
+        "Java_com_jjongjjongs_minimobile_NativeBridge_nativeDetectCarrier",
+        "Java_com_jjongjjongs_minimobile_NativeBridge_nativeExitedByTitle",
+        "Java_com_jjongjjongs_minimobile_NativeBridge_nativeFrame",
+        "Java_com_jjongjjongs_minimobile_NativeBridge_nativeGuestProgress",
+        "Java_com_jjongjjongs_minimobile_NativeBridge_nativeHq2x",
+        "Java_com_jjongjjongs_minimobile_NativeBridge_nativeInspect",
+        "Java_com_jjongjjongs_minimobile_NativeBridge_nativeKey",
+        "Java_com_jjongjjongs_minimobile_NativeBridge_nativeLastError",
+        "Java_com_jjongjjongs_minimobile_NativeBridge_nativeLog",
+        "Java_com_jjongjjongs_minimobile_NativeBridge_nativeLogCollecting",
+        "Java_com_jjongjjongs_minimobile_NativeBridge_nativeLogFilter",
+        "Java_com_jjongjjongs_minimobile_NativeBridge_nativePointer",
+        "Java_com_jjongjjongs_minimobile_NativeBridge_nativePollBacklightMode",
+        "Java_com_jjongjjongs_minimobile_NativeBridge_nativePollBrowserUrl",
+        "Java_com_jjongjjongs_minimobile_NativeBridge_nativePollOutput",
+        "Java_com_jjongjjongs_minimobile_NativeBridge_nativePollPhoneCall",
+        "Java_com_jjongjjongs_minimobile_NativeBridge_nativeProbeWatches",
+        "Java_com_jjongjjongs_minimobile_NativeBridge_nativeRenderAudio",
+        "Java_com_jjongjjongs_minimobile_NativeBridge_nativeRunning",
+        "Java_com_jjongjjongs_minimobile_NativeBridge_nativeSaveIds",
+        "Java_com_jjongjjongs_minimobile_NativeBridge_nativeSetEffectsOverMusic",
+        "Java_com_jjongjjongs_minimobile_NativeBridge_nativeSetLogFilter",
+        "Java_com_jjongjjongs_minimobile_NativeBridge_nativeSetMixLevels",
+        "Java_com_jjongjjongs_minimobile_NativeBridge_nativeSetProbeWatches",
+        "Java_com_jjongjjongs_minimobile_NativeBridge_nativeSetSpeed",
+        "Java_com_jjongjjongs_minimobile_NativeBridge_nativeSetTouch",
+        "Java_com_jjongjjongs_minimobile_NativeBridge_nativeSleepHintMs",
+        "Java_com_jjongjjongs_minimobile_NativeBridge_nativeStart",
+        "Java_com_jjongjjongs_minimobile_NativeBridge_nativeStartLogCollect",
+        "Java_com_jjongjjongs_minimobile_NativeBridge_nativeStop",
+        "Java_com_jjongjjongs_minimobile_NativeBridge_nativeStopLogCollect",
+        "Java_com_jjongjjongs_minimobile_NativeBridge_nativeTick",
+        "Java_com_jjongjjongs_minimobile_NativeBridge_nativeVersion"
+      ],
+      "path": "/root/nokia/modules/wie-core/src/main/jniLibs/arm64-v8a/libwie_android.so",
+      "sha256": "45fa3b5c0d3937da3e2214c92077a36f469cb50e1b04f35112ff11f36ef1ad56",
+      "size": 35378432,
+      "modified_utc": "2026-12-11T09:07:28.145272+00:00",
+      "changed_from_initial": true,
+      "missing_required_exports": [],
+      "needed": [
+        "liblog.so",
+        "libdl.so",
+        "libm.so",
+        "libc.so"
+      ],
+      "apk_sha256": "45fa3b5c0d3937da3e2214c92077a36f469cb50e1b04f35112ff11f36ef1ad56",
+      "apk_payload_matches_staged": true
+    },
+    "armeabi-v7a": {
+      "elf_class": 32,
+      "machine": 40,
+      "type": 3,
+      "load_segments": [
+        {
+          "offset": 0,
+          "virtual_address": 0,
+          "alignment": 4096
+        },
+        {
+          "offset": 13246160,
+          "virtual_address": 13250256,
+          "alignment": 4096
+        },
+        {
+          "offset": 26284304,
+          "virtual_address": 26292496,
+          "alignment": 4096
+        },
+        {
+          "offset": 26976488,
+          "virtual_address": 26988776,
+          "alignment": 4096
+        }
+      ],
+      "jni_exports": [
+        "Java_com_jjongjjongs_minimobile_NativeBridge_nativeAudioStats",
+        "Java_com_jjongjjongs_minimobile_NativeBridge_nativeDetectCarrier",
+        "Java_com_jjongjjongs_minimobile_NativeBridge_nativeExitedByTitle",
+        "Java_com_jjongjjongs_minimobile_NativeBridge_nativeFrame",
+        "Java_com_jjongjjongs_minimobile_NativeBridge_nativeGuestProgress",
+        "Java_com_jjongjjongs_minimobile_NativeBridge_nativeHq2x",
+        "Java_com_jjongjjongs_minimobile_NativeBridge_nativeInspect",
+        "Java_com_jjongjjongs_minimobile_NativeBridge_nativeKey",
+        "Java_com_jjongjjongs_minimobile_NativeBridge_nativeLastError",
+        "Java_com_jjongjjongs_minimobile_NativeBridge_nativeLog",
+        "Java_com_jjongjjongs_minimobile_NativeBridge_nativeLogCollecting",
+        "Java_com_jjongjjongs_minimobile_NativeBridge_nativeLogFilter",
+        "Java_com_jjongjjongs_minimobile_NativeBridge_nativePointer",
+        "Java_com_jjongjjongs_minimobile_NativeBridge_nativePollBacklightMode",
+        "Java_com_jjongjjongs_minimobile_NativeBridge_nativePollBrowserUrl",
+        "Java_com_jjongjjongs_minimobile_NativeBridge_nativePollOutput",
+        "Java_com_jjongjjongs_minimobile_NativeBridge_nativePollPhoneCall",
+        "Java_com_jjongjjongs_minimobile_NativeBridge_nativeProbeWatches",
+        "Java_com_jjongjjongs_minimobile_NativeBridge_nativeRenderAudio",
+        "Java_com_jjongjjongs_minimobile_NativeBridge_nativeRunning",
+        "Java_com_jjongjjongs_minimobile_NativeBridge_nativeSaveIds",
+        "Java_com_jjongjjongs_minimobile_NativeBridge_nativeSetEffectsOverMusic",
+        "Java_com_jjongjjongs_minimobile_NativeBridge_nativeSetLogFilter",
+        "Java_com_jjongjjongs_minimobile_NativeBridge_nativeSetMixLevels",
+        "Java_com_jjongjjongs_minimobile_NativeBridge_nativeSetProbeWatches",
+        "Java_com_jjongjjongs_minimobile_NativeBridge_nativeSetSpeed",
+        "Java_com_jjongjjongs_minimobile_NativeBridge_nativeSetTouch",
+        "Java_com_jjongjjongs_minimobile_NativeBridge_nativeSleepHintMs",
+        "Java_com_jjongjjongs_minimobile_NativeBridge_nativeStart",
+        "Java_com_jjongjjongs_minimobile_NativeBridge_nativeStartLogCollect",
+        "Java_com_jjongjjongs_minimobile_NativeBridge_nativeStop",
+        "Java_com_jjongjjongs_minimobile_NativeBridge_nativeStopLogCollect",
+        "Java_com_jjongjjongs_minimobile_NativeBridge_nativeTick",
+        "Java_com_jjongjjongs_minimobile_NativeBridge_nativeVersion"
+      ],
+      "path": "/root/nokia/modules/wie-core/src/main/jniLibs/armeabi-v7a/libwie_android.so",
+      "sha256": "95a1c42ac25433f862142f789fbc94b3d393552ab31fc8f4e4e56f968ab8ce0a",
+      "size": 27014736,
+      "modified_utc": "2026-12-11T09:07:28.205272+00:00",
+      "changed_from_initial": true,
+      "missing_required_exports": [],
+      "needed": [
+        "liblog.so",
+        "libdl.so",
+        "libm.so",
+        "libc.so"
+      ],
+      "apk_sha256": "95a1c42ac25433f862142f789fbc94b3d393552ab31fc8f4e4e56f968ab8ce0a",
+      "apk_payload_matches_staged": true
+    }
+  },
+  "errors": [],
+  "scope": "ELF/JNI shape and payload equality; does not independently prove compiled source provenance",
+  "apk": {
+    "path": "/root/nokia/app/build/outputs/apk/debug/app-debug.apk",
+    "sha256": "35088be6f3cc55cb0fc2ea53fecf55a3278c63a76898bd4ab840d00ae8cfcf11",
+    "size": 503038728
+  },
+  "passed": true
+}
