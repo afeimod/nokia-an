@@ -22,6 +22,7 @@ import androidx.annotation.WorkerThread;
 import javax.microedition.lcdui.graphics.PresentationPolicy;
 import javax.microedition.lcdui.graphics.PresentationPostProcessor;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Host-only SIS presentation. EKA owns rendering into the input Surface but never owns its lifetime.
@@ -54,7 +55,32 @@ public final class SisPresentationView extends TextureView {
   private volatile Size sourceSize = new Size(1, 1);
   private volatile Scale displayScale = new Scale(1, 1);
   private volatile boolean stretchToFill;
+  private final AtomicLong touchGeometryRevision = new AtomicLong();
+  private volatile PresentedTouchViewport presentedTouchViewport;
   private long nextGeneration;
+
+  private final class PresentedTouchViewport {
+    final long revision;
+    final Session owner;
+    final SisPresentationMath.TouchViewport geometry;
+    PresentedTouchViewport(long revision, Session owner, SisPresentationMath.TouchViewport geometry) {
+      this.revision = revision; this.owner = owner; this.geometry = geometry;
+    }
+  }
+
+  @AnyThread
+  private void invalidateTouchViewport() {
+    touchGeometryRevision.incrementAndGet();
+    presentedTouchViewport = null;
+  }
+
+  SisPresentationMath.TouchViewport getTouchViewport() {
+    PresentedTouchViewport snapshot = presentedTouchViewport;
+    Session active = current;
+    return snapshot != null && snapshot.revision == touchGeometryRevision.get()
+        && snapshot.owner == active && active != null && isCurrent(active)
+        ? snapshot.geometry : null;
+  }
   // Published/cleared only on UI. Never use these to issue GL commands.
   private Surface inputSurface;
   private SurfaceTexture inputTexture;
@@ -80,6 +106,7 @@ public final class SisPresentationView extends TextureView {
         // describe layout; feeding a physical buffer back here applies the LCD scale twice.
         int localWidth = Math.max(1, getWidth());
         int localHeight = Math.max(1, getHeight());
+        invalidateTouchViewport();
         renderHandler.post(() -> session.resizeOutput(localWidth, localHeight));
         if (listener != null) listener.onSurfaceSizeChanged();
       }
@@ -88,6 +115,7 @@ public final class SisPresentationView extends TextureView {
         Session session = outputSession;
         if (session == null || session.outputTexture != texture) return true;
         outputSession = null;
+        invalidateTouchViewport();
         boolean notify = current == session;
         // Invalidate queued UI callbacks BEFORE synchronously letting EKA detach its producer.
         current = null;
@@ -120,6 +148,7 @@ public final class SisPresentationView extends TextureView {
   public void setSourceSize(int width, int height) {
     if (releaseRequested.get()) return;
     Size size = new Size(Math.max(1, width), Math.max(1, height));
+    if (sourceSize.width != size.width || sourceSize.height != size.height) invalidateTouchViewport();
     sourceSize = size;
     SurfaceTexture texture = inputTexture;
     if (texture != null) texture.setDefaultBufferSize(size.width, size.height);
@@ -136,6 +165,7 @@ public final class SisPresentationView extends TextureView {
     Scale previous = displayScale;
     if (previous.x == x && previous.y == y) return;
     displayScale = new Scale(x, y);
+    invalidateTouchViewport();
     Session session = current;
     if (session != null) renderHandler.post(session::requestDraw);
   }
@@ -145,6 +175,7 @@ public final class SisPresentationView extends TextureView {
   public void setStretchToFill(boolean stretch) {
     if (releaseRequested.get() || stretchToFill == stretch) return;
     stretchToFill = stretch;
+    invalidateTouchViewport();
     Session session = current;
     if (session != null) renderHandler.post(session::requestDraw);
   }
@@ -221,6 +252,7 @@ public final class SisPresentationView extends TextureView {
 
   @UiThread
   private void releaseOnUi() {
+    invalidateTouchViewport();
     Session session = current;
     current = null;
     inputSurface = null;
@@ -241,6 +273,7 @@ public final class SisPresentationView extends TextureView {
   @UiThread
   private void createSession(SurfaceTexture output, int width, int height) {
     if (releaseRequested.get()) return;
+    invalidateTouchViewport();
     Session previous = current;
     if (previous != null) {
       current = null;
@@ -335,11 +368,13 @@ public final class SisPresentationView extends TextureView {
     private int[] fittedViewport;
     private boolean fittedStretch;
     private int fittedSourceWidth, fittedSourceHeight, fittedWindowWidth, fittedWindowHeight;
+    private int touchLayoutWidth, touchLayoutHeight;
 
     Session(long generation, SurfaceTexture output, int width, int height) {
       this.generation = generation;
       outputTexture = output;
       outputGeometry = new SisPresentationMath.OutputGeometry(width, height);
+      touchLayoutWidth = Math.max(1, width); touchLayoutHeight = Math.max(1, height);
       source = sourceSize;
     }
 
@@ -408,6 +443,9 @@ public final class SisPresentationView extends TextureView {
       if (source.width == size.width && source.height == size.height) return;
       try {
         source = size;
+        hasFrame = false;
+        framePending = false;
+        fittedViewport = null;
         if (producerTexture != null) producerTexture.setDefaultBufferSize(size.width, size.height);
         if (context == EGL14.EGL_NO_CONTEXT || postProcessor == null) return;
         makeCurrent();
@@ -420,6 +458,9 @@ public final class SisPresentationView extends TextureView {
     @WorkerThread
     void resizeOutput(int width, int height) {
       if (!isCurrent(this) || disposed || failed) return;
+      int nextWidth = Math.max(1, width), nextHeight = Math.max(1, height);
+      if (nextWidth != touchLayoutWidth || nextHeight != touchLayoutHeight) invalidateTouchViewport();
+      touchLayoutWidth = nextWidth; touchLayoutHeight = nextHeight;
       outputGeometry.setLayoutSize(width, height);
       outputGeometryDirty = true;
       requestDraw();
@@ -472,11 +513,14 @@ public final class SisPresentationView extends TextureView {
       require(EGL14.eglQuerySurface(display, window, EGL14.EGL_WIDTH, actual, 0)
           && EGL14.eglQuerySurface(display, window, EGL14.EGL_HEIGHT, actual, 1),
           "EGL output geometry");
+      if (outputGeometry.windowWidth != actual[0] || outputGeometry.windowHeight != actual[1])
+        invalidateTouchViewport();
       outputGeometry.setWindowSize(actual[0], actual[1]);
       GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0);
       GLES20.glViewport(0, 0, outputGeometry.windowWidth, outputGeometry.windowHeight);
       GLES20.glClearColor(0, 0, 0, 0);
       GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT);
+      long drawTouchRevision = -1;
       if (hasFrame) {
         boolean stretch = stretchToFill;
         if (fittedViewport == null || fittedStretch != stretch
@@ -487,6 +531,7 @@ public final class SisPresentationView extends TextureView {
           fittedSourceWidth = source.width; fittedSourceHeight = source.height;
           fittedWindowWidth = outputGeometry.windowWidth; fittedWindowHeight = outputGeometry.windowHeight;
         }
+        drawTouchRevision = touchGeometryRevision.get();
         postProcessor.drawExternal(oesTexture, source.width, source.height, transform,
             fittedViewport[0], fittedViewport[1], fittedViewport[2], fittedViewport[3], sourceChanged);
         String fallback = postProcessor.getFallbackReason();
@@ -501,6 +546,15 @@ public final class SisPresentationView extends TextureView {
             "basic draw GL error 0x" + Integer.toHexString(error));
       }
       require(EGL14.eglSwapBuffers(display, window), "EGL swap buffers");
+      if (drawTouchRevision >= 0 && hasFrame && fittedViewport != null && source != null
+          && source.width == sourceSize.width && source.height == sourceSize.height
+          && isCurrent(this)) {
+        SisPresentationMath.TouchViewport geometry = new SisPresentationMath.TouchViewport(
+            source.width, source.height, outputGeometry.windowWidth, outputGeometry.windowHeight,
+            fittedViewport[0], fittedViewport[1], fittedViewport[2], fittedViewport[3]);
+        if (drawTouchRevision == touchGeometryRevision.get())
+          presentedTouchViewport = new PresentedTouchViewport(drawTouchRevision, this, geometry);
+      }
     }
 
     @WorkerThread

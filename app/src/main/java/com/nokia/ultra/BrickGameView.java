@@ -29,17 +29,25 @@ import java.util.Locale;
  */
 public final class BrickGameView extends View {
     private static final String ASSETS="brick-game/";
+    private static final String HANDHELD_ASSETS="brick-original/";
     private static final float SCREEN_WIDTH=172f, SCREEN_HEIGHT=220f;
     private static final int LCD_COLOR=0xffb1c2b1;
     private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF target=new RectF();
     private final SharedPreferences preferences;
     private final SparseBooleanArray keyStates=new SparseBooleanArray();
+    private final android.util.SparseIntArray handheldPointers=new android.util.SparseIntArray();
     private final SoundPool soundPool;
     private final int[] soundIds=new int[11];
     private final Bitmap cell,empty,scoreLabel,highScoreLabel,speedLabel,levelLabel,musicIcon,pauseIcon;
     private final Typeface digits;
     private final BrickCore core;
+    private Bitmap handheldBackground, handheldLeft, handheldLeftUp, handheldDown, handheldDownUp;
+    private Bitmap handheldUp, handheldUpUp, handheldRight, handheldRightUp;
+    private Bitmap handheldAction, handheldActionUp, handheldPause, handheldPauseUp;
+    private Bitmap handheldSound, handheldSoundUp, handheldReset, handheldResetUp;
+    private Bitmap handheldPower, handheldPowerUp;
+    private boolean originalHandheldPresentation;
     private volatile BrickCore.Frame frame;
     private volatile boolean released;
     private boolean independentSound;
@@ -107,8 +115,43 @@ public final class BrickGameView extends View {
         } catch(IOException error) { throw new IllegalStateException("Missing original brick asset "+name,error); }
     }
 
+    /** Enable the original V5 handheld artwork and its matching multitouch hit map. */
+    public void setOriginalHandheldPresentation(boolean enabled) {
+        if (originalHandheldPresentation == enabled) return;
+        if (enabled && handheldBackground == null) loadHandheldArtwork();
+        if (!enabled) releaseHandheldKeys();
+        originalHandheldPresentation=enabled;
+        handheldPointers.clear();
+        setContentDescription(enabled
+                ? "原版掌上砖块机；触摸方向键、旋转、开始暂停、声音或重选键"
+                : "砖块游戏原版显示屏；方向键移动，5动作，0或左软键开始和暂停");
+        invalidate();
+    }
+    public boolean isOriginalHandheldPresentation() { return originalHandheldPresentation; }
+    private void loadHandheldArtwork() {
+        handheldBackground=handheldBitmap("back.png");
+        handheldLeft=handheldBitmap("leftbutton.png"); handheldLeftUp=handheldBitmap("leftbutton_up.png");
+        handheldDown=handheldBitmap("downbutton.png"); handheldDownUp=handheldBitmap("downbutton_up.png");
+        handheldUp=handheldBitmap("button.png"); handheldUpUp=handheldBitmap("button_up.png");
+        handheldRight=handheldBitmap("rightbutton.png"); handheldRightUp=handheldBitmap("rightbutton_up.png");
+        handheldAction=handheldBitmap("rotatebutton.png"); handheldActionUp=handheldBitmap("rotatebutton_up.png");
+        handheldPause=handheldBitmap("pausebutton.png"); handheldPauseUp=handheldBitmap("pausebutton_up.png");
+        handheldSound=handheldBitmap("soundbutton.png"); handheldSoundUp=handheldBitmap("soundbutton_up.png");
+        handheldReset=handheldBitmap("resetbutton.png"); handheldResetUp=handheldBitmap("resetbutton_up.png");
+        handheldPower=handheldBitmap("onoffbutton.png"); handheldPowerUp=handheldBitmap("onoffbutton_up.png");
+    }
+    private Bitmap handheldBitmap(String name) {
+        try(InputStream input=getContext().getAssets().open(HANDHELD_ASSETS+name)) {
+            Bitmap result=BitmapFactory.decodeStream(input);
+            if(result==null) throw new IOException("Invalid original handheld bitmap "+name);
+            return result;
+        } catch(IOException error) {
+            throw new IllegalStateException("Missing original V5 handheld asset "+name,error);
+        }
+    }
+
     /** Freeze all game timers and held keys; a live game needs an explicit Start to continue. */
-    public void onHostPause() { keyStates.clear(); if(!released) core.setHostPaused(true); }
+    public void onHostPause() { releaseHandheldKeys(); keyStates.clear(); if(!released) core.setHostPaused(true); }
     /** Restore the display; this does not clear an existing manual pause or start a game. */
     public void onHostResume() { if(!released) core.setHostPaused(false); }
     /** Release engine and audio once the host leaves this entry permanently. */
@@ -164,14 +207,109 @@ public final class BrickGameView extends View {
     @Override public boolean onKeyUp(int code,KeyEvent event) { return keyUp(code) || super.onKeyUp(code,event); }
     @Override protected void onDetachedFromWindow() { onHostPause(); super.onDetachedFromWindow(); }
 
+    @Override public boolean onTouchEvent(android.view.MotionEvent event) {
+        if (!originalHandheldPresentation) return super.onTouchEvent(event);
+        if (released || getWidth() <= 0 || getHeight() <= 0) return true;
+        int action=event.getActionMasked();
+        if(action==android.view.MotionEvent.ACTION_DOWN || action==android.view.MotionEvent.ACTION_POINTER_DOWN) {
+            int index=event.getActionIndex();
+            int pointer=event.getPointerId(index);
+            int key=handheldKeyAt(event.getX(index),event.getY(index));
+            handheldPointers.put(pointer,key);
+            pressHandheld(key);
+        } else if(action==android.view.MotionEvent.ACTION_MOVE) {
+            for(int i=0;i<event.getPointerCount();i++) {
+                int pointer=event.getPointerId(i), old=handheldPointers.get(pointer,0);
+                int next=handheldKeyAt(event.getX(i),event.getY(i));
+                if(old!=next) {
+                    handheldPointers.delete(pointer);
+                    if(!isHandheldKeyHeld(old)) releaseHandheld(old);
+                    handheldPointers.put(pointer,next);
+                    pressHandheld(next);
+                }
+            }
+        } else if(action==android.view.MotionEvent.ACTION_UP || action==android.view.MotionEvent.ACTION_POINTER_UP) {
+            int pointer=event.getPointerId(event.getActionIndex());
+            int old=handheldPointers.get(pointer,0); handheldPointers.delete(pointer);
+            if(!isHandheldKeyHeld(old)) releaseHandheld(old);
+        } else if(action==android.view.MotionEvent.ACTION_CANCEL) releaseHandheldKeys();
+        invalidate();
+        return true;
+    }
+    private int handheldKeyAt(float x,float y) {
+        float nx=x/getWidth(), ny=y/getHeight();
+        if(nx<0 || nx>1 || ny<0 || ny>1) return 0;
+        if(in(nx,ny,0f,1026f/1282f,120f/720f,1206f/1282f)) return KeyEvent.KEYCODE_DPAD_LEFT;
+        if(in(nx,ny,120f/720f,1106f/1282f,240f/720f,1f)) return KeyEvent.KEYCODE_DPAD_DOWN;
+        if(in(nx,ny,120f/720f,928f/1282f,240f/720f,1104f/1282f)) return KeyEvent.KEYCODE_DPAD_UP;
+        if(in(nx,ny,240f/720f,1026f/1282f,360f/720f,1206f/1282f)) return KeyEvent.KEYCODE_DPAD_RIGHT;
+        if(in(nx,ny,520f/720f,1019f/1282f,1f,1f)) return KeyEvent.KEYCODE_5;
+        if(in(nx,ny,624f/720f,941f/1282f,1f,1019f/1282f)) return KeyEvent.KEYCODE_7;
+        if(in(nx,ny,528f/720f,941f/1282f,624f/720f,1019f/1282f)) return KeyEvent.KEYCODE_3;
+        if(in(nx,ny,432f/720f,941f/1282f,528f/720f,1019f/1282f)) return KeyEvent.KEYCODE_0;
+        if(in(nx,ny,336f/720f,941f/1282f,432f/720f,1019f/1282f)) return KeyEvent.KEYCODE_0;
+        return 0;
+    }
+    private static boolean in(float x,float y,float left,float top,float right,float bottom) {
+        return x>=left && x<=right && y>=top && y<=bottom;
+    }
+    private boolean isHandheldKeyHeld(int code) {
+        if(code==0) return false;
+        for(int i=0;i<handheldPointers.size();i++) if(handheldPointers.valueAt(i)==code) return true;
+        return false;
+    }
+    private void pressHandheld(int code) {
+        if(code!=0 && !keyStates.get(code)) keyDown(code);
+    }
+    private void releaseHandheld(int code) { if(code!=0) keyUp(code); }
+    private void releaseHandheldKeys() {
+        for(int i=0;i<handheldPointers.size();i++) {
+            int code=handheldPointers.valueAt(i);
+            boolean seen=false;
+            for(int j=0;j<i;j++) if(handheldPointers.valueAt(j)==code) { seen=true; break; }
+            if(!seen) releaseHandheld(code);
+        }
+        handheldPointers.clear();
+    }
+
     @Override protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
+        if(originalHandheldPresentation) { drawOriginalHandheld(canvas); return; }
         canvas.drawColor(LCD_COLOR);
-        float scale=Math.min(getWidth()/SCREEN_WIDTH,getHeight()/SCREEN_HEIGHT);
+        drawGameScreen(canvas,0,0,getWidth(),getHeight());
+    }
+    private void drawOriginalHandheld(Canvas canvas) {
+        canvas.drawColor(Color.BLACK);
+        canvas.save(); canvas.scale(getWidth()/720f,getHeight()/1282f);
+        drawBitmap(canvas,handheldBackground,0,0,720,1282);
+        // The LCD glass opening in the supplied bitmap is x=134..590, y=47..660.
+        int save=canvas.save();
+        canvas.clipRect(134,47,590,660);
+        drawGameScreen(canvas,134,47,456,613);
+        canvas.restoreToCount(save);
+        boolean left=pressed(KeyEvent.KEYCODE_DPAD_LEFT), down=pressed(KeyEvent.KEYCODE_DPAD_DOWN);
+        boolean up=pressed(KeyEvent.KEYCODE_DPAD_UP), right=pressed(KeyEvent.KEYCODE_DPAD_RIGHT);
+        boolean action=pressed(KeyEvent.KEYCODE_5), start=pressed(KeyEvent.KEYCODE_0);
+        boolean reset=keyStates.get(KeyEvent.KEYCODE_7), sound=keyStates.get(KeyEvent.KEYCODE_3);
+        drawBitmap(canvas,left?handheldLeft:handheldLeftUp,0,1026,120,180);
+        drawBitmap(canvas,down?handheldDown:handheldDownUp,120,1106,120,176);
+        drawBitmap(canvas,up?handheldUp:handheldUpUp,120,928,120,176);
+        drawBitmap(canvas,right?handheldRight:handheldRightUp,240,1026,120,180);
+        drawBitmap(canvas,action?handheldAction:handheldActionUp,520,1019,200,259);
+        drawBitmap(canvas,reset?handheldReset:handheldResetUp,624,941,96,78);
+        drawBitmap(canvas,sound?handheldSound:handheldSoundUp,528,941,96,78);
+        drawBitmap(canvas,start?handheldPower:handheldPowerUp,432,941,96,78);
+        drawBitmap(canvas,start?handheldPause:handheldPauseUp,336,941,96,78);
+        canvas.restore();
+    }
+    private boolean pressed(int code) { return keyStates.get(code); }
+    private void drawGameScreen(Canvas canvas,float left,float top,float width,float height) {
+        float scale=Math.min(width/SCREEN_WIDTH,height/SCREEN_HEIGHT);
         if(scale<=0) return;
         int save=canvas.save();
-        canvas.translate((getWidth()-SCREEN_WIDTH*scale)/2f,(getHeight()-SCREEN_HEIGHT*scale)/2f);
+        canvas.translate(left+(width-SCREEN_WIDTH*scale)/2f,top+(height-SCREEN_HEIGHT*scale)/2f);
         canvas.scale(scale,scale);
+
         BrickCore.Frame image=frame;
         for(int y=0;y<20;y++) for(int x=0;x<10;x++) {
             boolean active=image!=null && image.cells[y*10+x];

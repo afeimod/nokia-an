@@ -106,11 +106,18 @@ public class GameGraphicsSettingsTest {
   }
 
   @Test public void portableFilterChoiceRemainsIndependentOfBufferMultiplier() {
+    GameGraphicsSettings settings = new GameGraphicsSettings(preferences(new HashMap<>()));
     String requested = "crt";
     assertEquals(requested, GameGraphicsPolicy.normalizeFilter(requested));
     assertEquals("nearest", GameGraphicsPolicy.lcdBufferFilter(requested));
     assertEquals("crt", GameGraphicsPolicy.lcdOutputFilter(requested));
     assertEquals(1, GameGraphicsPolicy.normalizeUpscale(1));
+    for (int scale = 1; scale <= 8; scale++) {
+      assertEquals(scale, GameGraphicsPolicy.normalizeUpscale(scale));
+      settings.setUpscale(true, scale);
+      assertEquals(scale, settings.getUpscale(true));
+    }
+    assertEquals(2, GameGraphicsPolicy.normalizeUpscale(9));
   }
 
   @Test public void pixelFilterFactorsAreIndependentFromRasterResolution() {

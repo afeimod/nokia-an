@@ -5,8 +5,8 @@ public final class RenderScalePolicy {
 	private RenderScalePolicy() {}
 
 	public static int validate(int requested) {
-		if (requested < 1 || requested > 4)
-			throw new IllegalArgumentException("Render scale must be 1..4");
+		if (requested < 1 || requested > 8)
+			throw new IllegalArgumentException("Render scale must be 1..8");
 		return requested;
 	}
 

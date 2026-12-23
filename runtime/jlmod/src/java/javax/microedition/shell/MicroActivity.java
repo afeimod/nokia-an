@@ -100,6 +100,7 @@ import io.reactivex.disposables.Disposable;
 import ru.playsoftware.j2meloader.BuildConfig;
 import ru.playsoftware.j2meloader.R;
 import ru.playsoftware.j2meloader.config.Config;
+import ru.playsoftware.j2meloader.config.MidletResolutionPolicy;
 import ru.playsoftware.j2meloader.config.ProfileModel;
 import ru.playsoftware.j2meloader.config.ProfilesManager;
 import ru.playsoftware.j2meloader.databinding.JlmodActivityMicroBinding;
@@ -149,7 +150,7 @@ public class MicroActivity extends AppCompatActivity {
 	private OverlayView inlineOverlay;
 	private String inlineAppPath;
 	private String inlineAppName;
-	private int inlineDefaultCanvasWidth, inlineDefaultCanvasHeight;
+	private MidletResolutionPolicy.Detection inlineDetectedResolution;
 	private String pendingInlinePath, pendingInlineTitle;
 	private FrameLayout pendingInlineContainer;
 	private boolean inlineGuestChromeVisible;
@@ -324,27 +325,33 @@ public class MicroActivity extends AppCompatActivity {
 		appPath = inlineAppPath;
 		appName = inlineAppName;
 		try {
+			inlineDetectedResolution = MidletResolutionPolicy.detectInstalled(appDir, inlineAppName);
+			int[] hostFallback = getInlineFallbackCanvasResolution();
+			if (!inlineDetectedResolution.declared && hostFallback != null
+					&& hostFallback.length >= 2 && MidletResolutionPolicy.validSize(hostFallback[0], hostFallback[1]))
+				inlineDetectedResolution = MidletResolutionPolicy.withFallback(
+						inlineDetectedResolution, hostFallback[0], hostFallback[1]);
 			File profileDir = new File(workDir, Config.MIDLET_CONFIGS_DIR + appDir.getName());
 			File profileFile = new File(profileDir, Config.MIDLET_CONFIG_FILE);
 			if (!profileFile.isFile()) {
 				if (!profileDir.isDirectory() && !profileDir.mkdirs()) throw new IOException("Cannot create MIDlet profile directory");
 				ProfileModel defaults = new ProfileModel(profileDir);
-				defaults.screenWidth = inlineDefaultCanvasWidth > 0 ? inlineDefaultCanvasWidth : 240;
-				defaults.screenHeight = inlineDefaultCanvasHeight > 0 ? inlineDefaultCanvasHeight : 320;
+				defaults.screenWidth = inlineDetectedResolution.width;
+				defaults.screenHeight = inlineDetectedResolution.height;
 				defaults.showKeyboard = false;
 				defaults.graphicsMode = 2;
 				if (!ProfilesManager.saveConfig(defaults)) throw new IOException("Cannot save default MIDlet profile");
 			}
 			microLoader = new MicroLoader(appPath);
 			if (!microLoader.init()) throw new IOException("Cannot load MIDlet profile");
-			// The host's explicit Java internal-resolution setting is authoritative for inline
-			// games. Persist it into this MIDlet profile so reopening does not revert it.
-			if (inlineDefaultCanvasWidth > 0 && inlineDefaultCanvasHeight > 0) {
-				microLoader.params.screenWidth = inlineDefaultCanvasWidth;
-				microLoader.params.screenHeight = inlineDefaultCanvasHeight;
-			}
-			if (microLoader.params.screenWidth <= 0) microLoader.params.screenWidth = 240;
-			if (microLoader.params.screenHeight <= 0) microLoader.params.screenHeight = 320;
+			// Only this profile's explicit marker can override detection. Historical screenWidth/
+			// screenHeight may have been seeded from global host defaults and are not opt-in.
+			int[] size = MidletResolutionPolicy.effectiveSize(inlineDetectedResolution,
+					microLoader.params.inlineCanvasResolution);
+			microLoader.params.screenWidth = size[0];
+			microLoader.params.screenHeight = size[1];
+			if (MidletResolutionPolicy.isAutomatic(microLoader.params.inlineCanvasResolution))
+				microLoader.params.inlineCanvasResolution = null;
 			microLoader.params.showKeyboard = false;
 			microLoader.params.graphicsMode = 2;
 			ProfilesManager.saveConfig(microLoader.params);
@@ -358,6 +365,7 @@ public class MicroActivity extends AppCompatActivity {
 			inlineContainer.addView(inlineOverlay, new FrameLayout.LayoutParams(-1, -1));
 			onInlineControlsReady(inlineOverlay);
 			inlineActive = true;
+			notifyInlineCanvasResolutionChanged();
 			loadInlineMIDlet();
 		} catch (Throwable error) {
 			inlineActive = false;
@@ -731,32 +739,90 @@ public class MicroActivity extends AppCompatActivity {
 		return new int[] {microLoader.params.screenWidth, microLoader.params.screenHeight};
 	}
 
-	public final void setInlineDefaultCanvasResolution(int width, int height) {
-		if (width < 64 || width > 1280 || height < 64 || height > 1280)
-			throw new IllegalArgumentException("Default logical resolution must be 64..1280");
-		inlineDefaultCanvasWidth = width;
-		inlineDefaultCanvasHeight = height;
+	/** Native metadata result, also available while a custom per-game size is active. */
+	public final int[] getInlineDetectedCanvasResolution() {
+		return !inlineHost || !inlineActive || inlineDetectedResolution == null
+				? null : inlineDetectedResolution.dimensions();
 	}
 
-	/** Persist and apply a logical MIDP Canvas size for the currently inline-hosted MIDlet. */
+	/** False means the shown automatic dimensions are a compatibility fallback, not a detected native size. */
+	public final boolean isInlineCanvasResolutionDetected() {
+		return inlineHost && inlineActive && inlineDetectedResolution != null && inlineDetectedResolution.declared;
+	}
+
+	public final String getInlineCanvasResolutionSource() {
+		return !inlineHost || !inlineActive || inlineDetectedResolution == null ? null : inlineDetectedResolution.source;
+	}
+
+	/** No active MIDlet also has no explicit override. */
+	public final boolean isInlineCanvasResolutionAuto() {
+		return !inlineHost || !inlineActive || microLoader == null || microLoader.params == null
+				|| MidletResolutionPolicy.isAutomatic(microLoader.params.inlineCanvasResolution);
+	}
+
+	/**
+	 * Compatibility entry point for older hosts. Global defaults are intentionally ignored:
+	 * only setInlineCanvasResolution() can opt the active game into a custom size.
+	 */
+	@Deprecated
+	public final void setInlineDefaultCanvasResolution(int width, int height) {
+		if (!MidletResolutionPolicy.validSize(width, height))
+			throw new IllegalArgumentException("Default logical resolution must be 64..1280");
+	}
+
+	/** Persist and apply an explicit logical size to only the currently inline-hosted MIDlet. UI thread. */
 	public final boolean setInlineCanvasResolution(int width, int height) {
+		if (!MidletResolutionPolicy.validSize(width, height)) return false;
+		return saveInlineCanvasResolution(new MidletResolutionPolicy.CustomSize(width, height));
+	}
+
+	/** Remove this game's override and restore its detected size (or documented fallback). UI thread. */
+	public final boolean resetInlineCanvasResolution() {
+		return saveInlineCanvasResolution(null);
+	}
+
+	private boolean saveInlineCanvasResolution(MidletResolutionPolicy.CustomSize custom) {
 		if (!inlineHost || !inlineActive || microLoader == null || microLoader.params == null
-				|| width < 64 || width > 1280 || height < 64 || height > 1280) return false;
-		int oldWidth = microLoader.params.screenWidth, oldHeight = microLoader.params.screenHeight;
-		microLoader.params.screenWidth = width;
-		microLoader.params.screenHeight = height;
-		if (!ru.playsoftware.j2meloader.config.ProfilesManager.saveConfig(microLoader.params)) {
-			microLoader.params.screenWidth = oldWidth; microLoader.params.screenHeight = oldHeight;
+				|| inlineDetectedResolution == null) return false;
+		ProfileModel profile = microLoader.params;
+		MidletResolutionPolicy.CustomSize oldCustom = profile.inlineCanvasResolution;
+		int oldWidth = profile.screenWidth, oldHeight = profile.screenHeight;
+		int[] size = MidletResolutionPolicy.effectiveSize(inlineDetectedResolution, custom);
+		profile.inlineCanvasResolution = custom;
+		profile.screenWidth = size[0]; profile.screenHeight = size[1];
+		if (!ProfilesManager.saveConfig(profile)) {
+			profile.inlineCanvasResolution = oldCustom;
+			profile.screenWidth = oldWidth; profile.screenHeight = oldHeight;
 			return false;
 		}
-		Displayable.setVirtualSize(width, height);
-		javax.microedition.lcdui.Canvas.setHostLogicalResolution(width, height);
+		Displayable.setVirtualSize(size[0], size[1]);
+		Canvas.setHostLogicalResolution(size[0], size[1]);
+		notifyInlineCanvasResolutionChanged();
 		return true;
+	}
+
+	private void notifyInlineCanvasResolutionChanged() {
+		final MicroLoader owner = microLoader;
+		final String path = inlineAppPath;
+		final long generation = inlinePresentationGeneration.get();
+		runOnUiThread(() -> {
+			if (!inlineActive || microLoader != owner || generation != inlinePresentationGeneration.get()
+					|| !Objects.equals(path, inlineAppPath)) return;
+			onInlineCanvasResolutionChanged(owner.params.screenWidth, owner.params.screenHeight,
+					MidletResolutionPolicy.isAutomatic(owner.params.inlineCanvasResolution),
+					inlineDetectedResolution == null ? "" : inlineDetectedResolution.orientationHint());
+		});
 	}
 
 	/** Hooks are called on the UI thread. Override these in the handset shell for LCD-owned UI. */
 	protected void onInlineLifecycle(Lifecycle.Event event) {}
 	protected void onInlineControlsReady(OverlayView overlay) {}
+	/** UI thread: initial effective size is ready before guest startup; also called after custom/reset saves. */
+	protected int[] getInlineFallbackCanvasResolution() { return null; }
+	protected void onInlineCanvasResolutionChanged(int width, int height, boolean automatic) {}
+	protected void onInlineCanvasResolutionChanged(int width, int height, boolean automatic, String orientationHint) {
+		onInlineCanvasResolutionChanged(width, height, automatic);
+	}
 	protected void onInlineDisplayableChanged(Displayable previous, Displayable next, View view) {}
 	protected void onInlineRuntimeError(String message, Throwable cause) {}
 	protected void onInlineMidletFinished() {}

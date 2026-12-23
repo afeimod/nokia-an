@@ -109,7 +109,7 @@ public final class GLES20 {
 		allocationCalls++; allocatedBytes+=(long)width*height*4;
 		if(pixels==null){long bytes=(long)width*height*4;Long old=targetBytes.put(boundTextureActive(),bytes);liveTargetBytes+=bytes-(old==null?0:old);peakTargetBytes=Math.max(peakTargetBytes,liveTargetBytes);}
 		if(width>maxTextureSize||height>maxTextureSize)throw new AssertionError("Texture size exceeded");
-		if((long)width*height>4*1024*1024)throw new AssertionError("Pixel budget exceeded");
+		if((long)width*height>8*1024*1024)throw new AssertionError("Pixel budget exceeded");
 		if(failAllocations>0){failAllocations--;error=1285;}
 	}
 	public static void glGenFramebuffers(int count,int[] result,int offset){result[offset]=next++;framebuffers.add(result[offset]);}

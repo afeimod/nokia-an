@@ -3,7 +3,7 @@ package javax.microedition.lcdui.graphics;
 
 /** Display-only filter policy. Guest render resolution and reconstruction filter are independent. */
 public final class PresentationPolicy {
-	public static final int MAX_INTERMEDIATE_PIXELS = 4 * 1024 * 1024;
+	public static final int MAX_INTERMEDIATE_PIXELS = 8 * 1024 * 1024;
 	public static final int NEAREST = 0, LINEAR = 1, SHARP = 2, CRT = 3,
 		SCANLINES = 4, DOT = 5, HQ2X = 6, HQ3X = 7, HQ4X = 8,
 		XBR2X = 9, XBR3X = 10, XBR4X = 11;
@@ -58,7 +58,7 @@ public final class PresentationPolicy {
 	}
 
 	public PresentationPolicy(String filter, int renderScale) {
-		if (renderScale < 1 || renderScale > 4) throw new IllegalArgumentException("Render scale must be 1..4");
+		if (renderScale < 1 || renderScale > 8) throw new IllegalArgumentException("Render scale must be 1..8");
 		this.filterKey = normalizeFilterChain(filter);
 		this.stages = stages(this.filterKey);
 		filter = stages[0];
@@ -94,7 +94,7 @@ public final class PresentationPolicy {
 
 	/** Preserve aspect while respecting device and memory limits. */
 	public static int[] intermediateSize(int width, int height, int scale, int maxTextureSize) {
-		if (width < 1 || height < 1 || scale < 1 || scale > 4 || maxTextureSize < 1)
+		if (width < 1 || height < 1 || scale < 1 || scale > 8 || maxTextureSize < 1)
 			throw new IllegalArgumentException("Invalid presentation dimensions");
 		double w = (double) width * scale, h = (double) height * scale;
 		double factor = Math.min(1.0, Math.min(maxTextureSize / w, maxTextureSize / h));
@@ -105,7 +105,7 @@ public final class PresentationPolicy {
 
 	/** Exact integer filter output dimensions, or {0,0} rather than a mislabeled fractional factor. */
 	public static int[] exactIntermediateSize(int width, int height, int scale, int maxTextureSize) {
-		if (width < 1 || height < 1 || scale < 1 || scale > 4 || maxTextureSize < 1)
+		if (width < 1 || height < 1 || scale < 1 || scale > 8 || maxTextureSize < 1)
 			throw new IllegalArgumentException("Invalid presentation dimensions");
 		long w = (long) width * scale, h = (long) height * scale;
 		if (w > maxTextureSize || h > maxTextureSize || w > MAX_INTERMEDIATE_PIXELS / h)

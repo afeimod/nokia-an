@@ -65,15 +65,15 @@ public final class PresentationShaders {
 				+ "vec3 c=samplePixel(uv-vec2(0.,1.)/size).rgb,d=samplePixel(uv+vec2(0.,1.)/size).rgb;"
 				+ "col=clamp(col+.5*(col-(a+b+c+d)*.25),vec3(0.),vec3(1.));";
 		else if ("crt".equals(filter)) mode = "vec2 pixel=(gl_FragCoord.xy+displayPixelOrigin)*displayPixelScale;"
-				+ "float stripe=mod(floor(pixel.x),3.);vec3 mask=vec3(.62);"
+				+ "float stripe=mod(floor(pixel.x),3.);vec3 mask=vec3(.70);"
 				+ "if(stripe<1.)mask.r=1.;else if(stripe<2.)mask.g=1.;else mask.b=1.;"
-				+ "float line=.62+.38*(.5+.5*cos(6.2831853*pixel.y/3.));col*=mask*line;"
+				+ "float line=.70+.30*(.5+.5*cos(6.2831853*pixel.y/3.));col*=mask*line;"
 				+ "vec2 c=uv/max(extent,vec2(.0001))-.5;col*=1.-.04*dot(c*c,vec2(1.));";
 		else if ("scanlines".equals(filter)) mode = "float py=mod(floor((gl_FragCoord.y+displayPixelOrigin.y)*displayPixelScale.y),3.);"
-				+ "col*=mix(.58,1.,step(1.,py));";
+				+ "col*=mix(.68,1.,step(1.,py));";
 		else if ("dot".equals(filter)) mode = "vec2 pixel=(gl_FragCoord.xy+displayPixelOrigin)*displayPixelScale;"
 				+ "vec2 q=mod(floor(pixel),3.)-vec2(1.);"
-				+ "float d=1.-smoothstep(.15,1.35,length(q));col*=mix(.55,1.,d);";
+				+ "float d=1.-smoothstep(.15,1.35,length(q));col*=mix(.68,1.,d);";
 		else throw new IllegalArgumentException("Unknown presentation filter: " + filter);
 		return "void main(){vec3 col=samplePixel(uv).rgb;" + mode + "gl_FragColor=vec4(col,1.);}\n";
 	}

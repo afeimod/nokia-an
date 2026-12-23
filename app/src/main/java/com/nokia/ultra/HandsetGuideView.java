@@ -216,7 +216,7 @@ public final class HandsetGuideView extends ViewGroup {
         break;
       case 4:
         title = "更换机身外观";
-        body = "开机后进入：\n主菜单 → 工具 → 设置 → 机身外观\n选择 Ultra、N79、5730、5320、N82、N-Gage QD 或无机身模式。选择后自动保存，QD 自动横屏。无机身模式可用布局工具栏拖动屏幕、四角缩放并调整虚拟键。";
+        body = "开机后进入：\n主菜单 → 工具 → 设置 → 机身外观\n选择 Ultra、N79、5730、5320、N82、N-Gage QD、N97、E71 或无机身模式。选择后自动保存；QD 自动横屏，E71 使用 E72i 固件并以 320×240 横向内屏运行。无机身模式可用布局工具栏拖动屏幕、四角缩放并调整虚拟键。";
         break;
       default:
         title = "设置与帮助";

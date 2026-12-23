@@ -1,0 +1,28 @@
+{
+  "source": "E72I.RPKG",
+  "bytes": 173994989,
+  "sha256": "0a68d707f02b1736b1a2ef24f1271be54b122b2524cb64e0f87b929a380c76b8",
+  "partBytes": 47185920,
+  "parts": [
+    {
+      "name": "E72I.RPKG.000",
+      "bytes": 47185920,
+      "sha256": "67995a25e6ac1b9ee6ed1a1186daedfca8364ec6a005808894942190d541d465"
+    },
+    {
+      "name": "E72I.RPKG.001",
+      "bytes": 47185920,
+      "sha256": "cf5df448ad4ea258052550d29c413227f8c22915153f58174d7096f63861be81"
+    },
+    {
+      "name": "E72I.RPKG.002",
+      "bytes": 47185920,
+      "sha256": "0c6e6bcf20dc7a22a837c69e1182a3a37ca59a5e94b4cd8d7c4738e8f724b1a8"
+    },
+    {
+      "name": "E72I.RPKG.003",
+      "bytes": 32437229,
+      "sha256": "af0c9d0797e87822be0f68266608eb66b140e4fd45a60795590ddb4979dfdec0"
+    }
+  ]
+}

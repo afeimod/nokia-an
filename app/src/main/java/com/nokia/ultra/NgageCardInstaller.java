@@ -211,9 +211,6 @@ final class NgageCardInstaller {
       }
     } else if (source.isFile()) {
       counts[1] += source.length();
-      if (source.length() > InstallPackagePolicy.MAX_ENTRY_BYTES
-          || counts[1] > InstallPackagePolicy.MAX_ARCHIVE_BYTES)
-        throw new IOException("卡带大小超过限制");
       add(nodes, new Node(path, source));
     } else throw new IOException("卡带含非常规文件");
   }
@@ -272,7 +269,6 @@ final class NgageCardInstaller {
       int n;
       while ((n = input.read(buffer)) != -1) {
         copied += n;
-        if (copied > InstallPackagePolicy.MAX_ENTRY_BYTES) throw new IOException("卡带文件超限");
         output.write(buffer, 0, n);
       }
       if (copied != source.length()) throw new IOException("卡带文件复制不完整");

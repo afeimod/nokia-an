@@ -1,0 +1,18 @@
+{
+  "source": "E72I.ROM",
+  "bytes": 53800960,
+  "sha256": "0798ff89d96b549af674e723c412cff7cc49eefbfba155473a11bc743840f4e6",
+  "partBytes": 47185920,
+  "parts": [
+    {
+      "name": "E72I.ROM.000",
+      "bytes": 47185920,
+      "sha256": "753301fd468635dc667fdaa3d76acd11e0cfd1302b74a45d94d01e7cc556f331"
+    },
+    {
+      "name": "E72I.ROM.001",
+      "bytes": 6615040,
+      "sha256": "a0e8bbd8dad1cff0385855bfb389411eedcd84eed6baadc9f7cd92153b3260b1"
+    }
+  ]
+}

@@ -93,12 +93,9 @@ public final class Emulator {
   };
 
   static {
+    // Render scaling must be owned by the core's launcher before each frame is drawn.
+    // The legacy after-redraw bridge races that path and cannot maintain GLES target sizes.
     System.loadLibrary("native-lib");
-    try {
-      System.loadLibrary("renderbridge");
-    } catch (UnsatisfiedLinkError unavailable) {
-      // Preserve the pre-bridge core behavior on old APKs or unsupported ABIs.
-    }
   }
 
   public static synchronized void initialize(Context app, String dir) {
@@ -692,12 +689,12 @@ public final class Emulator {
   private static native int[] getRenderBufferSizeNative();
 
   /**
-   * Requests a native guest-relative render scale (1x..4x) without changing the guest screen mode
+   * Requests a native guest-relative render scale (1x..8x) without changing the guest screen mode
    * or recreating the native session. Returns false when the loaded native library predates this
    * API, EKA is not initialized, or the requested scale is unsupported.
    */
   public static boolean setRenderScale(int scale) {
-    if (scale < 1 || scale > 4) return false;
+    if (scale < 1 || scale > 8) return false;
     try {
       return setRenderScaleNative(scale);
     } catch (UnsatisfiedLinkError oldNativeLibrary) {

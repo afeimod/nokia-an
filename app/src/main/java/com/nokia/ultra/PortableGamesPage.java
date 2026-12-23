@@ -40,6 +40,10 @@ final class PortableGamesPage extends FrameLayout {
     void lcdOrientation(String orientation);
     void requestPhoneStorage();
     void requestDirectory();
+    default void gameLayout(String gameId, int width, int height, boolean active) {}
+    default void editGameLayout() {}
+    default void gameRotationSettings() {}
+    default boolean isV5Edition() { return false; }
   }
   private static final String[] SYSTEMS = {"全部", "FC", "SFC", "GB", "GBC", "GBA", "MD", "PCE"};
   private final Activity activity;
@@ -62,6 +66,7 @@ final class PortableGamesPage extends FrameLayout {
   private PortableKeyMapping mapping;
   private Runnable backAction, redraw;
   private String system = "全部", pageKind = "library";
+  private FramelessLayout.Item gameScreenBounds;
   private boolean active, destroyed, busy, playing, overlayPaused;
   private int index, columns = 1, gridStart, slot, revision, statePage = -1;
   private long session;
@@ -89,6 +94,45 @@ final class PortableGamesPage extends FrameLayout {
     library();
   }
   String resourceKind() { return "portable:" + category; }
+  void setGameScreenBounds(FramelessLayout.Item item) {
+    gameScreenBounds = item;
+    applyGameScreenBounds();
+  }
+  @Override protected void onSizeChanged(int w, int h, int oldw, int oldh) {
+    super.onSizeChanged(w, h, oldw, oldh);
+    applyGameScreenBounds();
+  }
+  private void applyGameScreenBounds() {
+    if (viewport == null) return;
+    int pageWidth = getWidth(), pageHeight = getHeight();
+    if (pageWidth <= 0 || pageHeight <= 0) return;
+    FramelessLayout.Item bounds = playing ? gameScreenBounds : null;
+    int left = bounds == null ? 0 : Math.round(bounds.left * pageWidth);
+    int top = bounds == null ? 0 : Math.round(bounds.top * pageHeight);
+    int width = bounds == null ? pageWidth : Math.max(1, Math.round(bounds.width * pageWidth));
+    int height = bounds == null ? pageHeight : Math.max(1, Math.round(bounds.height * pageHeight));
+    FrameLayout.LayoutParams viewportParams = new FrameLayout.LayoutParams(width, height);
+    viewportParams.leftMargin = left;
+    viewportParams.topMargin = top;
+    viewport.setLayoutParams(viewportParams);
+    if (game != null) {
+      FrameLayout.LayoutParams gameParams = new FrameLayout.LayoutParams(-1, -1);
+      game.setLayoutParams(gameParams);
+    }
+  }
+  boolean needsVirtualControls() { return active && playing && current != null; }
+  String virtualControlProfile() {
+    return !needsVirtualControls() ? "" : korean() ? "KOREAN" : current.system;
+  }
+  boolean supportsVirtualKey(String key) { return canHoldKey(key); }
+  String virtualKeyLabel(String key) {
+    if (mapping == null) return key;
+    String id = mapping.targetId(key);
+    if (id == null || "NONE".equals(id) || "MENU".equals(id)) return key;
+    for (PortableKeyMapping.Target target : PortableKeyMapping.targets(korean() ? "KOREAN" : current.system))
+      if (id.equals(target.id)) return target.label;
+    return key;
+  }
   private boolean korean() { return "korean".equals(category); }
   private String title() { return korean() ? "韩版模拟器" : "小型主机"; }
   private TextView text(String value, int size) {
@@ -173,6 +217,7 @@ final class PortableGamesPage extends FrameLayout {
   private void page(String title, String kind, Runnable back, Runnable refresh) {
     removeCallbacks(navigationRepeat); navigationDirection = ""; navigationOwner = "";
     pauseInput(); playing = false; revision++; pageKind = kind; redraw = refresh;
+    applyGameScreenBounds();
     pages.removeAllViews(); pages.setVisibility(VISIBLE); pages.setBackgroundColor(0xff092744);
     choices.clear(); actions.clear(); index = 0; columns = 1; gridStart = Integer.MAX_VALUE; backAction = back;
     LinearLayout root = new LinearLayout(activity); root.setOrientation(LinearLayout.VERTICAL);
@@ -180,7 +225,7 @@ final class PortableGamesPage extends FrameLayout {
     heading = text(title, 20); heading.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
     heading.setSingleLine(true); heading.setEllipsize(android.text.TextUtils.TruncateAt.END);
     heading.setBackgroundColor(0xff164b71); root.addView(heading, new LinearLayout.LayoutParams(-1, 32));
-    scroll = new ScrollView(activity); scroll.setFillViewport(false);
+    scroll = new ScrollView(activity); scroll.setFillViewport(false); scroll.setBackgroundColor(0xff092744);
     content = new LinearLayout(activity); content.setOrientation(LinearLayout.VERTICAL);
     scroll.addView(content, new ScrollView.LayoutParams(-1, -2));
     root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
@@ -316,7 +361,28 @@ final class PortableGamesPage extends FrameLayout {
       } catch (Exception e) { post(() -> { if (!destroyed && owner == revision) message("读取失败", e.getMessage(), parent); }); }
     });
   }
-  boolean followsHostRotation() { return game == null || "auto".equals(settings.getString("orientation", "auto")); }
+  private String gameOrientationMode() {
+    if (current == null) return settings.getString("orientation", "auto");
+    String key = "orientation." + current.id;
+    if (settings.contains(key)) return settings.getString(key, "native");
+    // A previously saved category-wide value retains its historic meaning for existing games.
+    return settings.contains("orientation") ? settings.getString("orientation", "auto") : "native";
+  }
+  boolean followsHostRotation() {
+    if (game == null || !playing) return true;
+    String mode = gameOrientationMode();
+    return "auto".equals(mode) || "sensor".equals(mode);
+  }
+  boolean usesSensorRotation() { return game != null && playing && "sensor".equals(gameOrientationMode()); }
+  private void updateRunningGamePresentation(int width, int height) {
+    if (game == null || current == null || !playing || width <= 0 || height <= 0) return;
+    game.setTopAligned(host.isV5Edition() && (korean() || width < 360 || height < 640));
+    host.gameLayout(gameLayoutId(), width, height, true);
+    applyGameScreenBounds();
+    String mode = gameOrientationMode();
+    if ("native".equals(mode)) host.lcdOrientation(width > height ? "landscape" : "portrait");
+    else host.lcdOrientation(mode);
+  }
   void refreshExternalStorage() { if (!destroyed && "files".equals(pageKind) && redraw != null) redraw.run(); }
   void storageAccessResult(boolean granted) {
     if (destroyed) return;
@@ -380,6 +446,12 @@ final class PortableGamesPage extends FrameLayout {
     current = entry; mapping = loadMapping(korean() ? "KOREAN" : entry.system);
     final long owner = ++session;
     game = new PortableGameView(activity, makeEngine(entry, saves), new PortableGameView.Listener() {
+            public void onFrameSizeChanged(int width, int height) {
+        if (destroyed || owner != session || game == null || current != entry || !playing
+            || width <= 0 || height <= 0) return;
+        game.setTopAligned(host.isV5Edition() && (korean() || width < 360 || height < 640));
+        updateRunningGamePresentation(width, height);
+      }
       public void error(String error) { if (!destroyed && owner == session) {
         stopGame();
         if (korean()) {
@@ -518,6 +590,37 @@ final class PortableGamesPage extends FrameLayout {
     explanation("降低预算用于限制忙循环游戏的原生执行量。它不能保证屏幕每秒绘制多少帧，过低可能导致游戏响应变慢或丢帧。");
     select(selected);
   }
+  private void gameOrientationPage() {
+    if (current == null) {
+      setting("LCD 画面方向", "orientation", new String[] {"自动识别游戏方向", "跟随机身屏幕设置", "跟随设备方向", "竖屏", "横屏（顺时针）", "横屏（逆时针）"},
+          new String[] {"native", "auto", "sensor", "portrait", "landscape", "landscape-reverse"}, this::options);
+      return;
+    }
+    String key = "orientation." + current.id;
+    String saved = gameOrientationMode();
+    String[] values = {"native", "auto", "sensor", "portrait", "landscape", "landscape-reverse"};
+    String[] labels = {"自动识别游戏方向", "跟随机身屏幕设置", "跟随设备方向", "竖屏", "横屏（顺时针）", "横屏（逆时针）"};
+    page("游戏屏幕方向", "game-orientation", this::options, this::gameOrientationPage);
+    for (int i = 0; i < values.length; i++) {
+      final String value = values[i];
+      row((saved.equals(value) ? "● " : "○ ") + labels[i], () -> {
+        settings.edit().putString(key, value).apply();
+        int[] size = game == null ? new int[] {0, 0} : game.guestFrameSize();
+        if (size[0] > 0 && size[1] > 0) updateRunningGamePresentation(size[0], size[1]);
+        gameOrientationPage();
+      });
+    }
+    select(Math.max(0, Arrays.asList(values).indexOf(saved)));
+  }
+  private int configuredKoreanWidth() {
+    String handset = settings.getString("handset", "240x320");
+    return "176x220".equals(handset) ? 176 : "128x160".equals(handset) ? 128 : 240;
+  }
+  private int configuredKoreanHeight() {
+    String handset = settings.getString("handset", "240x320");
+    return "176x220".equals(handset) ? 220 : "128x160".equals(handset) ? 160 : 320;
+  }
+
   private void applySettings() {
     if (game == null) return;
     int speedTenths = korean() && current != null
@@ -529,16 +632,42 @@ final class PortableGamesPage extends FrameLayout {
     game.configure(settings.getString("filter", "nearest"), settings.getInt("upscale", 2),
         settings.getString("aspect", "native"), settings.getBoolean("sound", true),
         korean() ? 1 : settings.getInt("speed", 1), WieSpeedPolicy.toSpeed(speedTenths));
-    host.lcdOrientation(settings.getString("orientation", "auto"));
+  }
+  private String gameLayoutId() {
+    if (current == null) return category + ":";
+    return (korean() ? "korean:" : current.system.toLowerCase(Locale.ROOT) + ":") + current.id;
   }
   private void play() {
     if (game == null) { library(); return; }
     releaseKeys(); playing = true; pageKind = "game"; revision++;
     pages.removeAllViews(); pages.setBackgroundColor(Color.TRANSPARENT); choices.clear(); actions.clear();
     backAction = this::options; redraw = this::play; applySettings(); game.setPaused(!active || overlayPaused);
+    int width = korean() ? configuredKoreanWidth() : 0;
+    int height = korean() ? configuredKoreanHeight() : 0;
+    int[] frameSize = game.guestFrameSize();
+    if (frameSize[0] > 0 && frameSize[1] > 0) { width = frameSize[0]; height = frameSize[1]; }
+    if (width <= 0 || height <= 0) {
+      int[] fallback = configuredFrameSize(); width = fallback[0]; height = fallback[1];
+    }
+    updateRunningGamePresentation(width, height);
   }
+  private int[] configuredFrameSize() {
+    if (korean()) return new int[] {configuredKoreanWidth(), configuredKoreanHeight()};
+    String platform = current == null ? "FC" : current.system.toUpperCase(Locale.ROOT);
+    switch (platform) {
+      case "GB": case "GBC": return new int[] {160, 144};
+      case "GBA": return new int[] {240, 160};
+      case "SFC": return new int[] {256, 224};
+      case "MD": return new int[] {320, 224};
+      case "PCE": return new int[] {256, 240};
+      case "FC": case "NES": case "FDS": default: return new int[] {256, 240};
+    }
+  }
+  void showOptions() { options(); }
+
   void options() {
     if (destroyed) return;
+    if (game != null) host.gameLayout(gameLayoutId(), 0, 0, false);
     page(title() + " · 设置", "options", game != null ? this::play : this::library, this::options);
     if (game != null) {
       row("继续游戏", this::play);
@@ -548,7 +677,8 @@ final class PortableGamesPage extends FrameLayout {
     row("机身键盘 · 自定义全部按键", this::mappingPlatforms);
     row("滤镜与高清呈现", this::graphics);
     row("画面比例", () -> setting("画面比例（LCD 内）", "aspect", new String[] {"原生比例", "4:3", "16:9", "1:1", "铺满 LCD"}, new String[] {"native", "4:3", "16:9", "1:1", "stretch"}, this::options));
-    row("LCD 画面方向", () -> setting("仅旋转 LCD 画面", "orientation", new String[] {"跟随机身屏幕设置", "竖向", "横向"}, new String[] {"auto", "portrait", "landscape"}, this::options));
+    row("LCD 画面方向", this::gameOrientationPage);
+    if (game != null) row("编辑游戏画面与按键布局", () -> { play(); host.editGameLayout(); });
     row("游戏声音：" + (settings.getBoolean("sound", true) ? "开" : "关"), () -> toggle("sound", true));
     if (korean()) {
       if (current != null) row("韩版游戏模拟速度：" + String.format(Locale.ROOT, "%.1f×", savedGameSpeedTenths(current) / 10f), this::gameSpeedPage);
@@ -653,11 +783,48 @@ final class PortableGamesPage extends FrameLayout {
 
   private void graphics() {
     page("滤镜与高清呈现", "graphics", this::options, this::graphics);
-    List<String> filters = new ArrayList<>(GameGraphicsPolicy.filters()); filters.addAll(GameGraphicsPolicy.compositePresets());
-    row("呈现倍率：" + settings.getInt("upscale", 2) + "×", () -> choose("呈现缓冲倍率", new String[] {"1× 原尺寸", "2×", "3×", "4×"}, settings.getInt("upscale", 2) - 1,
+    List<String> filters = new ArrayList<>(GameGraphicsPolicy.filters());
+    String selected = GameGraphicsPolicy.normalizeFilter(settings.getString("filter", "nearest"));
+    String[] scales = new String[8];
+    for (int i = 0; i < scales.length; i++) scales[i] = (i + 1) + "×" + (i == 0 ? " 原尺寸" : "");
+    row("呈现倍率：" + settings.getInt("upscale", 2) + "×", () -> choose("呈现缓冲倍率", scales, settings.getInt("upscale", 2) - 1,
         i -> { settings.edit().putInt("upscale", i + 1).apply(); applySettings(); graphics(); }, this::graphics));
-    for (String filter : filters) row((filter.equals(settings.getString("filter", "nearest")) ? "● " : "○ ") + GameGraphicsPolicy.filterLabel(filter), () -> {
+    row("自定义复合滤镜 · " + GameGraphicsPolicy.filterLabel(selected),
+        () -> editPortableComposite(new ArrayList<>(Arrays.asList(selected.split("\\+")))));
+    for (String preset : GameGraphicsPolicy.compositePresets()) row(
+        (preset.equals(selected) ? "● " : "○ ") + GameGraphicsPolicy.filterLabel(preset), () -> {
+          settings.edit().putString("filter", preset).apply(); applySettings(); graphics();
+        });
+    for (String filter : filters) row((filter.equals(selected) ? "● " : "○ ") + GameGraphicsPolicy.filterLabel(filter), () -> {
       settings.edit().putString("filter", filter).apply(); applySettings(); graphics();
+    });
+    select(0);
+  }
+  private void editPortableComposite(List<String> draft) {
+    page("自定义复合滤镜", "graphics-composite", this::graphics,
+        () -> editPortableComposite(draft));
+    String chain = draft.isEmpty() ? "nearest" : android.text.TextUtils.join("+", draft);
+    row("应用组合：" + GameGraphicsPolicy.filterLabel(chain), () -> {
+      settings.edit().putString("filter", chain).apply(); applySettings(); graphics();
+    });
+    for (int i = 0; i < draft.size(); i++) {
+      final int layer = i;
+      row("第 " + (i + 1) + " 层：" + GameGraphicsPolicy.filterLabel(draft.get(i)),
+          () -> editPortableCompositeLayer(draft, layer));
+    }
+    if (draft.size() < 3) row("添加滤镜层", () -> editPortableCompositeLayer(draft, draft.size()));
+    if (draft.isEmpty()) explanation("从添加滤镜层开始；最多三层，按顺序叠加。");
+    select(0);
+  }
+  private void editPortableCompositeLayer(List<String> draft, int layer) {
+    page("选择复合滤镜第 " + (layer + 1) + " 层", "graphics-composite-layer",
+        () -> editPortableComposite(draft), () -> editPortableCompositeLayer(draft, layer));
+    if (layer < draft.size() && draft.size() > 1) row("移除此层", () -> {
+      draft.remove(layer); editPortableComposite(draft);
+    });
+    for (String filter : GameGraphicsPolicy.filters()) row(GameGraphicsPolicy.filterLabel(filter), () -> {
+      if (layer < draft.size()) draft.set(layer, filter); else draft.add(filter);
+      editPortableComposite(draft);
     });
     select(0);
   }
@@ -855,7 +1022,9 @@ final class PortableGamesPage extends FrameLayout {
   void setOverlayPaused(boolean paused) { overlayPaused = paused; releaseKeys(); if (game != null) game.setPaused(paused || !active || !playing); }
   private void stopGame() {
     ++session; releaseKeys(); playing = false;
+    applyGameScreenBounds();
     if (game != null) { game.stop(); viewport.removeView(game); game = null; }
+    host.gameLayout(gameLayoutId(), 0, 0, false);
     current = null; mapping = null; host.lcdOrientation("auto");
   }
   void destroy() { if (destroyed) return; destroyed = true; stopGame(); io.shutdown(); }

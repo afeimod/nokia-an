@@ -133,6 +133,41 @@ public class Graphics implements
 		}
 	}
 
+	/** Pins backing and Canvas dimensions for a native renderer that supports physical pixels. */
+	public NativeRenderTarget beginNativeRenderTarget() {
+		synchronized (Image.RENDER_LOCK) {
+			image.pinNativeRenderTarget();
+			return new NativeRenderTarget(image, canvas, image.getRenderBitmap(), image.getWidth(),
+					image.getHeight(), image.getPixelsPerUnit());
+		}
+	}
+
+	public static final class NativeRenderTarget implements AutoCloseable {
+		public final Canvas canvas;
+		public final Bitmap bitmap;
+		public final int width, height, pixelsPerUnit;
+		private final Image image;
+		private boolean closed;
+
+		private NativeRenderTarget(Image image, Canvas canvas, Bitmap bitmap, int width, int height, int pixelsPerUnit) {
+			this.image = image;
+			this.canvas = canvas;
+			this.bitmap = bitmap;
+			this.width = width;
+			this.height = height;
+			this.pixelsPerUnit = pixelsPerUnit;
+		}
+
+		@Override public void close() {
+			synchronized (Image.RENDER_LOCK) {
+				if (!closed) {
+					closed = true;
+					image.unpinNativeRenderTarget();
+				}
+			}
+		}
+	}
+
 	public void fillPolygon(int[] xPoints, int xOffset, int[] yPoints, int yOffset, int nPoints) {
 		synchronized (Image.RENDER_LOCK) {
 			image.ensureRenderScale();

@@ -73,9 +73,10 @@ with tempfile.TemporaryDirectory(prefix='jlmod-render-scale-') as temp:
         source.write_text(text)
         sources.append(str(source))
     sources.extend(str(root / 'src/java/javax/microedition/lcdui' / name) for name in ('Image.java', 'Graphics.java', 'RenderScalePolicy.java', 'BitmapReconstruction.java'))
-    sources.extend(str(root / 'tests' / name) for name in ('RenderScalePolicyTest.java', 'RenderScaleImageTest.java', 'BitmapReconstructionTest.java'))
+    sources.extend(str(root / 'src/java/javax/microedition/m3g' / name) for name in ('M3gRenderScalePolicy.java',))
+    sources.extend(str(root / 'tests' / name) for name in ('RenderScalePolicyTest.java', 'RenderScaleImageTest.java', 'BitmapReconstructionTest.java', 'M3gRenderScalePolicyTest.java'))
     subprocess.run(['javac', '-d', str(output / 'classes'), *sources], check=True)
-    for name in ('RenderScalePolicyTest', 'javax.microedition.lcdui.RenderScaleImageTest', 'javax.microedition.lcdui.BitmapReconstructionTest'):
+    for name in ('RenderScalePolicyTest', 'javax.microedition.lcdui.RenderScaleImageTest', 'javax.microedition.lcdui.BitmapReconstructionTest', 'javax.microedition.m3g.M3gRenderScalePolicyTest'):
         subprocess.run(['java', '-cp', str(output / 'classes'), name], check=True)
 
 # Diagnostic only: four panels at identical final size, 1x/2x/3x/4x left to right.

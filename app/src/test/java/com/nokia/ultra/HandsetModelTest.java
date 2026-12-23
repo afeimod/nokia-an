@@ -40,8 +40,11 @@ public class HandsetModelTest {
     HandsetModel[] models = HandsetModel.all();
     assertArrayEquals(new HandsetModel[] {HandsetModel.ULTRA, HandsetModel.N79,
         HandsetModel.N5730, HandsetModel.N5320, HandsetModel.N82, HandsetModel.NGAGE_QD,
-        HandsetModel.FRAMELESS}, models);
-    assertSame(HandsetModel.FRAMELESS, HandsetModel.fromId("frameless"));
+        HandsetModel.N97, HandsetModel.E71, HandsetModel.FRAMELESS}, models);
+    for (String id : new String[] {"e71", "E71", "Nokia E71", "rm530"})
+      assertSame(id, HandsetModel.E71, HandsetModel.fromId(id));
+    for (String id : new String[] {"n97", "N97", "97", "Nokia N97"})
+      assertSame(id, HandsetModel.N97, HandsetModel.fromId(id));
     assertNotSame(models, HandsetModel.all());
     models[0] = null;
     assertSame(HandsetModel.ULTRA, HandsetModel.all()[0]);
@@ -50,11 +53,63 @@ public class HandsetModelTest {
   }
 
   @Test
+  public void onlyE71UsesEndAsPowerAndN79KeepsItsDedicatedPowerKey() {
+    assertTrue(HandsetModel.E71.usesEndAsPower());
+    assertFalse(HandsetModel.N79.usesEndAsPower());
+    assertFalse(HandsetModel.N5730.usesEndAsPower());
+    assertFalse(HandsetModel.N5320.usesEndAsPower());
+    assertTrue(HandsetModel.NOKIA_700.usesEndAsPower());
+    assertTrue(HandsetModel.N97.usesEndAsPower());
+  }
+
+  @Test
   public void exposesIndependentlyCalibratedAssetAndLcdGeometry() {
     assertGeometry(HandsetModel.ULTRA, "nokia-ultra-body.webp", 851, 1847, 119, 220, 612, 808);
     assertGeometry(HandsetModel.N79, "nokia-n79-body.png", 838, 1877, 103, 198, 632, 850);
     assertGeometry(HandsetModel.N5730, "nokia-5730-body.png", 838, 1877, 104, 332, 632, 848);
     assertGeometry(HandsetModel.N5320, "nokia-5320-body.png", 836, 1880, 122, 181, 592, 780);
+    assertGeometry(HandsetModel.E71, "nokia-e71-body.png", 846, 1859, 46, 303, 754, 577);
+  }
+
+  @Test
+  public void nokia700RetainsSixVertuNavigationKeysAndTouchLcd() {
+    HandsetModel model = HandsetModel.NOKIA_700;
+    assertGeometry(model, "vertu-700-body-source.webp", 845, 1862, 65, 270, 714, 1252);
+    for (String id : new String[] {"700", "nokia-700", "Nokia 700"})
+      assertSame(model, HandsetModel.fromId(id));
+    assertTrue(model.usesEndAsPower());
+    assertTrue(model.powerHint().contains("挂机"));
+    String[] keys = {"BACK", "HOME", "MENU", "BACK", "HOME", "MENU", "END"};
+    float[][] bounds = {{214, 1528, 286, 1572}, {390, 1528, 460, 1572},
+        {558, 1528, 630, 1572}, {172, 1580, 317, 1637},
+        {348, 1604, 493, 1653}, {526, 1572, 673, 1641},
+        {704, 58, 786, 210}};
+    for (int i = 0; i < keys.length; i++) {
+      float x = (bounds[i][0] + bounds[i][2]) / 2;
+      float y = (bounds[i][1] + bounds[i][3]) / 2;
+      assertEquals(keys[i], model.keyAt(x, y));
+      assertArrayEquals(keys[i], bounds[i], model.keyBounds(keys[i], x, y), 0f);
+      assertArrayEquals(keys[i], bounds[i], model.feedbackBounds(keys[i], x, y), 0f);
+      assertTrue(keys[i] + " uses the traced artwork outline",
+          model.feedbackOutline(keys[i], x, y).length >= 8);
+      assertInsideImage(model, bounds[i]);
+      assertFalse(overlap(new float[] {65, 270, 779, 1522}, bounds[i]));
+    }
+    // The navigation rows are distinct from the LCD and from each other.
+    assertEquals("", model.keyAt(480, 1990));
+    assertEquals("", model.keyAt(680, 1990));
+    for (String key : new String[] {"UP", "DOWN", "LEFT", "RIGHT", "OK", "SOFT_LEFT",
+        "SOFT_RIGHT", "POWER", "CLEAR", "1", "5", "#"}) {
+      assertArrayEquals(key, new float[4], model.keyBounds(key, 0, 0), 0f);
+      assertArrayEquals(key, new float[4], model.feedbackBounds(key, 0, 0), 0f);
+      assertEquals(key, 0, model.feedbackOutline(key, 0, 0).length);
+    }
+    for (int y = model.lcdTop; y <= model.lcdTop + model.lcdHeight; y += 17)
+      for (int x = model.lcdLeft; x <= model.lcdLeft + model.lcdWidth; x += 13)
+        assertEquals("LCD is reserved for touch at " + x + "," + y, "", model.keyAt(x, y));
+    for (float[] point : new float[][] {{40, 1700}, {800, 1700}, {450, 1490},
+        {450, 1800}, {-1, 1700}, {846, 1700}, {Float.NaN, 1700}})
+      assertEquals("", model.keyAt(point[0], point[1]));
   }
 
   @Test
@@ -75,6 +130,36 @@ public class HandsetModelTest {
   }
 
   @Test
+  public void n97UsesProvidedPortraitBodyAndAnimatedPhysicalKeys() {
+    HandsetModel model = HandsetModel.N97;
+    assertGeometry(model, "nokia-n97-body.webp", 900, 1978, 90, 337, 720, 1280);
+    assertTrue(model.isNokia700());
+    assertTrue(model.usesEndAsPower());
+    assertTrue(model.powerHint().contains("挂机"));
+    String[] keys = {"MENU", "CALL", "END"};
+    float[][] points = {{151,1785}, {350,1786}, {550,1786}};
+    float[][] expected = {{94,1735,208,1838}, {340,1737,376,1838}, {527,1736,561,1838}};
+    for (int i=0; i<keys.length; i++) {
+      assertEquals(keys[i], model.keyAt(points[i][0], points[i][1]));
+      assertArrayEquals(expected[i], model.keyBounds(keys[i], points[i][0], points[i][1]), 0f);
+      assertArrayEquals(expected[i], model.feedbackBounds(keys[i], points[i][0], points[i][1]), 0f);
+      assertTrue(model.feedbackOutline(keys[i], points[i][0], points[i][1]).length >= 8);
+      float[] target = model.touchBounds(keys[i]);
+      assertTrue(target[2] - target[0] >= 120);
+      assertTrue(target[3] - target[1] >= 180);
+      assertEquals("expanded target " + keys[i], keys[i],
+          model.keyAt((target[0] + target[2]) / 2, target[1] + 10));
+      assertTrue("target remains below LCD", target[1] > model.lcdTop + model.lcdHeight);
+    }
+    assertEquals("no overlap between N97 menu and call target", "", model.keyAt(265, 1785));
+    assertEquals("no overlap between N97 call and end target", "", model.keyAt(452, 1785));
+    assertEquals("", model.keyAt(92, 337));
+    assertEquals("", model.keyAt(450, 1700));
+    for (int y=model.lcdTop; y<model.lcdTop+model.lcdHeight; y+=29)
+      for (int x=model.lcdLeft; x<model.lcdLeft+model.lcdWidth; x+=31)
+        assertEquals("N97 touchscreen must remain inert in the body-hit layer", "", model.keyAt(x,y));
+  }
+  @Test
   public void ultraRetainsItsOriginalHitTestingBoundsAndPowerBehavior() {
     HandsetModel ultra = HandsetModel.ULTRA;
     for (String key : new String[] {"2", "5", "8"}) {
@@ -86,6 +171,10 @@ public class HandsetModelTest {
     assertEquals("UP", ultra.keyAt(174, 1070));
     assertEquals("LEFT", ultra.keyAt(50, 1188));
     assertEquals("RIGHT", ultra.keyAt(290, 1188));
+    assertEquals("UP+LEFT", ultra.keyAt(100, 1115));
+    assertEquals("UP+RIGHT", ultra.keyAt(248, 1115));
+    assertEquals("DOWN+LEFT", ultra.keyAt(100, 1260));
+    assertEquals("DOWN+RIGHT", ultra.keyAt(248, 1260));
     assertEquals("0", ultra.keyAt(420, 1690));
     assertEquals("", ultra.keyAt(400, 500));
     assertEquals("", ultra.keyAt(-0.1f, 200));
@@ -132,6 +221,34 @@ public class HandsetModelTest {
       }
     }
     assertEquals(0, ultra.feedbackOutline("MENU", 55, 770).length);
+  }
+
+  @Test
+  public void everyPhysicalRockerModelSupportsFourDiagonalInputs() {
+    assertEquals("UP+LEFT", HandsetModel.N79.keyAt(352, 1246));
+    assertEquals("UP+RIGHT", HandsetModel.N79.keyAt(491, 1246));
+    assertEquals("DOWN+LEFT", HandsetModel.N79.keyAt(352, 1385));
+    assertEquals("DOWN+RIGHT", HandsetModel.N79.keyAt(491, 1385));
+
+    assertEquals("UP+LEFT", HandsetModel.N5730.keyAt(354, 1301));
+    assertEquals("UP+RIGHT", HandsetModel.N5730.keyAt(475, 1301));
+    assertEquals("DOWN+LEFT", HandsetModel.N5730.keyAt(354, 1422));
+    assertEquals("DOWN+RIGHT", HandsetModel.N5730.keyAt(475, 1422));
+
+    assertEquals("UP+LEFT", HandsetModel.N5320.keyAt(334, 1098));
+    assertEquals("UP+RIGHT", HandsetModel.N5320.keyAt(504, 1098));
+    assertEquals("DOWN+LEFT", HandsetModel.N5320.keyAt(334, 1268));
+    assertEquals("DOWN+RIGHT", HandsetModel.N5320.keyAt(504, 1268));
+
+    assertEquals("UP+LEFT", HandsetModel.NGAGE_QD.keyAt(276, 294));
+    assertEquals("UP+RIGHT", HandsetModel.NGAGE_QD.keyAt(367, 294));
+    assertEquals("DOWN+LEFT", HandsetModel.NGAGE_QD.keyAt(276, 439));
+    assertEquals("DOWN+RIGHT", HandsetModel.NGAGE_QD.keyAt(367, 439));
+
+    assertEquals("UP+LEFT", HandsetModel.N82.keyAt(276, 1082));
+    assertEquals("UP+RIGHT", HandsetModel.N82.keyAt(427, 1082));
+    assertEquals("DOWN+LEFT", HandsetModel.N82.keyAt(276, 1233));
+    assertEquals("DOWN+RIGHT", HandsetModel.N82.keyAt(427, 1233));
   }
 
   @Test
@@ -185,9 +302,9 @@ public class HandsetModelTest {
     for (int i = 0; i < S60.length; i++) {
       HandsetModel model = S60[i];
       assertEquals(radii[i], model.directionPadRadius(), 0f);
-      assertTrue(model.usesEndAsPower());
-      assertTrue(model.powerHint().contains("1 秒"));
-      assertTrue(model.powerHint().contains("短按"));
+      assertFalse(model.usesEndAsPower());
+      assertTrue(model.powerHint().contains("方向键右侧"));
+      assertFalse(model.powerHint().contains("短按待机"));
       float[] ok = model.keyBounds("OK", 0, 0);
       assertCornersHit(model, "OK", ok);
       for (String direction : DIRECTIONS) {
@@ -196,7 +313,8 @@ public class HandsetModelTest {
         assertArrayEquals(pads[i], model.feedbackBounds(direction, model.width, model.height), 0f);
         float[] local = model.keyBounds(direction, 0, 0);
         assertFalse(overlap(local, ok));
-        assertCornersHit(model, direction, local);
+        assertEquals(direction, model.keyAt((local[0] + local[2]) / 2,
+            (local[1] + local[3]) / 2));
         assertTrue(local[0] >= pads[i][0] && local[1] >= pads[i][1]);
         assertTrue(local[2] <= pads[i][2] && local[3] <= pads[i][3]);
         assertInsideImage(model, local);

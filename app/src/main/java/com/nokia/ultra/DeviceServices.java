@@ -80,7 +80,6 @@ public final class DeviceServices {
                 ? (a.isDirectory() ? -1 : 1)
                 : a.getName().compareToIgnoreCase(b.getName()));
     for (File f : fs) {
-      if (rows.size() >= 1000) break;
       rows.add(
           new Row(f.getName(), f.isDirectory() ? "文件夹" : size(f.length()), f.getAbsolutePath()));
     }
@@ -208,7 +207,7 @@ public final class DeviceServices {
                 null,
                 null)) {
       if (c != null)
-        while (c.moveToNext() && rows.size() < 1000)
+        while (c.moveToNext())
           rows.add(
               new Row(
                   c.getString(1),
@@ -527,6 +526,173 @@ public final class DeviceServices {
     } catch (Exception e) {
       listener.onNotice("通话失败", "无法建立通话：" + e.getMessage());
     }
+  }
+
+  public boolean copyOrMove(String sourceKey, String destinationKey, boolean move) {
+    try {
+      if (sourceKey == null || destinationKey == null) throw new IOException("未选择源文件或目标目录");
+      boolean sourceDocument = sourceKey.startsWith("content:");
+      boolean destinationDocument = destinationKey.startsWith("content:");
+      File source = sourceDocument ? null : SafeStoragePaths.normalize(new File(sourceKey));
+      File destination = destinationDocument ? null : SafeStoragePaths.normalize(new File(destinationKey));
+      if (sourceDocument && !hasDirectoryGrant(Uri.parse(sourceKey))) throw new IOException("源目录授权不可用");
+      if (!sourceDocument && !source.exists()) throw new IOException("源项目不可用");
+      if (destinationDocument && !hasDirectoryGrant(Uri.parse(destinationKey))) throw new IOException("目标目录授权不可用");
+      if (!destinationDocument && (destination == null || !destination.isDirectory())) throw new IOException("目标目录不可用");
+      if (!sourceDocument && !destinationDocument && source.isDirectory() && isInside(destination, source))
+        throw new IOException("不能把文件夹复制或移动到自身内部");
+      if (sourceDocument && destinationDocument
+          && directoryUri(Uri.parse(sourceKey)).equals(directoryUri(Uri.parse(destinationKey))))
+        throw new IOException("源目录不能复制到自身");
+      String sourceName = sourceDocument ? documentName(Uri.parse(sourceKey)) : source.getName();
+      Uri destinationUri = destinationDocument ? directoryUri(Uri.parse(destinationKey)) : null;
+      if (destinationDocument ? documentChildExists(destinationUri, sourceName)
+          : new File(destination, sourceName).exists()) throw new IOException("目标已存在同名项目：" + sourceName);
+      int[] count = {0};
+      if (sourceDocument) copyDocument(Uri.parse(sourceKey), destination, destinationUri, count, 0);
+      else copyFile(source, destination, destinationUri, count, 0);
+      if (move) {
+        boolean removed = sourceDocument
+            ? DocumentsContract.deleteDocument(activity.getContentResolver(), Uri.parse(sourceKey))
+            : deleteTree(source);
+        if (!removed) throw new IOException("目标复制完成，但无法删除源项目；两份文件均已保留");
+      }
+      return true;
+    } catch (Exception e) {
+      listener.onNotice(move ? "移动失败" : "复制失败", e.getMessage() == null ? e.toString() : e.getMessage());
+      return false;
+    }
+  }
+
+  private static boolean isInside(File candidate, File parent) throws IOException {
+    String child = candidate.getCanonicalPath(), root = parent.getCanonicalPath();
+    return child.equals(root) || child.startsWith(root + File.separator);
+  }
+
+  private void copyFile(File source, File destination, Uri documentDestination,
+      int[] count, int depth) throws IOException {
+    if (++count[0] > 30000 || depth > 64) throw new IOException("项目数量或目录层级超过安全范围");
+    if (!source.getAbsoluteFile().equals(source.getCanonicalFile())) throw new IOException("源路径包含符号链接，已拒绝操作");
+    if (source.isDirectory()) {
+      if (documentDestination != null) {
+        Uri target = DocumentsContract.createDocument(activity.getContentResolver(), documentDestination,
+            DocumentsContract.Document.MIME_TYPE_DIR, source.getName());
+        if (target == null) throw new IOException("无法创建目标目录：" + source.getName());
+        File[] children = source.listFiles(); if (children == null) throw new IOException("无法读取源目录");
+        for (File child : children) copyFile(child, null, target, count, depth + 1);
+      } else {
+        File target = new File(destination, source.getName());
+        if (!target.mkdir()) throw new IOException("无法创建目标目录：" + target.getName());
+        File[] children = source.listFiles(); if (children == null) throw new IOException("无法读取源目录");
+        for (File child : children) copyFile(child, target, null, count, depth + 1);
+      }
+      return;
+    }
+    try (InputStream input = new FileInputStream(source)) {
+      if (documentDestination == null) {
+        File target = new File(destination, source.getName());
+        try (OutputStream output = new FileOutputStream(target)) { transfer(input, output); }
+      } else {
+        Uri target = DocumentsContract.createDocument(activity.getContentResolver(), documentDestination,
+            mimeType(source.getName()), source.getName());
+        if (target == null) throw new IOException("目标文件创建失败");
+        try (OutputStream output = activity.getContentResolver().openOutputStream(target, "w")) {
+          if (output == null) throw new IOException("目标文件不可写"); transfer(input, output);
+        }
+      }
+    }
+  }
+
+  private void copyDocument(Uri source, File destination, Uri documentDestination,
+      int[] count, int depth) throws IOException {
+    if (++count[0] > 30000 || depth > 64) throw new IOException("项目数量或目录层级超过安全范围");
+    String mime = mime(source.toString()), name = documentName(source);
+    if (DocumentsContract.Document.MIME_TYPE_DIR.equals(mime)) {
+      Uri targetDoc = null; File targetFile = null;
+      if (documentDestination != null) targetDoc = DocumentsContract.createDocument(
+          activity.getContentResolver(), documentDestination, DocumentsContract.Document.MIME_TYPE_DIR, name);
+      else { targetFile = new File(destination, name); if (!targetFile.mkdir()) throw new IOException("无法创建目标目录：" + name); }
+      if (documentDestination != null && targetDoc == null) throw new IOException("目标目录创建失败：" + name);
+      String id = DocumentsContract.getDocumentId(source);
+      Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(source, id);
+      try (Cursor cursor = activity.getContentResolver().query(children,
+          new String[] {DocumentsContract.Document.COLUMN_DOCUMENT_ID}, null, null, null)) {
+        if (cursor == null) throw new IOException("无法读取授权目录：" + name);
+        while (cursor.moveToNext()) copyDocument(
+            DocumentsContract.buildDocumentUriUsingTree(source, cursor.getString(0)), targetFile,
+            targetDoc, count, depth + 1);
+      }
+    } else {
+      try (InputStream input = activity.getContentResolver().openInputStream(source)) {
+        if (input == null) throw new IOException("源文件不可读取：" + name);
+        if (documentDestination != null) {
+          Uri target = DocumentsContract.createDocument(activity.getContentResolver(),
+              documentDestination, mime, name);
+          if (target == null) throw new IOException("目标文件创建失败：" + name);
+          try (OutputStream output = activity.getContentResolver().openOutputStream(target, "w")) {
+            if (output == null) throw new IOException("目标文件不可写：" + name); transfer(input, output);
+          }
+        } else {
+          File target = new File(destination, name);
+          try (OutputStream output = new FileOutputStream(target)) { transfer(input, output); }
+        }
+      }
+    }
+  }
+
+  private Uri directoryUri(Uri uri) throws IOException {
+    if (DocumentsContract.isDocumentUri(activity, uri)) return uri;
+    try { return DocumentsContract.buildDocumentUriUsingTree(uri, DocumentsContract.getTreeDocumentId(uri)); }
+    catch (IllegalArgumentException error) { throw new IOException("授权目录 URI 无效", error); }
+  }
+
+  private String documentName(Uri uri) throws IOException {
+    try (Cursor c = activity.getContentResolver().query(uri,
+        new String[] {DocumentsContract.Document.COLUMN_DISPLAY_NAME}, null, null, null)) {
+      if (c != null && c.moveToFirst()) return c.getString(0);
+    } catch (RuntimeException e) { throw new IOException("无法读取文档名称", e); }
+    throw new IOException("无法读取文档名称");
+  }
+
+  private boolean documentChildExists(Uri parent, String name) {
+    try (Cursor c = activity.getContentResolver().query(
+        DocumentsContract.buildChildDocumentsUriUsingTree(parent, DocumentsContract.getDocumentId(parent)),
+        new String[] {DocumentsContract.Document.COLUMN_DISPLAY_NAME}, null, null, null)) {
+      if (c != null) while (c.moveToNext()) if (name.equalsIgnoreCase(c.getString(0))) return true;
+    } catch (RuntimeException ignored) { }
+    return false;
+  }
+
+  private static String mimeType(String name) {
+    String ext = android.webkit.MimeTypeMap.getFileExtensionFromUrl(name);
+    String type = android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext.toLowerCase(Locale.ROOT));
+    return type == null ? "application/octet-stream" : type;
+  }
+
+  private static void transfer(InputStream input, OutputStream output) throws IOException {
+    byte[] buffer = new byte[65536]; int n; while ((n = input.read(buffer)) != -1) output.write(buffer, 0, n);
+    output.flush();
+  }
+
+  private static void copyTree(File source, File target) throws IOException {
+    if (!source.getAbsoluteFile().equals(source.getCanonicalFile())) throw new IOException("源路径包含符号链接，已拒绝操作");
+    if (source.isDirectory()) {
+      if (!target.mkdir()) throw new IOException("无法创建目标目录：" + target.getName());
+      File[] children = source.listFiles();
+      if (children == null) throw new IOException("无法读取源目录");
+      for (File child : children) copyTree(child, new File(target, child.getName()));
+    } else {
+      try (InputStream input = new FileInputStream(source); OutputStream output = new FileOutputStream(target)) {
+        byte[] buffer = new byte[65536]; int count;
+        while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
+        output.flush();
+      } catch (IOException error) { target.delete(); throw error; }
+    }
+  }
+
+  private static boolean deleteTree(File file) {
+    if (file.isDirectory()) { File[] children = file.listFiles(); if (children == null) return false; for (File child : children) if (!deleteTree(child)) return false; }
+    return !file.exists() || file.delete();
   }
 
   public boolean createFolder(String parent, String name) {

@@ -61,6 +61,8 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
   private SisPresentationView nativePresentation;
   private int nativeBufferWidth;
   private int nativeBufferHeight;
+  private int nativeBufferRenderScale = 1;
+  private final SisTouchInput sisTouchInput = new SisTouchInput();
   private final Runnable nativeRenderBufferRefresh = new Runnable() {
     @Override public void run() {
       if (!nativeAttached || !nativeRunning || !resumed || nativeTexture == null) return;
@@ -205,6 +207,11 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
   private PortableGamesPage portableGames;
   private int portableLcdRotation = -1;
   private long portableTapSerial;
+  private String gameLayoutId = "", loadedGameLayoutKey = "";
+  private boolean gameControls, gameLayoutVisible;
+  private int gameSourceWidth = 360, gameSourceHeight = 640;
+  private int homePage700;
+  private String javaOrientationHint = "";
   private BrickGameView brickGame;
   private String brickHeld = "";
   private long brickTapSerial;
@@ -241,6 +248,30 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
   private final String[] multimedia = {"多媒体", "RealPlyr.", "播放器", "录音器", "服务", "Flash播..."};
   private final String[] shortcuts = {"日历", "时钟", "浏览器", "信息", "蓝牙", "播放器"};
 
+  private boolean isV5Handset() {
+    return isV5Handset(handset);
+  }
+
+  private boolean isV5Handset(HandsetModel model) {
+    return BuildConfig.DEVICE_EDITION.equals("v5")
+        && (model == HandsetModel.NOKIA_700 || model == HandsetModel.N97);
+  }
+
+  private float handsetTextScale() {
+    return handset != null && handset.isE71()
+        && !BuildConfig.DEVICE_EDITION.equals("v5") ? 1.5f : 1f;
+  }
+
+  private int handsetTextPx(float base) {
+    return Math.round(base * handsetTextScale());
+  }
+
+  private EkaRuntime.Profile runtimeProfile(HandsetModel model) {
+    if (isV5Handset(model)) return EkaRuntime.Profile.NOKIA_700;
+    if (model.isE71()) return EkaRuntime.Profile.NOKIA_E72I;
+    return model.isQd() ? EkaRuntime.Profile.NGAGE_QD : EkaRuntime.Profile.NOKIA_5320;
+  }
+
   @Override
   public void onCreate(Bundle state) {
     super.onCreate(state);
@@ -258,7 +289,13 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     themeFont = ThemeTypography.normalizeKey(getPreferences(0).getString("theme_font", "system"));
     muted = getPreferences(0).getBoolean("muted", false);
     keyVibration = getPreferences(0).getBoolean("key-vibration", true);
-    handset = HandsetModel.fromId(getPreferences(0).getString("handset-model", "ultra"));
+    boolean v5Edition = BuildConfig.DEVICE_EDITION.equals("v5");
+    String savedHandset = getPreferences(0).getString("handset-model", v5Edition ? "n97" : "ultra");
+    handset = v5Edition
+        ? ("nokia-700".equalsIgnoreCase(savedHandset) || "700".equalsIgnoreCase(savedHandset)
+            ? HandsetModel.NOKIA_700 : HandsetModel.N97)
+        : HandsetModel.fromId(savedHandset);
+    homePage700 = Math.max(0, getPreferences(0).getInt("belle-home-page", 0));
     iconStyle = getPreferences(0).getString("icon-style", "auto");
     soundEffects = new NokiaSoundEffects(this);
     soundEffects.setMuted(muted);
@@ -267,8 +304,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     device = new DeviceServices(this, this);
     mediaLibrary = new MediaLibrary(this);
     cellular = new CellularStatus(this, this::refreshCellularHeader);
-    eka = new EkaRuntime(this, handset.isQd()
-        ? EkaRuntime.Profile.NGAGE_QD : EkaRuntime.Profile.NOKIA_5320);
+    eka = new EkaRuntime(this, runtimeProfile(handset));
     applyHandsetOrientation();
     com.github.eka2l1.emu.EmulatorCamera.setActivity(this);
     com.github.eka2l1.emu.EmulatorLocation.setActivity(this);
@@ -293,7 +329,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
         new OrientationEventListener(this) {
           @Override
           public void onOrientationChanged(int orientation) {
-            if (!resumed || !"auto".equals(lcdRotationMode)) return;
+            if (!resumed || !usesLcdSensor()) return;
             lcdSensorRotation = lcdAutoRotation.update(orientation, SystemClock.elapsedRealtime());
             setLcdRotation(LcdDisplayPolicy.rotation(lcdRotationMode, lcdSensorRotation));
             scheduleLcdAutoRotation();
@@ -341,7 +377,10 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
   }
 
   private void loadAssets() {
-    for (HandsetModel model : HandsetModel.all()) {
+    HandsetModel[] available = BuildConfig.DEVICE_EDITION.equals("v5")
+        ? new HandsetModel[] {HandsetModel.NOKIA_700, HandsetModel.N97}
+        : HandsetModel.all();
+    for (HandsetModel model : available) {
       String name = model.assetName;
       try (InputStream in = getAssets().open("images/" + name)) {
         Bitmap image = BitmapFactory.decodeStream(in);
@@ -393,7 +432,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     resetLcdAutoRotation();
     if (lcdOrientationListener != null
         && lcdOrientationListener.canDetectOrientation()
-        && "auto".equals(lcdRotationMode)) lcdOrientationListener.enable();
+        && usesLcdSensor()) lcdOrientationListener.enable();
     restoreLcdGeometry();
     cellular.start();
     if (qdShell != null) {
@@ -595,7 +634,18 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     handler.post(() -> notice(t, m));
   }
 
+  private int belleColor(String role, int fallback) {
+    return getPreferences(0).getInt("belle-color:" + role, fallback);
+  }
+
   private void applyColors() {
+    if (isV5Handset()) {
+      top = bottom = belleColor("background", 0xff10191d);
+      accent = belleColor("accent", 0xff35a9cb);
+      ink = fg = belleColor("text", Color.WHITE);
+      refreshInlineScreenStyle();
+      return;
+    }
     if (handset.isQd()) {
       top = 0xffdcd8ef; bottom = 0xffc8c2df; accent = 0xffe8e4f6;
       ink = fg = 0xff30263e;
@@ -639,7 +689,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
   private TextView label(String text, int size, int color) {
     TextView v = new TextView(this);
     v.setText(text);
-    v.setTextSize(TypedValue.COMPLEX_UNIT_PX, size);
+    v.setTextSize(TypedValue.COMPLEX_UNIT_PX, handsetTextPx(size));
     v.setTextColor(color);
     v.setGravity(Gravity.CENTER_VERTICAL);
     v.setFontFeatureSettings("kern");
@@ -705,6 +755,9 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     final MrpGameView mrp = mrpGame;
     final PortableGamesPage portable = portableGames;
     final int savedPortableHostRotation = portableLcdRotation, savedPortableRotation = lcdRotation;
+    final String savedGameLayoutId = gameLayoutId;
+    final int savedGameWidth = gameSourceWidth, savedGameHeight = gameSourceHeight;
+    final boolean savedGameControls = gameControls, savedGameVisible = gameLayoutVisible;
     final SnakeView snake = snakeView;
     final MaopaoCommunityView community = maopaoCommunity;
     final Runnable savedMediaMenu = mediaMenuRoot, catalogRefresh = installedCatalogPageRefresh;
@@ -764,6 +817,17 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       videoSurface = savedVideoSurface; brickGame = brick; mrpGame = mrp; mrpAppId = savedMrpId;
       portableGames = portable; portableLcdRotation = savedPortableHostRotation;
       if (portable != null) { lcdRotation = savedPortableRotation; restoreLcdGeometry(); }
+      gameLayoutId = savedGameLayoutId;
+      gameSourceWidth = savedGameWidth;
+      gameSourceHeight = savedGameHeight;
+      gameControls = savedGameControls;
+      gameLayoutVisible = savedGameVisible;
+      loadedGameLayoutKey = "";
+      updateLcdSensorListener();
+      if (savedGameVisible) {
+        applyGameOrientation();
+        loadGameLayout(false);
+      }
       snakeView = snake; maopaoCommunity = community;
       mediaMenuRoot = savedMediaMenu; mediaMenuRootIndex = savedMediaMenuIndex;
       installedCatalogPageRefresh = catalogRefresh; installedCatalogPageEpoch = catalogEpoch;
@@ -1021,6 +1085,13 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     if (portableGames != null) { portableGames.destroy(); portableGames = null; }
     if (portableLcdRotation >= 0) { lcdRotation = portableLcdRotation; portableLcdRotation = -1; restoreLcdGeometry(); }
     snakeView = null;
+    if (isV5Handset() && gameLayoutVisible) {
+      gameLayoutVisible = false;
+      loadedGameLayoutKey = "";
+      updateLcdSensorListener();
+      lcdRotation = LcdDisplayPolicy.rotation(lcdRotationMode, lcdSensorRotation);
+      restoreLcdGeometry();
+    }
     releaseMrpInput();
     if (mrpGame != null) { mrpGame.release(); mrpGame = null; }
     mrpAppId = "";
@@ -1064,11 +1135,25 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     pageDirection = null;
   }
 
+  private void ensureNokia700ControlsAttached() {
+    if (shell == null || lcd == null || !isV5Handset()) return;
+    FramelessView controls = shell.framelessView;
+    if (controls.getParent() != lcd) {
+      if (controls.getParent() instanceof ViewGroup)
+        ((ViewGroup) controls.getParent()).removeView(controls);
+      lcd.addView(controls, new FrameLayout.LayoutParams(-1, -1));
+    }
+    controls.setVisibility(View.VISIBLE);
+    controls.bringToFront();
+    if (overlay != null) overlay.bringToFront();
+  }
+
   private void base(String name, Runnable redraw) {
     releaseContent();
     dismissOverlay();
     for (int child = lcd.getChildCount() - 1; child >= 0; child--)
-      if (lcd.getChildAt(child) != themeBackdrop) lcd.removeViewAt(child);
+      if (lcd.getChildAt(child) != themeBackdrop
+          && (shell == null || lcd.getChildAt(child) != shell.framelessView)) lcd.removeViewAt(child);
     choices.clear();
     actions.clear();
     folderRows = null;
@@ -1086,27 +1171,38 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     currentPage = redraw;
     page = vertical();
     ensureThemeBackdrop();
-    if (themeBackdrop == null) page.setBackground(themeBackground());
-    else page.setBackgroundColor(Color.TRANSPARENT);
+    if (themeBackdrop != null) page.setBackgroundColor(Color.TRANSPARENT);
+    else if (isV5Handset()) page.setBackgroundColor(top);
+    else page.setBackground(themeBackground());
     lcd.addView(page, new FrameLayout.LayoutParams(-1, -1));
+    ensureNokia700ControlsAttached();
     updateBackdropPlayback();
     title = new StatusTitle();
     title.setText(name);
     title.setTypeface(ThemeTypography.load(this, themeFont), Typeface.BOLD);
     refreshCellularHeader();
-    title.setBackgroundColor(handset.isQd() ? 0xffd8d2ed : 0x55001545);
-    page.addView(title, new LinearLayout.LayoutParams(-1, 40));
+    title.setBackgroundColor(isV5Handset()
+        ? Color.argb(180, Color.red(top), Color.green(top), Color.blue(top))
+        : handset.isQd() ? 0xffd8d2ed : 0x55001545);
+    page.addView(title, new LinearLayout.LayoutParams(-1,
+        handset.isE71() ? 52 : isV5Handset() ? 38 : 40));
     body = new FrameLayout(this);
+    body.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> applyGameViewport());
     page.addView(body, new LinearLayout.LayoutParams(-1, 0, 1));
     LinearLayout footer = new LinearLayout(this);
-    footer.setBackground(gradient(accent, theme < ShellThemes.LEGACY_COUNT ? bottom : accent));
     left = label("选择", 25, ink);
     right = label("返回", 25, ink);
+    if (isV5Handset()) {
+      left.setTextColor(belleColor("text", Color.WHITE));
+      right.setTextColor(belleColor("text", Color.WHITE));
+      footer.setBackground(gradient(belleColor("accent", 0xff35a9cb),
+          belleColor("background", 0xff10191d)));
+    } else footer.setBackground(gradient(accent, theme < 3 ? bottom : accent));
     left.setPadding(5, 0, 0, 0);
     right.setPadding(0, 0, 5, 0);
     right.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
-    footer.addView(left, new LinearLayout.LayoutParams(0, 40, 1));
-    footer.addView(right, new LinearLayout.LayoutParams(0, 40, 1));
+    footer.addView(left, new LinearLayout.LayoutParams(0, handset.isE71() ? 48 : 40, 1));
+    footer.addView(right, new LinearLayout.LayoutParams(0, handset.isE71() ? 48 : 40, 1));
     page.addView(footer);
     leftAction = this::accept;
     rightAction = this::back;
@@ -1180,13 +1276,58 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
 
   private void openMainMenu() {
     if (handset.isQd()) { history.clear(); qdMainMenu(); return; }
-    // App switching starts a folder trail; returning must not reopen another app.
     history.clear();
+    if (isV5Handset()) { belleAppMenu(); return; }
+    // App switching starts a folder trail; returning must not reopen another app.
     menu("主菜单", mainItems);
   }
 
+  private void e71Home() {
+    history.clear();
+    base("待机", this::e71Home);
+    title.setGravity(Gravity.CENTER_VERTICAL);
+    ScrollView scroll = new ScrollView(this);
+    scroll.setFillViewport(true);
+    LinearLayout content = vertical();
+    scroll.addView(content);
+    body.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
+
+    LinearLayout topRow = new LinearLayout(this);
+    topRow.setGravity(Gravity.CENTER_VERTICAL);
+    HomeClockView clock = new HomeClockView(this, "digital", fg, accent);
+    clock.setDigitalTextSize(handset.isE71() ? 54 : 84);
+    clock.setClockTypeface(ThemeTypography.load(this, themeFont));
+    topRow.addView(clock, new LinearLayout.LayoutParams(handset.isE71() ? 150 : 160, handset.isE71() ? 96 : 108));
+    for (int slot = 0; slot < shortcuts.length; slot++) {
+      final int position = slot;
+      String target = homeShortcutKey(slot), caption = homeShortcutTitle(slot);
+      Icon icon = new Icon(caption, false, homeShortcutIcon(target, caption));
+      icon.setContentDescription("快捷方式 " + (slot + 1) + "：" + caption);
+      topRow.addView(icon, new LinearLayout.LayoutParams(handset.isE71() ? 86 : 96, handset.isE71() ? 96 : 108));
+      addChoice(icon, () -> openHomeShortcut(position));
+    }
+    content.addView(topRow, new LinearLayout.LayoutParams(-1, handset.isE71() ? 96 : 100));
+
+    String[][] rows = {
+      {"▣  今天无日程", "日历"},
+      {"▦  WLAN 已关闭", "设置"},
+      {"●  搜索", "浏览器"}
+    };
+    for (String[] row : rows) {
+      TextView item = label(row[0], handset.isE71() ? 18 : 22, fg);
+      item.setGravity(Gravity.CENTER_VERTICAL);
+      item.setPadding(12, 0, 8, 0);
+      content.addView(item, new LinearLayout.LayoutParams(-1, handset.isE71() ? 38 : 50));
+      addChoice(item, () -> push(() -> launch(row[1])));
+    }
+    foot("菜单", this::openMainMenu, "选项", () -> push(this::homeSettings));
+    select(0);
+  }
+
   private void home() {
+    if (handset.isE71()) { e71Home(); return; }
     if (handset.isQd()) { history.clear(); qdStandby(); return; }
+    if (isV5Handset()) { home700(); return; }
     history.clear();
     base("待机", this::home);
     refreshCellularHeader();
@@ -1203,11 +1344,14 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     body.addView(homeScroll, new FrameLayout.LayoutParams(-1, -1));
     String clockStyle = getPreferences(0).getString("home-clock-style", "digital");
     HomeClockView time = new HomeClockView(this, clockStyle, fg, accent);
+    time.setDigitalTextSize(handset.isE71() ? 84 : 42);
+    time.setPresentationScale(1f);
     time.setClockTypeface(ThemeTypography.load(this, themeFont));
     time.setContentDescription("主页时钟，点按设置样式");
     time.setOnClickListener(v -> push(this::homeClockSettings));
     content.addView(
-        time, new LinearLayout.LayoutParams(-1, "digital".equals(clockStyle) ? 57 : 88));
+        time, new LinearLayout.LayoutParams(-1,
+            "digital".equals(clockStyle) ? (handset.isE71() ? 114 : 57) : (handset.isE71() ? 176 : 88)));
     Calendar now = Calendar.getInstance();
     String dateText = new SimpleDateFormat("yyyy/MM/dd E", Locale.CHINA).format(now.getTime());
     if (getPreferences(0).getBoolean("home-lunar", true)) dateText += "  " + lunarShort(now);
@@ -1215,7 +1359,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     date.setPadding(12, 0, 0, 0);
     date.setSingleLine(true);
     date.setEllipsize(TextUtils.TruncateAt.END);
-    content.addView(date, new LinearLayout.LayoutParams(-1, 31));
+    content.addView(date, new LinearLayout.LayoutParams(-1, handsetTextPx(31)));
     LinearLayout row = new LinearLayout(this);
     content.addView(row, new LinearLayout.LayoutParams(-1, 62));
     columns = 6;
@@ -1234,15 +1378,85 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     }
     TextView agenda = label("▦  " + events().length() + " 项本地日程  ›", 20, fg);
     agenda.setPadding(12, 4, 8, 4);
-    content.addView(agenda, new LinearLayout.LayoutParams(-1, 54));
+    content.addView(agenda, new LinearLayout.LayoutParams(-1, handsetTextPx(54)));
     addChoice(agenda, () -> push(() -> calendarPage(0)));
     String standbyHint = handset.usesEndAsPower() ? "长按红色挂机键 · 电源菜单" : "长按中间方形电源键 · 电源菜单";
     TextView info = label(standbyHint + "\n使用说明与按键帮助  ›", 18, fg);
     info.setPadding(12, 5, 8, 5);
-    content.addView(info, new LinearLayout.LayoutParams(-1, 76));
+    content.addView(info, new LinearLayout.LayoutParams(-1, handsetTextPx(76)));
     addChoice(info, () -> push(this::help));
     foot("信息", () -> push(() -> launch("信息")), "名片夹", () -> push(this::contacts));
     select(homeShortcutIndex);
+  }
+
+  private void home700() {
+    history.clear();
+    base("待机", this::home700);
+    title.setTextColor(Color.WHITE);
+    title.setBackgroundColor(0x8810191d);
+    ((View) left.getParent()).setVisibility(View.GONE);
+    body.setBackgroundColor(Color.TRANSPARENT);
+    Bitmap[] dockIcons = {
+        iconBitmap("名片夹"), iconBitmap("浏览器"), iconBitmap("游戏"), iconBitmap("定位")};
+    BelleHomeView home = new BelleHomeView(this, dockIcons, new BelleHomeView.Host() {
+      @Override public void onClock() { push(MainActivity.this::clock); }
+      @Override public void onMusic() { push(() -> mediaHome(false)); }
+      @Override public void onContacts() { push(MainActivity.this::contacts); }
+      @Override public void onWeb() { push(() -> address()); }
+      @Override public void onStore() { push(MainActivity.this::runtimeManager); }
+      @Override public void onMaps() { push(MainActivity.this::locationPage); }
+      @Override public void onPage(int page) {
+        homePage700 = Math.max(0, page);
+        getPreferences(0).edit().putInt("belle-home-page", homePage700).apply();
+      }
+      @Override public void onMusicPrevious() {
+        if (mediaPanel != null) mediaPanel.previous(); else push(() -> mediaHome(false));
+      }
+      @Override public void onMusicToggle() {
+        if (mediaPanel != null) mediaPanel.toggle(); else push(() -> mediaHome(false));
+      }
+      @Override public void onMusicNext() {
+        if (mediaPanel != null) mediaPanel.next(); else push(() -> mediaHome(false));
+      }
+      @Override public void onMenu() { openMainMenu(); }
+      @Override public void onCall() { dial = ""; dialer(); }
+      @Override public void onOptions() { homeSettings(); }
+    });
+    home.setPage(homePage700);
+    home.setThemeColors(belleColor("background", 0xff10191d),
+        belleColor("accent", 0xff35a9cb), belleColor("text", Color.WHITE));
+    home.setHostWallpaper(new File(getPreferences(0).getString("wallpaper-path", "")).isFile());
+    body.addView(home, new FrameLayout.LayoutParams(-1, -1));
+    select(-1);
+  }
+
+  private void belleAppMenu() {
+    base("应用程序", this::belleAppMenu);
+    title.setVisibility(View.GONE);
+    ((View) left.getParent()).setVisibility(View.GONE);
+    BelleAppsView apps = new BelleAppsView(this, new BelleAppsView.Host() {
+      @Override public void onOpen(String name) { push(() -> launch(name)); }
+      @Override public Bitmap iconFor(String name) {
+        return "拨号".equals(name) ? iconBitmap("拨号")
+            : "主题与背景".equals(name) ? iconBitmap("主题模式") : iconBitmap(name);
+      }
+      @Override public void onOptions() {
+        sheet("功能表", new String[] {"游戏与安装", "设置", "返回待机"},
+            new Runnable[] {() -> push(MainActivity.this::runtimeManager),
+                () -> push(() -> launch("设置")), MainActivity.this::home});
+      }
+      @Override public void onBack() { home(); }
+      @Override public int[] signalLevels() {
+        return cellular == null ? new int[] {-1} : new int[] {cellular.level()};
+      }
+    });
+    apps.setThemeColors(belleColor("background", 0xff10191d),
+        belleColor("accent", 0xff35a9cb), belleColor("text", Color.WHITE));
+    apps.setInheritBackdrop(themeBackdrop != null);
+    body.addView(apps, new FrameLayout.LayoutParams(-1, -1));
+    foot("选项", () -> sheet("应用程序", new String[] {"主题与背景", "游戏与安装", "设置", "返回待机"},
+        new Runnable[] {() -> push(this::themes), () -> push(this::runtimeManager),
+            () -> push(() -> launch("设置")), this::home}), "返回", this::back);
   }
 
   private void applyHandsetOrientation() {
@@ -1472,17 +1686,18 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     base(name, () -> folder(name, rows, rowIcons, open));
     folderRows = rows;
     boolean grid = !"list".equals(getPreferences(0).getString("menu-view", "grid"));
-    columns = grid ? 3 : 1;
+    int gridColumns = handset.isE71() && !BuildConfig.DEVICE_EDITION.equals("v5") ? 4 : 3;
+    columns = grid ? gridColumns : 1;
     ScrollView scroll = new ScrollView(this);
     scroll.setClipToPadding(true);
     LinearLayout contents = vertical();
     scroll.addView(contents);
     body.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
     if (grid) {
-      for (int start = 0; start < rows.size(); start += 3) {
+      for (int start = 0; start < rows.size(); start += gridColumns) {
         LinearLayout line = new LinearLayout(this);
         contents.addView(line, new LinearLayout.LayoutParams(-1, -2));
-        for (int col = 0; col < 3; col++) {
+        for (int col = 0; col < gridColumns; col++) {
           int position = start + col;
           if (position >= rows.size()) {
             line.addView(new View(this), new LinearLayout.LayoutParams(0, -1, 1));
@@ -1499,7 +1714,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       for (DeviceServices.Row row : rows) {
         TextView item = label(row.title + (row.detail.isEmpty() ? "" : "\n" + row.detail), 21, fg);
         item.setPadding(10, 5, 8, 5);
-        item.setMinHeight(61);
+        item.setMinHeight(handsetTextPx(61));
         Bitmap bitmap = folderIcon(row, rowIcons);
         if (bitmap != null) {
           BitmapDrawable drawable = new BitmapDrawable(getResources(), bitmap);
@@ -1759,7 +1974,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       TextView item = label("", 21, fg);
       item.setText(styled);
       item.setPadding(10, 5, 8, 5);
-      item.setMinHeight(61);
+      item.setMinHeight(handsetTextPx(61));
       Bitmap icon = rowIcons.get(row.key);
       if (icon != null) {
         BitmapDrawable drawable = new BitmapDrawable(getResources(), icon);
@@ -1912,8 +2127,8 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     if (page != null) page.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
     LinearLayout card = vertical();
     card.setPadding(10, 8, 10, 8);
-    GradientDrawable bg =
-        ttpodScreen ? gradient(TtpodUi.MENU_BLACK, TtpodUi.MENU_BLACK) : gradient(top, bottom);
+    GradientDrawable bg = ttpodScreen
+        ? gradient(TtpodUi.MENU_BLACK, TtpodUi.MENU_BLACK) : gradient(top, bottom);
     bg.setCornerRadius(ttpodScreen ? 4 : 10);
     bg.setStroke(ttpodScreen ? 1 : 2, ttpodScreen ? 0xff838a8d : accent);
     card.setBackground(bg);
@@ -1949,7 +2164,8 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     if (!floatingMediaMenu) card.addView(heading, new LinearLayout.LayoutParams(-1, 36));
     if (!text.isEmpty()) {
       ScrollView messageScroll = new ScrollView(this);
-      TextView message = label(text, ttpodScreen ? 13 : 20, ttpodScreen ? TtpodUi.FG : fg);
+      TextView message = label(text, ttpodScreen ? 13 : 20,
+          ttpodScreen ? TtpodUi.FG : fg);
       message.setGravity(Gravity.TOP);
       message.setPadding(0, 5, 0, 8);
       messageScroll.addView(message, new ScrollView.LayoutParams(-1, -2));
@@ -1965,11 +2181,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     for (int i = 0; i < labels.length; i++) {
       final Runnable callback = run[i];
       final int menuIndex = i;
-      TextView button =
-          label(
-              labels[i],
-              ttpodScreen ? 14 : 22,
-              ttpodScreen ? TtpodUi.FG : fg);
+      TextView button = label(labels[i], ttpodScreen ? 14 : 22, ttpodScreen ? TtpodUi.FG : fg);
       button.setGravity(Gravity.CENTER_VERTICAL);
       button.setPadding(8, 3, 8, 3);
       button.setMinHeight(floatingMediaMenu ? 30 : 36);
@@ -2178,8 +2390,13 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       case "使用向导":
         showHandsetGuide();
         break;
+      case "主题与背景":
       case "主题模式":
         themes();
+        break;
+      case "帮助":
+      case "使用指南":
+        help();
         break;
       case "声音开关":
         soundSettings();
@@ -2247,7 +2464,6 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       case "SIS / Java":
         runtimeManager();
         break;
-      case "帮助":
       case "向导":
         help();
         break;
@@ -2402,11 +2618,17 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
         () ->
             sheet(
                 "文件",
-                new String[] {"打开", "从手机文件管理器选择", "新建文件夹", "重命名", "删除", "刷新"},
+                new String[] {"打开", "从手机文件管理器选择", "新建文件夹", "复制到", "移动到", "重命名", "删除", "刷新"},
                 new Runnable[] {
                   this::accept,
                   this::chooseInstallPackageFromPhone,
                   () -> textEntry("新建文件夹", "", value -> device.createFolder(key, value)),
+                  () -> {
+                    if (!rows.isEmpty()) chooseFileDestination(rows.get(index), false, name, key, type);
+                  },
+                  () -> {
+                    if (!rows.isEmpty()) chooseFileDestination(rows.get(index), true, name, key, type);
+                  },
                   () -> {
                     if (rows.isEmpty()) return;
                     DeviceServices.Row selected = rows.get(index);
@@ -2429,6 +2651,37 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
                   () -> files(name, key, type)
                 });
     foot("选项", optionAction, "返回", this::back);
+  }
+
+  private void chooseFileDestination(DeviceServices.Row source, boolean move,
+      String returnName, String returnKey, String type) {
+    chooseFileDestination(source, move, returnName, returnKey, type, returnKey);
+  }
+
+  private void chooseFileDestination(DeviceServices.Row source, boolean move,
+      String returnName, String returnKey, String type, String destinationKey) {
+    List<DeviceServices.Row> entries = destinationKey.startsWith("content:")
+        ? device.documents(destinationKey) : device.files(new File(destinationKey));
+    ArrayList<DeviceServices.Row> directories = new ArrayList<>();
+    for (DeviceServices.Row entry : entries) if ("文件夹".equals(entry.detail)) directories.add(entry);
+    list((move ? "移动到：" : "复制到：") + source.title, directories,
+        row -> chooseFileDestination(source, move, returnName, returnKey, type, row.key),
+        () -> chooseFileDestination(source, move, returnName, returnKey, type, returnKey),
+        fileRowIcons(directories, false));
+    foot(move ? "移动到此处" : "复制到此处",
+        () -> {
+          final int epoch = pageEpoch;
+          textPage((move ? "正在移动：" : "正在复制：") + source.title);
+          worker.execute(() -> {
+            boolean success = device.copyOrMove(source.key, destinationKey, move);
+            handler.post(() -> {
+              if (epoch != pageEpoch) return;
+              if (success) files(returnName, returnKey, type);
+              else chooseFileDestination(source, move, returnName, returnKey, type, destinationKey);
+            });
+          });
+        },
+        "返回", () -> files(returnName, returnKey, type));
   }
 
   private void viewFile(DeviceServices.Row row) {
@@ -4131,7 +4384,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
   private EditText field(
       LinearLayout parent, String hint, String initial, boolean numeric, int height) {
     EditText edit = new EditText(this);
-    edit.setTextSize(TypedValue.COMPLEX_UNIT_PX, 21);
+    edit.setTextSize(TypedValue.COMPLEX_UNIT_PX, handsetTextPx(21));
     edit.setTypeface(ThemeTypography.load(this, themeFont));
     TtpodSettings.styleInput(edit);
     edit.setPadding(6, 3, 6, 3);
@@ -5356,12 +5609,21 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     }, "返回", this::back);
   }
 
+  private float handsetScaleForContent() {
+    if (shell != null && shell.scale > 0) return shell.scale;
+    android.util.DisplayMetrics metrics = getResources().getDisplayMetrics();
+    return Math.max(.01f, Math.min(metrics.widthPixels / (float) handset.width,
+        metrics.heightPixels / (float) handset.height));
+  }
+
   private int lcdContentWidth() {
-    return LcdDisplayPolicy.width(lcdRotation);
+    if (handset.isE71()) return Math.max(1, Math.round(handset.lcdWidth * handsetScaleForContent()));
+    return LcdDisplayPolicy.width(lcdRotation, isV5Handset(), false);
   }
 
   private int lcdContentHeight() {
-    return LcdDisplayPolicy.height(lcdRotation);
+    if (handset.isE71()) return Math.max(1, Math.round(handset.lcdHeight * handsetScaleForContent()));
+    return LcdDisplayPolicy.height(lcdRotation, isV5Handset(), false);
   }
 
   /** Existing dialogs must also fit when the sensor rotates an already open overlay. */
@@ -5396,7 +5658,143 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     }
   }
 
-  /** Always assign absolute transforms. Resume/focus must never multiply the old scale. */
+  private String gameLayoutKey() {
+    return "game-layout-v3:" + handset.id + ":" + gameLayoutId + ":"
+        + (lcdRotation % 180 == 0 ? LcdDisplayPolicy.DEFAULT_MODE : "landscape");
+  }
+
+  private boolean defaultGameControls() {
+    if (portableGames != null) return portableGames.needsVirtualControls();
+    if (mrpGame != null || maopaoCommunity != null || brickGame != null) return true;
+    return GameLayoutPolicy.needsJavaKeys(gameSourceWidth, gameSourceHeight);
+  }
+
+  private int gameOrientationForMode(String mode) {
+    if (gameLayoutId.startsWith("java:"))
+      return JavaResolutionPolicy.hostRotation(mode, lcdRotationMode, lcdSensorRotation,
+          javaOrientationHint, gameSourceWidth, gameSourceHeight);
+    return GameLayoutPolicy.rotation(mode, gameSourceWidth, gameSourceHeight, lcdSensorRotation);
+  }
+
+  private void applyGameOrientation() {
+    if (gameLayoutId.isEmpty() || !gameLayoutVisible || portableGames != null) return;
+    String mode = getPreferences(0).getString("game-rotation:" + gameLayoutId, "auto");
+    int rotation = gameOrientationForMode(mode);
+    if (lcdRotation != rotation) {
+      if (shell != null) shell.cancelHold();
+      lcdRotation = rotation;
+      loadedGameLayoutKey = "";
+      loadGameLayout(false);
+      restoreLcdGeometry();
+    }
+  }
+
+  private void beginGameLayout(String id, int width, int height, boolean controls) {
+    if (!isV5Handset() || id == null || id.isEmpty()) return;
+    String mode = getPreferences(0).getString("game-virtual-keys:" + id, "auto");
+    boolean auto = !id.startsWith("sis:")
+        && (controls || GameLayoutPolicy.needsJavaKeys(width, height));
+    boolean visible = "show".equals(mode) || (!"hide".equals(mode) && auto);
+    boolean changed = !id.equals(gameLayoutId) || width != gameSourceWidth
+        || height != gameSourceHeight || visible != gameControls;
+    gameLayoutId = id;
+    gameSourceWidth = Math.max(1, width);
+    gameSourceHeight = Math.max(1, height);
+    gameControls = visible;
+    gameLayoutVisible = true;
+    if (changed) loadedGameLayoutKey = "";
+    updateLcdSensorListener();
+    applyGameOrientation();
+    loadGameLayout(false);
+    restoreLcdGeometry();
+  }
+
+  private void endGameLayout(String id) {
+    if (id == null || !id.equals(gameLayoutId)) return;
+    gameLayoutVisible = false;
+    loadedGameLayoutKey = "";
+    updateLcdSensorListener();
+    lcdRotation = LcdDisplayPolicy.rotation(lcdRotationMode, lcdSensorRotation);
+    restoreLcdGeometry();
+    if (shell != null) shell.framelessView.invalidate();
+  }
+
+  private FramelessLayout defaultGameLayoutForRotation(int rotation) {
+    FramelessLayout next = new FramelessLayout(true);
+    next.resetGame(LcdDisplayPolicy.PORTRAIT_WIDTH, LcdDisplayPolicy.PORTRAIT_HEIGHT,
+        gameSourceWidth, gameSourceHeight, gameControls);
+    if (portableGames != null && portableGames.needsVirtualControls())
+      V5ControlLayouts.applyConsoleDefaults(next, portableGames.virtualControlProfile());
+    int width = rotation % 180 == 0 ? 360 : 640;
+    int height = rotation % 180 == 0 ? 640 : 360;
+    V5ControlLayouts.fitDirectionPad(next, width, height);
+    return next;
+  }
+
+  private void loadGameLayout(boolean reset) {
+    if (shell == null || !isV5Handset() || !gameLayoutVisible) return;
+    ensureNokia700ControlsAttached();
+    String key = gameLayoutKey();
+    if (!reset && key.equals(loadedGameLayoutKey)) return;
+    String saved = reset ? "" : getPreferences(0).getString(key, "");
+    FramelessLayout next = saved.isEmpty()
+        ? defaultGameLayoutForRotation(lcdRotation) : FramelessLayout.decode(saved, true);
+    shell.framelessLayout.replaceWith(next);
+    loadedGameLayoutKey = key;
+    applyGameViewport();
+    shell.framelessView.invalidate();
+  }
+
+  private void applyGameViewport() {
+    if (!isV5Handset() || !gameLayoutVisible || body == null || shell == null) return;
+    View screen = null;
+    if (javaViewport != null && javaTaskId.equals(activeTaskId)) screen = javaViewport;
+    else if (nativeTexture != null && nativeTaskId.equals(activeTaskId)) screen = nativeTexture;
+    else if (portableGames != null) {
+      portableGames.setGameScreenBounds(shell.framelessLayout.item(FramelessLayout.LCD));
+      ensureNokia700ControlsAttached();
+      shell.framelessView.bringToFront();
+      if (overlay != null) overlay.bringToFront();
+      return;
+    } else if (mrpGame != null) screen = mrpGame;
+    else if (maopaoCommunity != null) screen = maopaoCommunity;
+    else if (brickGame != null) screen = brickGame;
+    if (screen == null || screen.getParent() != body) return;
+    if (screen == brickGame && brickGame.isOriginalHandheldPresentation()) {
+      ViewGroup.LayoutParams current = screen.getLayoutParams();
+      if (!(current instanceof FrameLayout.LayoutParams) || current.width != -1 || current.height != -1
+          || ((FrameLayout.LayoutParams) current).leftMargin != 0
+          || ((FrameLayout.LayoutParams) current).topMargin != 0)
+        screen.setLayoutParams(new FrameLayout.LayoutParams(-1, -1));
+      ensureNokia700ControlsAttached();
+      shell.framelessView.bringToFront();
+      if (overlay != null) overlay.bringToFront();
+      return;
+    }
+    FramelessLayout.Item item = shell.framelessLayout.item(FramelessLayout.LCD);
+    int w = Math.max(1, body.getWidth() > 0 ? body.getWidth() : lcdContentWidth());
+    int h = Math.max(1, body.getHeight() > 0 ? body.getHeight() : lcdContentHeight());
+    FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
+        Math.max(1, Math.round(w * item.width)), Math.max(1, Math.round(h * item.height)), Gravity.TOP | Gravity.LEFT);
+    params.leftMargin = Math.round(w * item.left);
+    params.topMargin = Math.round(h * item.top);
+    ViewGroup.LayoutParams old = screen.getLayoutParams();
+    if (old instanceof FrameLayout.LayoutParams) {
+      FrameLayout.LayoutParams p = (FrameLayout.LayoutParams) old;
+      if (p.width == params.width && p.height == params.height
+          && p.leftMargin == params.leftMargin && p.topMargin == params.topMargin) {
+        ensureNokia700ControlsAttached();
+        shell.framelessView.bringToFront();
+        if (overlay != null) overlay.bringToFront();
+        return;
+      }
+    }
+    screen.setLayoutParams(params);
+    ensureNokia700ControlsAttached();
+    shell.framelessView.bringToFront();
+    if (overlay != null) overlay.bringToFront();
+  }
+
   private void applyLcdGeometry() {
     if (lcd == null || shell == null || !(shell.scale > 0)) return;
     fitOverlayToLcd();
@@ -5423,7 +5821,8 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       width = fittedWidth;
       height = fittedHeight;
     }
-    float[] geometry = LcdDisplayPolicy.transform(lcdRotation, left, top, width, height);
+    float[] geometry = LcdDisplayPolicy.transform(
+        lcdRotation, left, top, width, height, isV5Handset(), handset.isE71());
     lcd.setPivotX(0);
     lcd.setPivotY(0);
     lcd.setRotation(lcdRotation);
@@ -5436,12 +5835,31 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
 
   private void restoreLcdGeometry() {
     if (shell == null || lcd == null) return;
-    lcd.setContentRotation(lcdRotation);
+    lcd.setContentRotation(lcdRotation, isV5Handset(), handset.isE71());
     // Do not call layout() from resume/focus callbacks: it clears FORCE_LAYOUT before the
     // window traversal can remeasure retained pages and game surfaces.
     lcd.requestContentLayout();
     shell.requestLayout();
     shell.invalidate();
+  }
+
+  private boolean usesLcdSensor() {
+    if (portableGames != null)
+      return portableGames.usesSensorRotation()
+          || portableGames.followsHostRotation() && "auto".equals(lcdRotationMode);
+    if (gameLayoutVisible && !gameLayoutId.isEmpty())
+      return "sensor".equals(getPreferences(0).getString("game-rotation:" + gameLayoutId, "auto"));
+    return "auto".equals(lcdRotationMode);
+  }
+
+  private void updateLcdSensorListener() {
+    if (lcdOrientationListener == null) return;
+    if (resumed && usesLcdSensor() && lcdOrientationListener.canDetectOrientation())
+      lcdOrientationListener.enable();
+    else {
+      lcdOrientationListener.disable();
+      handler.removeCallbacks(lcdRotationCommit);
+    }
   }
 
   private void resetLcdAutoRotation() {
@@ -5451,13 +5869,13 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
 
   private void scheduleLcdAutoRotation() {
     handler.removeCallbacks(lcdRotationCommit);
-    if (!resumed || !"auto".equals(lcdRotationMode)) return;
+    if (!resumed || !usesLcdSensor()) return;
     long delay = lcdAutoRotation.nextDelayMillis(SystemClock.elapsedRealtime());
     if (delay >= 0) handler.postDelayed(lcdRotationCommit, Math.max(1, delay));
   }
 
   private void commitLcdAutoRotation() {
-    if (!resumed || !"auto".equals(lcdRotationMode)) return;
+    if (!resumed || !usesLcdSensor()) return;
     lcdSensorRotation = lcdAutoRotation.settle(SystemClock.elapsedRealtime());
     setLcdRotation(LcdDisplayPolicy.rotation(lcdRotationMode, lcdSensorRotation));
     scheduleLcdAutoRotation();
@@ -5467,14 +5885,30 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     if (mediaWindowFullscreen || browserPreviousLcdRotation >= 0) return;
     if (portableGames != null) {
       portableLcdRotation = handset.isQd() ? 0 : LcdDisplayPolicy.normalizeRotation(rotation);
-      if (!portableGames.followsHostRotation()) return;
+      if (portableGames.usesSensorRotation()) rotation = LcdDisplayPolicy.rotation("auto", lcdSensorRotation);
+      else if (!portableGames.followsHostRotation()) return;
+    }
+    if (gameLayoutVisible && !gameLayoutId.isEmpty() && portableGames == null) {
+      String mode = getPreferences(0).getString("game-rotation:" + gameLayoutId, "auto");
+      rotation = gameOrientationForMode(mode);
     }
     int normalized = handset.isQd() ? 0 : LcdDisplayPolicy.normalizeRotation(rotation);
     if (lcdRotation == normalized) return;
+    if (isV5Handset() && gameLayoutVisible) {
+      if (shell != null) shell.cancelHold();
+      releaseRuntimeInput();
+      lcdRotation = normalized;
+      loadedGameLayoutKey = "";
+      loadGameLayout(false);
+      if (camera != null) camera.setDisplayRotation(lcdRotation);
+      restoreLcdGeometry();
+      return;
+    }
     if (shell != null) shell.cancelHold();
     releaseRuntimeInput();
     if (browser != null) browser.releaseInputForOverlay();
     lcdRotation = normalized;
+    loadGameLayout(false);
     if (camera != null) camera.setDisplayRotation(lcdRotation);
     restoreLcdGeometry();
   }
@@ -6554,9 +6988,13 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
 
   private void handsetSettings() {
     ArrayList<DeviceServices.Row> rows = new ArrayList<>();
-    if (handset.isFrameless()) rows.add(new DeviceServices.Row(
-        "编辑屏幕与虚拟键", "拖动、四角缩放、透明度、显示隐藏", "edit-frameless"));
-    for (HandsetModel model : HandsetModel.all())
+    if ((handset.isFrameless() || isV5Handset())) rows.add(new DeviceServices.Row(
+        isV5Handset() ? "编辑 LCD 虚拟按键" : "编辑屏幕与虚拟键",
+        "拖动、四角缩放、透明度、显示隐藏", "edit-frameless"));
+    HandsetModel[] availableModels = BuildConfig.DEVICE_EDITION.equals("v5")
+        ? new HandsetModel[] {HandsetModel.N97, HandsetModel.NOKIA_700}
+        : HandsetModel.all();
+    for (HandsetModel model : availableModels)
       rows.add(
           new DeviceServices.Row(
               model.label, model == handset ? "当前机身" : model.powerHint(), model.id));
@@ -6571,7 +7009,9 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
             notice("软件包正在处理", "请等待安装或卸载结束后切换机身。");
             return;
           }
-          boolean familyChanged = handset.isQd() != next.isQd();
+          boolean familyChanged = (handset.isQd() != next.isQd())
+              || (isV5Handset() != isV5Handset(next))
+              || handset.isE71() != next.isE71();
           if (familyChanged) {
             dismissOverlay();
             discardTaskSessions();
@@ -6585,8 +7025,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
           handset = next;
           getPreferences(0).edit().putString("handset-model", handset.id).apply();
           if (familyChanged) {
-            eka = new EkaRuntime(this, handset.isQd()
-                ? EkaRuntime.Profile.NGAGE_QD : EkaRuntime.Profile.NOKIA_5320);
+            eka = new EkaRuntime(this, runtimeProfile(handset));
             cachedGames = null;
             cachedGameIcons = Collections.emptyMap();
             installedCatalogPageRefresh = null;
@@ -6598,8 +7037,10 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
           shell.setContentDescription(handset.label + " 机身，" + handset.powerHint());
           shell.requestLayout();
           shell.invalidate();
-          if (familyChanged) { home(); requestInstalledAppsRefresh(); }
-          else handsetSettings();
+          if (familyChanged) {
+            home();
+            requestInstalledAppsRefresh();
+          } else handsetSettings();
         },
         this::handsetSettings);
     for (int i = 0; i < rows.size(); i++) if (rows.get(i).key.equals(handset.id)) select(i);
@@ -7729,7 +8170,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     card.addView(label(heading, 20, fg), new LinearLayout.LayoutParams(-1, 30));
     EditText value = field(card, heading, initial, false, 80);
     configure.accept(value);
-    value.setTextSize(TypedValue.COMPLEX_UNIT_PX, 19);
+    value.setTextSize(TypedValue.COMPLEX_UNIT_PX, handsetTextPx(19));
     value.setGravity(Gravity.TOP | Gravity.LEFT);
     value.setShowSoftInputOnFocus(false);
     innerKeyboard(card, value, false);
@@ -8067,6 +8508,9 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
             HashMap<String, Bitmap> appIcons = new HashMap<>();
             loadRuntime.refreshInstalledAppsWhenIdle(!nativeRunning && !javaRunning);
             for (EkaRuntime.App app : loadRuntime.apps()) {
+              // RM-670 ships a large set of firmware utilities. V5's game list must expose
+              // user-installed SIS software, not the 700 ROM/system registrations.
+              if (isV5Handset() && app.system) continue;
               String key = "sis:" + app.uid;
               rows.add(new DeviceServices.Row(app.title, "塞班 · SIS", key));
               Bitmap icon = launcherIcon(loadRuntime.appIcon(app));
@@ -8596,6 +9040,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     nativeClosePending = false;
     nativeLaunchReady = false;
     nativeRunning = true;
+    if (isV5Handset()) beginGameLayout(taskId, 360, 640, false);
     bindNativeHost(taskId, sessionGeneration);
     registerTask(taskId, TaskSession.Kind.SYMBIAN, name, taskIcon(taskId, "SIS / Java"));
     updateBackdropPlayback();
@@ -8665,7 +9110,9 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
         });
     nativeTexture = sessionTexture;
     nativePresentation = sessionTexture;
+    sessionTexture.setOnTouchListener(sisTouchInput);
     body.addView(sessionTexture, new FrameLayout.LayoutParams(-1, -1));
+    applyGameViewport();
     foot("左软键", () -> tapRuntime("SOFT_LEFT"), "右软键", () -> tapRuntime("SOFT_RIGHT"));
     title.setOnClickListener(v -> runtimeExitMenu());
   }
@@ -8702,24 +9149,45 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     if (nativeSurface == null || nativeTexture == null) return;
     float[] axes =
         LcdDisplayPolicy.transform(lcdRotation, 0, 0,
-            handset.lcdWidth * shell.scale, handset.lcdHeight * shell.scale);
+            handset.lcdWidth * shell.scale, handset.lcdHeight * shell.scale,
+            isV5Handset(), handset.isE71());
     nativeTexture.setDisplayPixelScale(axes[0], axes[1]);
+    int requestedScale = new GameGraphicsSettings(this).getUpscale(false);
     int[] size = eka.getRenderBufferSize();
-    // A busy native kernel defers this query; retain the known buffer rather than resizing it.
+    boolean guestSizeKnown = size != null;
+    int appliedScale = guestSizeKnown ? requestedScale : nativeBufferRenderScale;
     if (size == null && nativeBufferWidth > 0 && nativeBufferHeight > 0)
       size = new int[] {nativeBufferWidth, nativeBufferHeight};
-    // First boot may not have a guest screen yet. Replace this bootstrap size as soon as the
-    // launcher publishes the actual current screen mode; never infer a native multiplier from it.
     int width = size == null ? Math.max(1, Math.round(nativeTexture.getWidth() * axes[0])) : size[0];
     int height = size == null ? Math.max(1, Math.round(nativeTexture.getHeight() * axes[1])) : size[1];
-    if (nativeAttached && width == nativeBufferWidth && height == nativeBufferHeight) return;
-    nativeTexture.setSourceSize(width, height);
-    com.github.eka2l1.emu.Emulator.surfaceChanged(nativeSurface, width, height);
-    nativeBufferWidth = width;
-    nativeBufferHeight = height;
+    boolean resize = !nativeAttached || width != nativeBufferWidth || height != nativeBufferHeight;
+    boolean rescale = guestSizeKnown && appliedScale != nativeBufferRenderScale;
+    if (resize || rescale) {
+      sisTouchInput.disable();
+      if (guestSizeKnown && isV5Handset() && nativeTaskId.equals(activeTaskId)) {
+        beginGameLayout(nativeTaskId, Math.max(1, width / appliedScale),
+            Math.max(1, height / appliedScale), GameLayoutPolicy.needsJavaKeys(
+                Math.max(1, width / appliedScale), Math.max(1, height / appliedScale)));
+      }
+      if (resize) {
+        nativeTexture.setSourceSize(width, height);
+        com.github.eka2l1.emu.Emulator.surfaceChanged(nativeSurface, width, height);
+      }
+      com.github.eka2l1.emu.Emulator.surfaceRedrawNeeded();
+      nativeBufferWidth = width;
+      nativeBufferHeight = height;
+      nativeBufferRenderScale = appliedScale;
+      float[] updatedAxes = LcdDisplayPolicy.transform(lcdRotation, 0, 0,
+          handset.lcdWidth * shell.scale, handset.lcdHeight * shell.scale,
+          isV5Handset(), handset.isE71());
+      nativeTexture.setDisplayPixelScale(updatedAxes[0], updatedAxes[1]);
+    }
+    sisTouchInput.configure(width, height, appliedScale,
+        isV5Handset() && overlay == null && !taskSwitcherOpen);
   }
 
   private void detachNativeSurface() {
+    sisTouchInput.cancel();
     handler.removeCallbacks(nativeRenderBufferRefresh);
     // Keep guest producer geometry through pause/reattach. A busy native query on resume
     // must not replace a known guest-sized buffer with physical TextureView pixels.
@@ -8789,6 +9257,28 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     }
   }
 
+  @Override
+  protected int[] getInlineFallbackCanvasResolution() {
+    if (handset != null && isV5Handset()) return new int[] {360, 640};
+    if (handset != null && handset.isQd()) return new int[] {208, 176};
+    return null;
+  }
+
+  @Override
+  protected void onInlineCanvasResolutionChanged(int width, int height, boolean automatic,
+      String orientationHint) {
+    if (!javaRunning) return;
+    javaOrientationHint = orientationHint == null ? "" : orientationHint;
+    if (javaTaskId.equals(activeTaskId) && javaViewport != null) {
+      beginGameLayout(javaTaskId, width, height, GameLayoutPolicy.needsJavaKeys(width, height));
+    } else if (javaTaskId.equals(gameLayoutId)) {
+      gameSourceWidth = width;
+      gameSourceHeight = height;
+      gameControls = GameLayoutPolicy.needsJavaKeys(width, height);
+      loadedGameLayoutKey = "";
+    }
+  }
+
   private void startJava(String path, String name) {
     String taskId = "java:" + path;
     if (taskSessions.containsKey(taskId)) {
@@ -8809,7 +9299,8 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
           protected void onMeasure(int widthSpec, int heightSpec) {
             float[] axes =
                 LcdDisplayPolicy.transform(lcdRotation, 0, 0,
-                    handset.lcdWidth * shell.scale, handset.lcdHeight * shell.scale);
+                    handset.lcdWidth * shell.scale, handset.lcdHeight * shell.scale,
+      isV5Handset(), handset.isE71());
             javax.microedition.lcdui.Canvas.setHostPresentationPixelScale(axes[0], axes[1]);
             // The runtime fits or stretches guest pixels inside the complete handset LCD.
             // Constraining this parent to 3:4 makes the stretch option unable to fill the LCD.
@@ -8824,8 +9315,12 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       new GameGraphicsSettings(this).applyJava();
       GameGraphicsSettings javaGraphics = new GameGraphicsSettings(this);
       setInlineDefaultCanvasResolution(javaGraphics.getJavaInternalWidth(), javaGraphics.getJavaInternalHeight());
+      if (isV5Handset())
+        beginGameLayout(taskId, javaGraphics.getJavaInternalWidth(), javaGraphics.getJavaInternalHeight(),
+            GameLayoutPolicy.needsJavaKeys(javaGraphics.getJavaInternalWidth(), javaGraphics.getJavaInternalHeight()));
       float[] axes = LcdDisplayPolicy.transform(lcdRotation, 0, 0,
-            handset.lcdWidth * shell.scale, handset.lcdHeight * shell.scale);
+            handset.lcdWidth * shell.scale, handset.lcdHeight * shell.scale,
+            isV5Handset(), handset.isE71());
       javax.microedition.lcdui.Canvas.setHostPresentationPixelScale(axes[0], axes[1]);
       launchInlineMidlet(path, name, viewport);
     } catch (RuntimeException error) {
@@ -8846,6 +9341,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     if (nativeTexture != null && nativeTexture.getParent() instanceof ViewGroup)
       ((ViewGroup) nativeTexture.getParent()).removeView(nativeTexture);
     releaseRuntimeInput();
+    endGameLayout(taskId);
     finishTask(taskId);
     nativeTexture = null;
     detachNativeSurface();
@@ -8855,13 +9351,54 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
 
   private void runtimeExitMenu() {
     boolean javaGame = javaRunning;
-    sheet("运行程序", new String[] {"继续", "游戏设置", "退出程序"},
+    if (isV5Handset() && gameLayoutVisible) {
+      sheet("运行程序", new String[] {"继续", "游戏设置", "屏幕方向", "虚拟按键", "编辑游戏画面与按键", "退出程序"},
+          new Runnable[] {() -> {}, () -> push(() -> gameTypeSettings(javaGame)),
+              this::gameRotationOptions, this::gameVirtualKeyOptions, this::editGameLayout,
+              this::exitActiveRuntime});
+    } else sheet("运行程序", new String[] {"继续", "游戏设置", "退出程序"},
         new Runnable[] {() -> {}, () -> push(() -> gameTypeSettings(javaGame)), this::exitActiveRuntime});
+  }
+
+  private void editGameLayout() {
+    if (!isV5Handset() || !gameLayoutVisible || shell == null) return;
+    loadGameLayout(false);
+    shell.framelessView.setEditing(true);
+  }
+
+  private void gameVirtualKeyOptions() {
+    if (gameLayoutId.isEmpty()) return;
+    String key = "game-virtual-keys:" + gameLayoutId;
+    sheet("游戏虚拟按键", new String[] {"自动", "显示", "隐藏"}, new Runnable[] {
+        () -> setGameVirtualKeyMode(key, "auto"),
+        () -> setGameVirtualKeyMode(key, "show"),
+        () -> setGameVirtualKeyMode(key, "hide")});
+  }
+
+  private void setGameVirtualKeyMode(String key, String mode) {
+    getPreferences(0).edit().putString(key, mode).apply();
+    beginGameLayout(gameLayoutId, gameSourceWidth, gameSourceHeight, defaultGameControls());
+    if (shell != null) shell.framelessView.invalidate();
+  }
+
+  private void gameRotationOptions() {
+    if (gameLayoutId.isEmpty()) return;
+    String key = "game-rotation:" + gameLayoutId;
+    sheet("游戏屏幕方向", new String[] {"自动", "竖屏", "横屏", "横屏反向", "跟随传感器"},
+        new Runnable[] {() -> setGameRotation(key, "auto"), () -> setGameRotation(key, "portrait"),
+            () -> setGameRotation(key, "landscape"), () -> setGameRotation(key, "landscape-reverse"),
+            () -> setGameRotation(key, "sensor")});
+  }
+
+  private void setGameRotation(String key, String mode) {
+    getPreferences(0).edit().putString(key, mode).apply();
+    applyGameOrientation();
   }
 
   private void exitActiveRuntime() {
     String taskId = activeTaskId;
     if (nativeRunning || javaRunning) stopRuntime();
+    endGameLayout(taskId);
     if (!taskId.isEmpty()) finishTask(taskId);
     runtimeManager();
   }
@@ -8882,6 +9419,11 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
   }
 
   private boolean runtimeKey(String key, boolean down) {
+    if (EightWayDirectionPolicy.isChord(key)) {
+      boolean handled = false;
+      for (String part : key.split("\\+")) handled |= runtimeKey(part, down);
+      return handled;
+    }
     int editorCode = androidRuntimeKey(key);
     if (!down && javaEditorHandsetKeys.containsKey(editorCode)) {
       EditText owner = javaEditorHandsetKeys.remove(editorCode);
@@ -9013,6 +9555,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       return;
     boolean wasForeground = taskId.equals(activeTaskId);
     if (wasForeground) releaseRuntimeInput();
+    endGameLayout(taskId);
     finishTask(taskId);
     javaRunning = false;
     javaClosePending = false;
@@ -9499,6 +10042,14 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
 
   private void key(String key) {
     if (key.isEmpty() || !powered || booting) return;
+    if (isV5Handset() && key.equals("BACK")) {
+      back();
+      return;
+    }
+    if (isV5Handset() && key.equals("HOME")) {
+      home();
+      return;
+    }
     if (portableGames != null && overlay == null && !taskSwitcherOpen) {
       PortableGamesPage target = portableGames;
       String owner = "portable-tap:" + (++portableTapSerial);
@@ -9508,10 +10059,6 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     }
     if (handset.usesEndAsPower() && key.equals("POWER")) {
       key("END");
-      return;
-    }
-    if (key.equals("END")) {
-      endToStandby();
       return;
     }
     if (taskSwitcherOpen) {
@@ -10145,6 +10692,18 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
         }
       }
       public void requestDirectory() { device.chooseDirectory(); }
+      public void gameLayout(String gameId, int width, int height, boolean active) {
+        if (active) beginGameLayout(gameId, width, height,
+            owner[0] != null && owner[0].needsVirtualControls());
+        else if (gameLayoutId.equals(gameId)) {
+          gameLayoutVisible = false;
+          if (shell != null) shell.framelessView.invalidate();
+        }
+      }
+      public void editGameLayout() {
+        if (shell != null) shell.framelessView.setEditing(true);
+      }
+      public boolean isV5Edition() { return isV5Handset(); }
     });
     owner[0] = portableGames;
     body.addView(portableGames, new FrameLayout.LayoutParams(-1, -1));
@@ -10154,7 +10713,12 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
   }
 
   private boolean portableKey(String key, boolean down, String owner) {
-    return portableGames != null && portableGames.handleKey(key, down, owner);
+    if (portableGames == null) return false;
+    if (!EightWayDirectionPolicy.isChord(key)) return portableGames.handleKey(key, down, owner);
+    boolean handled = false;
+    for (String part : key.split("\\+"))
+      handled |= portableGames.handleKey(part, down, owner + ":" + part);
+    return handled;
   }
 
   private void maopaoCommunityPage() {
@@ -10168,6 +10732,8 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       public void onGraphicsSettings() { push(() -> mrpGraphicsOptions(false)); }
     });
     body.addView(maopaoCommunity, new FrameLayout.LayoutParams(-1, -1));
+    if (isV5Handset()) beginGameLayout("mrp:community", 240, MrpGameView.GUEST_HEIGHT, true);
+    applyGameViewport();
     leftAction = () -> key("SOFT_LEFT");
     rightAction = () -> mrpCommand("SOFT_RIGHT");
     optionAction = this::mrpCommunityOptions;
@@ -10324,8 +10890,13 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       }
     });
     owner[0] = view; mrpGame = view;
+    if (isV5Handset()) beginGameLayout("mrp:" + id, 240, MrpGameView.GUEST_HEIGHT, true);
     body.addView(view, new FrameLayout.LayoutParams(-1, -1));
-    view.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> updateMrpDisplayPixelScale());
+    view.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+      updateMrpDisplayPixelScale();
+      applyGameViewport();
+    });
+    applyGameViewport();
     updateMrpDisplayPixelScale();
     view.setMuted(muted);
     GameGraphicsSettings mrpGraphics = new GameGraphicsSettings(this);
@@ -10339,7 +10910,8 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
   private void updateMrpDisplayPixelScale() {
     if (mrpGame == null || shell == null) return;
     float[] axes = LcdDisplayPolicy.transform(lcdRotation, 0, 0,
-        handset.lcdWidth * shell.scale, handset.lcdHeight * shell.scale);
+        handset.lcdWidth * shell.scale, handset.lcdHeight * shell.scale,
+        isV5Handset(), handset.isE71());
     mrpGame.setDisplayPixelScale(axes[0], axes[1]);
   }
 
@@ -10461,6 +11033,12 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
   }
 
   private boolean mrpKey(String key, boolean down, String owner) {
+    if (EightWayDirectionPolicy.isChord(key)) {
+      boolean handled = false;
+      for (String part : key.split("\\+"))
+        handled |= mrpKey(part, down, owner + ":" + part);
+      return handled;
+    }
     int code = mrpKeyCode(key);
     if (mrpGame == null || code == KeyEvent.KEYCODE_UNKNOWN) return false;
     if (down) {
@@ -10508,8 +11086,13 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     if (brickGame != null && "砖块模拟器".equals(pageName)) return;
     runtimeBase("砖块模拟器", this::brickGamePage);
     brickGame = new BrickGameView(this);
+    boolean originalHandheld = isV5Handset();
+    brickGame.setOriginalHandheldPresentation(originalHandheld);
     brickGame.setMuted(muted);
+    if (originalHandheld)
+      beginGameLayout("builtin:brick", 360, 641, false);
     body.addView(brickGame, new FrameLayout.LayoutParams(-1, -1));
+    applyGameViewport();
     leftAction = () -> tapBrickKey("SOFT_LEFT");
     rightAction = this::brickGameOptions;
     acceptAction = () -> tapBrickKey("OK");
@@ -10561,6 +11144,12 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
   }
 
   private boolean brickKey(String key, boolean down, String owner) {
+    if (EightWayDirectionPolicy.isChord(key)) {
+      boolean handled = false;
+      for (String part : key.split("\\+"))
+        handled |= brickKey(part, down, owner + ":" + part);
+      return handled;
+    }
     if (brickGame == null) return false;
     int code = brickKeyCode(key);
     if (code == KeyEvent.KEYCODE_UNKNOWN) return false;
@@ -10615,7 +11204,9 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     if (resumeRetainedShellResource("snake")) return;
     base("贪吃蛇", this::snakePage);
     snakeView = new SnakeView();
+    if (isV5Handset()) beginGameLayout("builtin:snake", 360, 640, false);
     body.addView(snakeView, new FrameLayout.LayoutParams(-1, -1));
+    applyGameViewport();
     acceptAction = () -> snakeView.key("OK");
     foot("新游戏", () -> snakeView.reset(), "返回", this::back);
   }
@@ -10772,7 +11363,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     List<CellularStatus.SimStatus> cards = cellular.cards();
     int shown = Math.min(2, cards.size());
     title.setPadding(shown > 1 ? 51 : 27, 0, 24, 0);
-    title.setTextSize(TypedValue.COMPLEX_UNIT_PX, shown > 1 ? 19 : 24);
+    title.setTextSize(TypedValue.COMPLEX_UNIT_PX, handsetTextPx(shown > 1 ? 19 : 24));
     if ("待机".equals(pageName)) {
       String operator = cellular.operator();
       if (shown > 1 && !"飞行模式".equals(operator)) {
@@ -10796,7 +11387,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
 
     StatusTitle() {
       super(MainActivity.this);
-      setTextSize(TypedValue.COMPLEX_UNIT_PX, 24);
+      setTextSize(TypedValue.COMPLEX_UNIT_PX, handsetTextPx(24));
       setTextColor(fg);
       setGravity(Gravity.CENTER_VERTICAL);
       setIncludeFontPadding(false);
@@ -10811,12 +11402,14 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       List<CellularStatus.SimStatus> cards =
           cellular == null ? Collections.emptyList() : cellular.cards();
       if (cards.isEmpty()) {
-        drawSignal(canvas, 4, cellular == null ? -1 : cellular.level(), "", false);
+        drawSignal(canvas, handset.isE71() ? 6 : 4,
+            cellular == null ? -1 : cellular.level(), "", false);
       } else {
         for (int i = 0; i < Math.min(2, cards.size()); i++) {
           CellularStatus.SimStatus card = cards.get(i);
           String slot = card.slotIndex < 0 ? "S" : Integer.toString(card.slotIndex + 1);
-          drawSignal(canvas, 4 + i * 23, card.level, slot, card.defaultData);
+          drawSignal(canvas, (handset.isE71() ? 6 : 4) + i * (handset.isE71() ? 32 : 23),
+              card.level, slot, card.defaultData);
         }
       }
       statusPaint.setColor(fg);
@@ -10824,27 +11417,35 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       BatteryManager battery = (BatteryManager) getSystemService(BATTERY_SERVICE);
       int percent =
           battery == null ? -1 : battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY);
-      float x = getWidth() - 15;
+      float statusScale = handset.isE71() ? 1.35f : 1f;
+      float x = getWidth() - (handset.isE71() ? 22f : 15f);
+      float batteryWidth = handset.isE71() ? 14f : 10f;
+      float batteryHeight = handset.isE71() ? 25f : 19f;
       statusPaint.setStyle(Paint.Style.STROKE);
-      canvas.drawRect(x, 15, x + 10, 34, statusPaint);
+      canvas.drawRect(x, 12 * statusScale, x + batteryWidth,
+          12 * statusScale + batteryHeight, statusPaint);
       statusPaint.setStyle(Paint.Style.FILL);
-      canvas.drawRect(x + 3, 12, x + 7, 15, statusPaint);
+      canvas.drawRect(x + batteryWidth * .3f, 8 * statusScale,
+          x + batteryWidth * .7f, 12 * statusScale, statusPaint);
       if (percent >= 0 && percent <= 100) {
-        float height = 15 * percent / 100f;
-        canvas.drawRect(x + 2, 32 - height, x + 8, 32, statusPaint);
+        float height = (batteryHeight - 5f) * percent / 100f;
+        canvas.drawRect(x + 3, 12 * statusScale + batteryHeight - 3 - height,
+            x + batteryWidth - 3, 12 * statusScale + batteryHeight - 3, statusPaint);
       }
     }
 
     private void drawSignal(Canvas canvas, float x, int level, String slot, boolean defaultData) {
       int bars = level < 0 ? 0 : Math.round(level * 7f / 4f);
       statusPaint.setStyle(Paint.Style.FILL);
+      float s = handset.isE71() ? 1.35f : 1f;
       for (int i = 0; i < 7; i++) {
         statusPaint.setColor(i < bars ? fg : 0x44ffffff);
-        float width = 3 + i * 1.6f;
-        canvas.drawRoundRect(x, 23 - i * 3, x + width, 25 - i * 3, 1, 1, statusPaint);
+        float width = (3 + i * 1.6f) * s;
+        canvas.drawRoundRect(x, (23 - i * 3) * s, x + width, (25 - i * 3) * s,
+            1.5f * s, 1.5f * s, statusPaint);
       }
       statusPaint.setColor(fg);
-      statusPaint.setTextSize(10);
+      statusPaint.setTextSize(handsetTextPx(10));
       statusPaint.setTextAlign(Paint.Align.LEFT);
       if (slot.isEmpty()) {
         statusPaint.setStyle(Paint.Style.STROKE);
@@ -10882,11 +11483,18 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     private final TextPaint captionPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
     private android.animation.ValueAnimator captionAnimator;
     private float captionScrollX, captionCycle;
+    private boolean materialPresentation;
+
+    void setMaterialPresentation() {
+      materialPresentation = true;
+      requestLayout();
+      invalidate();
+    }
 
     @Override
     protected void onMeasure(int widthSpec, int heightSpec) {
       int width = MeasureSpec.getSize(widthSpec);
-      int height = caption ? 84 : 48;
+      int height = materialPresentation ? 132 : caption ? (handset.isE71() ? 136 : 84) : (handset.isE71() ? 96 : 48);
       setMeasuredDimension(resolveSize(width, widthSpec), resolveSize(height, heightSpec));
     }
 
@@ -10934,7 +11542,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
 
     private void configureCaptionPaint() {
       captionPaint.setTypeface(ThemeTypography.load(MainActivity.this, themeFont));
-      captionPaint.setTextSize(20);
+      captionPaint.setTextSize(handsetTextPx(materialPresentation ? 14 : 20));
       captionPaint.setTextAlign(Paint.Align.LEFT);
     }
 
@@ -11053,46 +11661,46 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     }
 
     private void drawSelectionBackground(Canvas canvas, float w, float h, float progress) {
-      float[] bounds = IconSelectionStyle.bounds(w, h, progress);
-      RectF tile = new RectF(bounds[0], bounds[1], bounds[2], bounds[3]);
-      float radius = Math.min(9f, Math.min(tile.width(), tile.height()) * .17f);
-      paint.setStyle(Paint.Style.FILL);
-      paint.setAlpha(255);
-      paint.setShader(
-          new LinearGradient(
-              tile.left,
-              tile.top,
-              tile.left,
-              tile.bottom,
-              IconSelectionStyle.top(theme),
-              IconSelectionStyle.bottom(theme),
-              Shader.TileMode.CLAMP));
-      canvas.drawRoundRect(tile, radius, radius, paint);
-      // A soft light moves over the whole theme-colored tile, behind both image and caption.
-      float shine = tile.left - tile.width() + backgroundPhase * tile.width() * 3f;
-      paint.setShader(
-          new LinearGradient(
-              shine - tile.width() * .45f,
-              tile.top,
-              shine + tile.width() * .45f,
-              tile.top,
-              new int[] {0x00ffffff, 0x30ffffff, 0x00ffffff},
-              new float[] {0f, .5f, 1f},
-              Shader.TileMode.CLAMP));
-      canvas.drawRoundRect(tile, radius, radius, paint);
-      paint.setShader(null);
-      paint.setColor(IconSelectionStyle.border(theme));
-      paint.setStyle(Paint.Style.STROKE);
-      paint.setStrokeWidth(1f);
-      canvas.drawRoundRect(tile, radius, radius, paint);
-      paint.setStyle(Paint.Style.FILL);
+      if (materialPresentation) {
+        RectF tile = new RectF(8, 8, w - 8, h - 8);
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor(Color.WHITE);
+        canvas.drawRoundRect(tile, 3f, 3f, paint);
+        if (isSelected()) {
+          paint.setColor(0x22000000);
+          canvas.drawRoundRect(tile, 3f, 3f, paint);
+        }
+        paint.setColor(0x14000000);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(1f);
+        canvas.drawRoundRect(tile, 3f, 3f, paint);
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor(Color.WHITE);
+      } else {
+        float[] bounds = IconSelectionStyle.bounds(w, h, progress);
+        RectF tile = new RectF(bounds[0], bounds[1], bounds[2], bounds[3]);
+        float radius = Math.min(9f, Math.min(tile.width(), tile.height()) * .17f);
+        paint.setStyle(Paint.Style.FILL);
+        paint.setAlpha(255);
+        paint.setShader(new LinearGradient(tile.left, tile.top, tile.left, tile.bottom,
+            IconSelectionStyle.top(theme), IconSelectionStyle.bottom(theme), Shader.TileMode.CLAMP));
+        canvas.drawRoundRect(tile, radius, radius, paint);
+        paint.setShader(null);
+        paint.setColor(IconSelectionStyle.border(theme));
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(1f);
+        canvas.drawRoundRect(tile, radius, radius, paint);
+        paint.setStyle(Paint.Style.FILL);
+      }
     }
 
     @Override
     protected void onDraw(Canvas canvas) {
       super.onDraw(canvas);
       float w = getWidth(), h = getHeight();
-      float size = caption ? 47 : 36, cy = caption ? 30 : h / 2;
+      float size = materialPresentation ? 48f : (caption ? handset.isE71() ? 76f : 47f : handset.isE71() ? 64f : 36f);
+      float cy = materialPresentation ? 45f
+          : caption ? (handset.isE71() ? 43f : 30f) : h / 2;
       float highlight = selectionState.highlightProgress(focus);
       boolean selected = isSelected() && highlight > 0f;
       if (selected) drawSelectionBackground(canvas, w, h, highlight);
@@ -11122,9 +11730,10 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
         captionPaint.setColor(foreground);
         float available = Math.max(1f, w - 10f);
         Paint.FontMetrics metrics = captionPaint.getFontMetrics();
-        float baseline = 57f + ((h - 57f) - (metrics.bottom - metrics.top)) / 2f - metrics.top;
+        float captionTop = materialPresentation ? 86f : (handset.isE71() ? 86f : 57f);
+        float baseline = captionTop + ((h - captionTop) - (metrics.bottom - metrics.top)) / 2f - metrics.top;
         canvas.save();
-        canvas.clipRect(5f, 57f, w - 5f, h);
+        canvas.clipRect(5f, captionTop, w - 5f, h);
         float textWidth = captionPaint.measureText(name);
         if (textWidth <= available) {
           captionPaint.setTextAlign(Paint.Align.CENTER);
@@ -11208,7 +11817,8 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     final PowerButton power = new PowerButton();
     final HandsetSkinRenderer skinRenderer = new HandsetSkinRenderer();
     final FramelessLayout framelessLayout = FramelessLayout.decode(
-        getPreferences(0).getString("frameless-layout-v1", ""));
+        getPreferences(0).getString(isV5Handset()
+            ? "nokia700-virtual-layout-v2" : "frameless-layout-v1", ""), isV5Handset());
     final FramelessView framelessView;
     final Map<String, String> externalRuntimeKeys = new LinkedHashMap<>();
     final Map<String, String> externalMrpKeys = new LinkedHashMap<>(), externalBrickKeys = new LinkedHashMap<>();
@@ -11263,7 +11873,19 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     }
     final Runnable hold =
         () -> {
-          if (holding && pressed.equals("POWER") && power.fire(SystemClock.uptimeMillis())) {
+          if (holding && pressed.equals("POWER")
+              && power.fire(SystemClock.uptimeMillis())) {
+            fired = true;
+            keyHaptic(true);
+            if (!powered) startBoot();
+            else if (!booting) powerMenu();
+            invalidate();
+          }
+        };
+    final Runnable endPowerHold =
+        () -> {
+          if (holding && pressed.equals("END") && handset.usesEndAsPower()
+              && power.fire(SystemClock.uptimeMillis())) {
             fired = true;
             keyHaptic(true);
             if (!powered) startBoot();
@@ -11283,6 +11905,67 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
           }
         };
 
+    private String controlProfile() {
+      if (portableGames != null && portableGames.needsVirtualControls())
+        return portableGames.virtualControlProfile();
+      if (brickGame != null && brickGame.isOriginalHandheldPresentation()) return V5ControlLayouts.BRICK;
+      return "";
+    }
+
+    private String directionPadStyle() {
+      if (!isV5Handset() || gameLayoutId.isEmpty()) return "separate";
+      String fallback = "joystick";
+      return getPreferences(0).getString("game-direction-pad-v2:" + gameLayoutId, fallback);
+    }
+
+    private boolean showVirtualKeys() {
+      if (!isV5Handset() || !powered || booting || overlay != null || taskSwitcherOpen
+          || !gameLayoutVisible) return false;
+      boolean targetActive = gameLayoutId.equals(activeTaskId)
+          || gameLayoutId.startsWith("mrp:") && (mrpGame != null || maopaoCommunity != null)
+          || gameLayoutId.equals("builtin:brick") && brickGame != null
+          || portableGames != null && portableGames.needsVirtualControls();
+      if (!targetActive || brickGame != null && brickGame.isOriginalHandheldPresentation()) return false;
+      String mode = getPreferences(0).getString("game-virtual-keys:" + gameLayoutId, "auto");
+      if ("hide".equals(mode)) return false;
+      if ("show".equals(mode) || gameControls) return true;
+      for (String key : FramelessLayout.KEYS) {
+        FramelessLayout.Item item = framelessLayout.item(key);
+        if (item != null && item.visibilityCustomized && item.visible) return true;
+      }
+      return false;
+    }
+
+    private String[] virtualKeys() {
+      if (!showVirtualKeys()) return new String[0];
+      LinkedHashSet<String> candidates = new LinkedHashSet<>();
+      if (portableGames != null && portableGames.needsVirtualControls()) {
+        String profile = portableGames.virtualControlProfile();
+        String[] defaults = "KOREAN".equals(profile)
+            ? new String[] {"UP", "DOWN", "LEFT", "RIGHT", "OK", "SOFT_LEFT", "SOFT_RIGHT",
+                "CLEAR", "CALL", "END", "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "*", "#"}
+            : V5ControlLayouts.consoleDefaults(profile);
+        for (String key : defaults) if (portableGames.supportsVirtualKey(key)) candidates.add(key);
+        if ("show".equals(getPreferences(0).getString("game-virtual-keys:" + gameLayoutId, "auto")))
+          for (String key : FramelessLayout.KEYS) if (portableGames.supportsVirtualKey(key)) candidates.add(key);
+      } else {
+        Collections.addAll(candidates, FramelessLayout.KEYS);
+        String mode = getPreferences(0).getString("game-virtual-keys:" + gameLayoutId, "auto");
+        if (!"show".equals(mode)) {
+          candidates.remove("CALL"); candidates.remove("END"); candidates.remove("POWER");
+          candidates.remove("CAMERA");
+        }
+      }
+      return candidates.toArray(new String[0]);
+    }
+
+    private String virtualKeyLabel(String key) {
+      if (portableGames != null && portableGames.needsVirtualControls())
+        return portableGames.virtualKeyLabel(key);
+      if (isV5Handset() && "OK".equals(key)) return "确认";
+      return FramelessView.label(key);
+    }
+
     Shell() {
       super(MainActivity.this);
       setWillNotDraw(false);
@@ -11291,7 +11974,18 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       setSoundEffectsEnabled(false);
       setHapticFeedbackEnabled(keyVibration);
       framelessView = new FramelessView(MainActivity.this, framelessLayout, new FramelessView.Host() {
-        public boolean enabled() { return handset.isFrameless(); }
+        public boolean enabled() { return (handset.isFrameless() || isV5Handset()); }
+        public boolean nokia700Layout() { return isV5Handset(); }
+        public boolean showVirtualKeys() { return Shell.this.showVirtualKeys(); }
+        public String[] virtualKeys() { return Shell.this.virtualKeys(); }
+        public String virtualKeyLabel(String key) { return Shell.this.virtualKeyLabel(key); }
+        public String controlProfile() { return Shell.this.controlProfile(); }
+        public String directionPadStyle() { return Shell.this.directionPadStyle(); }
+        public boolean editableScreen() {
+          return handset.isFrameless() || gameLayoutVisible
+              && (brickGame == null || !brickGame.isOriginalHandheldPresentation());
+        }
+        public void resetLayout() { if (isV5Handset() && gameLayoutVisible) loadGameLayout(true); }
         public boolean contentFullscreen() { return mediaWindowFullscreen; }
         public boolean pureVideoFullscreen() {
           return mediaPanel != null && mediaPanel.isVideoMode() && mediaPanel.isFullscreen();
@@ -11302,11 +11996,21 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
               || brickTouchKeys.containsValue(key) || portableTouchKeys.containsValue(key)
               || externalRuntimeKeys.containsValue(key);
         }
-        public boolean dispatchKeys(MotionEvent event) { return Shell.this.onTouchEvent(event); }
+        public boolean dispatchKeys(MotionEvent event) {
+          if (!isV5Handset()) return Shell.this.onTouchEvent(event);
+          MotionEvent transformed = MotionEvent.obtain(event);
+          transformed.transform(lcd.getMatrix());
+          transformed.offsetLocation(lcd.getLeft(), lcd.getTop());
+          try { return Shell.this.onTouchEvent(transformed); }
+          finally { transformed.recycle(); }
+        }
         public void beginEditing() { cancelHold(); if (mediaWindowFullscreen) setMediaFullscreen(false); }
-        public void geometryChanged() { applyLcdGeometry(); framelessView.invalidate(); }
+        public void geometryChanged() { applyLcdGeometry(); applyGameViewport(); framelessView.invalidate(); }
         public void saveLayout() {
-          getPreferences(0).edit().putString("frameless-layout-v1", framelessLayout.encode()).apply();
+          String key = isV5Handset() && gameLayoutVisible
+              ? gameLayoutKey() : isV5Handset()
+                  ? "nokia700-virtual-layout-v2" : "frameless-layout-v1";
+          getPreferences(0).edit().putString(key, framelessLayout.encode()).apply();
         }
       });
       addView(framelessView);
@@ -11316,8 +12020,12 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     @Override
     protected void onMeasure(int w, int h) {
       setMeasuredDimension(MeasureSpec.getSize(w), MeasureSpec.getSize(h));
+      if (handset.isE71() && getMeasuredWidth() > 0 && getMeasuredHeight() > 0)
+        scale = Math.min(getMeasuredWidth() / (float) handset.width,
+            getMeasuredHeight() / (float) handset.height);
       if (lcd != null) {
-        lcd.setContentRotation(lcdRotation);
+        loadGameLayout(false);
+        lcd.setContentRotation(lcdRotation, isV5Handset(), handset.isE71());
         lcd.measure(
             MeasureSpec.makeMeasureSpec(lcdContentWidth(), MeasureSpec.EXACTLY),
             MeasureSpec.makeMeasureSpec(lcdContentHeight(), MeasureSpec.EXACTLY));
@@ -11359,7 +12067,17 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       }
       lcd.layout(0, 0, lcd.getMeasuredWidth(), lcd.getMeasuredHeight());
       applyLcdGeometry();
-      framelessView.setVisibility(handset.isFrameless() ? View.VISIBLE : View.GONE);
+      framelessView.setVisibility((handset.isFrameless() || isV5Handset()) ? View.VISIBLE : View.GONE);
+      if (isV5Handset()) {
+        ensureNokia700ControlsAttached();
+        framelessView.bringToFront();
+        if (overlay != null) overlay.bringToFront();
+        if (handsetGuide != null) {
+          handsetGuide.updateGeometry(handset, scale, ox, oy);
+          handsetGuide.layout(0, 0, getWidth(), getHeight());
+        }
+        return;
+      }
       framelessView.measure(MeasureSpec.makeMeasureSpec(getWidth(), MeasureSpec.EXACTLY),
           MeasureSpec.makeMeasureSpec(getHeight(), MeasureSpec.EXACTLY));
       framelessView.layout(0, 0, getWidth(), getHeight());
@@ -11373,7 +12091,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     @Override
     protected void onDraw(Canvas canvas) {
       super.onDraw(canvas);
-      canvas.drawColor(Color.BLACK);
+             canvas.drawColor(Color.BLACK);
       if (handset.isFrameless()) return;
       canvas.save();
       canvas.translate(ox, oy);
@@ -11455,9 +12173,23 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     }
 
     String touchKeyAt(float x, float y) {
-      if (!handset.isFrameless()) return handset.keyAt(x, y);
-      return getWidth() > 0 && getHeight() > 0
-          ? framelessLayout.keyAt(x / getWidth(), y / getHeight(), false) : "";
+      if (isV5Handset()) {
+        String physical = handset.keyAt(x, y);
+        if (!physical.isEmpty() || !showVirtualKeys()) return physical;
+        float[] point = LcdDisplayPolicy.contentPoint(lcdRotation,
+            ox + scale * x, oy + scale * y,
+            new float[] {lcd.getScaleX(), lcd.getScaleY(), lcd.getTranslationX(), lcd.getTranslationY()});
+        return framelessView.virtualKeyAt(point[0] / lcdContentWidth(), point[1] / lcdContentHeight());
+      }
+      if (handset.isFrameless())
+        return getWidth() > 0 && getHeight() > 0
+            ? framelessLayout.keyAt(x / getWidth(), y / getHeight(), false) : "";
+      String key = handset.keyAt(x, y);
+      if (!gameLayoutId.isEmpty() && gameLayoutVisible && lcdRotation != 0
+          && (isRuntimeForeground() || portableGames != null || brickGame != null || mrpGame != null)
+          && ("UP".equals(key) || "RIGHT".equals(key) || "DOWN".equals(key) || "LEFT".equals(key)))
+        return LcdDisplayPolicy.direction(key, lcdRotation);
+      return key;
     }
 
     @Override public void invalidate() {
@@ -11487,8 +12219,13 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
         handler.postDelayed(hold, PowerButton.HOLD_MILLIS);
       } else if (key.equals("MENU")) {
         handler.postDelayed(menuHold, TaskPolicy.MENU_HOLD_MILLIS);
+      } else if (key.equals("END") && handset.usesEndAsPower()) {
+        power.press(SystemClock.uptimeMillis());
+        handler.postDelayed(endPowerHold, PowerButton.HOLD_MILLIS);
       } else if (key.equals("END")) {
-        // Release activates the handset END command; guest mappings cannot capture it.
+        // Other handsets use END as a short return-to-standby command.
+      } else if (powered && !booting && overlay == null && brickKey(key, true)) {
+        // Other handsets use END as a short return-to-standby command.
       } else if (powered && !booting && overlay == null && brickKey(key, true)) {
         brickHeld = key;
         fired = true;
@@ -11550,6 +12287,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
         runtimeHeld = "";
       }
       handler.removeCallbacks(hold);
+      handler.removeCallbacks(endPowerHold);
       handler.removeCallbacks(menuHold);
       power.cancel();
       if (holding) {
@@ -11654,8 +12392,8 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     }
 
     private boolean isDirectionKey(String key) {
-      return "UP".equals(key) || "DOWN".equals(key)
-          || "LEFT".equals(key) || "RIGHT".equals(key);
+      return "UP".equals(key) || "DOWN".equals(key) || "LEFT".equals(key)
+          || "RIGHT".equals(key) || EightWayDirectionPolicy.isChord(key);
     }
 
     private void moveTouchContacts(MotionEvent event, Map<Integer, String> keys,
@@ -11691,7 +12429,8 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     private boolean canBeginRuntimeTouch(String key) {
       return powered && !booting && overlay == null && !taskSwitcherOpen
           && isRuntimeForeground() && !key.isEmpty() && !"MENU".equals(key)
-          && !"POWER".equals(key) && !"END".equals(key) && nativeKey(key) >= 0;
+          && !"POWER".equals(key) && !"END".equals(key)
+          && (nativeKey(key) >= 0 || EightWayDirectionPolicy.isChord(key));
     }
 
     private void beginRuntimeTouch(MotionEvent event, int index) {
@@ -11852,7 +12591,8 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
 
     private boolean canBeginBrickTouch(String key) {
       return powered && !booting && overlay == null && !taskSwitcherOpen && brickGame != null
-          && !"POWER".equals(key) && brickKeyCode(key) != KeyEvent.KEYCODE_UNKNOWN;
+          && !"POWER".equals(key) && (brickKeyCode(key) != KeyEvent.KEYCODE_UNKNOWN
+              || EightWayDirectionPolicy.isChord(key));
     }
 
     private void beginBrickTouch(MotionEvent event, int index) {
@@ -11928,7 +12668,14 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
 
     private boolean canBeginPortableTouch(String key) {
       return powered && resumed && !booting && overlay == null && !taskSwitcherOpen
-          && portableGames != null && portableGames.canHoldKey(key);
+          && portableGames != null && canHoldPortableDirection(key);
+    }
+
+    private boolean canHoldPortableDirection(String key) {
+      if (!EightWayDirectionPolicy.isChord(key)) return portableGames.canHoldKey(key);
+      for (String part : key.split("\\+"))
+        if (!portableGames.canHoldKey(part)) return false;
+      return true;
     }
 
     private void beginPortableTouch(MotionEvent event, int index) {
@@ -11981,7 +12728,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     private boolean canBeginMrpTouch(String key) {
       return powered && !booting && overlay == null && !taskSwitcherOpen && mrpGame != null
           && !"POWER".equals(key) && !"MENU".equals(key) && !"END".equals(key)
-          && mrpKeyCode(key) != KeyEvent.KEYCODE_UNKNOWN;
+          && (mrpKeyCode(key) != KeyEvent.KEYCODE_UNKNOWN || EightWayDirectionPolicy.isChord(key));
     }
 
     private void beginMrpTouch(MotionEvent event, int index) {

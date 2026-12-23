@@ -26,6 +26,17 @@ public final class HandsetModel {
   public static final HandsetModel NGAGE_QD =
       new HandsetModel("ngage-qd", "Nokia N-Gage QD", "nokia-ngage-qd-body.png", 1648, 954,
           563, 164, 525, 593, qdGeometry());
+  public static final HandsetModel E71 =
+      new HandsetModel("e71", "Nokia E71 · E72i 固件", "nokia-e71-body.png", 846, 1859,
+          46, 303, 754, 577, e71Geometry());
+  public static final HandsetModel N97 =
+      new HandsetModel("n97", "Nokia N97", "nokia-n97-body.webp", 900, 1978,
+          90, 337, 720, 1280, n97Geometry());
+
+  public static final HandsetModel NOKIA_700 =
+      new HandsetModel("nokia-700", "诺基亚 700 V5 · Vertu", "vertu-700-body-source.webp", 845, 1862,
+          65, 270, 714, 1252, vertu700Geometry());
+
 
   public final String id;
   public final String label;
@@ -54,7 +65,7 @@ public final class HandsetModel {
 
   /** Stable picker order; callers own the returned array. */
   public static HandsetModel[] all() {
-    return new HandsetModel[] {ULTRA, N79, N5730, N5320, N82, NGAGE_QD, FRAMELESS};
+    return new HandsetModel[] {ULTRA, N79, N5730, N5320, N82, NGAGE_QD, N97, E71, FRAMELESS};
   }
 
   /** Unknown or absent preference values retain the original model. */
@@ -67,6 +78,11 @@ public final class HandsetModel {
     if (normalized.equals("n5730") || normalized.equals("5730")) return N5730;
     if (normalized.equals("n5320") || normalized.equals("5320")) return N5320;
     if (normalized.equals("n82") || normalized.equals("82")) return N82;
+    if (normalized.equals("n97") || normalized.equals("97")) return N97;
+    if (normalized.equals("e71") || normalized.equals("rm530")) return E71;
+
+    if (normalized.equals("nokia700") || normalized.equals("700") || normalized.equals("nokia-700"))
+      return NOKIA_700;
     String compact = normalized.replaceAll("[ _-]", "");
     if (compact.equals("ngageqd") || compact.equals("ngage") || compact.equals("qd"))
       return NGAGE_QD;
@@ -79,38 +95,82 @@ public final class HandsetModel {
   /** S60v1 QD profile; all existing handset profiles retain their current behavior. */
   public boolean isFrameless() { return this == FRAMELESS; }
 
+  public boolean isE71() { return this == E71; }
+
+  /** E71 keeps its portrait handset artwork but fixes the LCD's guest content to landscape. */
+  public boolean prefersLandscapeLcd() { return this == E71; }
+
+  public boolean isNokia700() { return this == NOKIA_700 || this == N97; }
+
+  public boolean usesVirtualControls() { return isFrameless() || isNokia700(); }
+
   public boolean isQd() { return this == NGAGE_QD; }
 
   /** Return a logical key, or the empty string for body/LCD pixels. */
   public String keyAt(float x, float y) {
     if (geometry == null) {
       String key = KeyMap.at(x, y);
-      if (isDirection(key) && !insideEllipse(x, y, ultraPad())) return "";
+      if (isDirection(key)) {
+        float[] pad = ultraPad();
+        if (!insideEllipse(x, y, pad)) return "";
+        float dx = x - centerX(pad), dy = y - centerY(pad);
+        return EightWayDirectionPolicy.key(dx, dy, 30f, .58f);
+      }
       return key;
     }
     if (Float.isNaN(x) || Float.isInfinite(x) || Float.isNaN(y) || Float.isInfinite(y)
         || x < 0 || y < 0 || x >= width || y >= height) return "";
+    if (isE71()) {
+      // Controls and LCD are siblings in handset art coordinates: test all non-display
+      // caps before rejecting the display aperture so keys sharing its y-band stay hittable.
+      if (inside(x, y, new float[] {lcdLeft, lcdTop, lcdLeft + lcdWidth, lcdTop + lcdHeight})) {
+        // Continue into explicitly defined key geometry; the LCD itself has no key region.
+      }
+    }
     if (x >= lcdLeft && x <= lcdLeft + lcdWidth
-        && y >= lcdTop && y <= lcdTop + lcdHeight) return "";
+        && y >= lcdTop && y <= lcdTop + lcdHeight && !isE71()) return "";
+    if (this == N97) {
+      // The handset artwork contains very narrow side buttons; use generous source-space
+      // touch targets while retaining the traced artwork bounds for press animation.
+      for (String key : new String[] {"MENU", "CALL", "END"})
+        if (inside(x, y, n97TouchBounds(key))) return key;
+      return "";
+    }
     if (isQd()) {
       // QD has four separate rocker directions and a blank central recess. Its silver check-mark
       // key is a distinct OK target outside the rocker; do not invent a center button.
       for (Region region : geometry.controls) {
         if (region.contains(x, y)) return region.key;
       }
-      for (String direction : new String[] {"UP", "RIGHT", "DOWN", "LEFT"}) {
-        if (inside(x, y, directionBounds(direction))) return direction;
-      }
+      if (insidePad(x, y)) return directionAtPad(x, y);
       return "";
     }
+    if (isE71()) {
+      String sideKey = e71SideHit(x, y);
+      if (sideKey != null) return sideKey;
+      for (String overlay : new String[] {"1", "2", "3", "*", "4", "5", "6", "#",
+          "7", "8", "9", "0", "+", "-"}) {
+        Region layered = controlRegion(overlay, x, y, false);
+        if (layered != null) return overlay;
+      }
+      Region centerCap = controlRegion("OK", x, y, false);
+      if (centerCap != null) return "OK";
+      if (insidePad(x, y)) {
+        String direction = directionAtPad(x, y);
+        if (!direction.isEmpty() && polygon(direction, e71DirectionOutline(direction)).contains(x, y))
+          return direction;
+        return "";
+      }
+      if (x >= lcdLeft && x <= lcdLeft + lcdWidth
+          && y >= lcdTop && y <= lcdTop + lcdHeight) return "";
+    }
+    for (Region region : geometry.controls) {
+      if (region.contains(x, y)) return region.key;
+    }
+    if (isNokia700()) return "";
     if (inside(x, y, geometry.ok) && (!geometry.circularPad || insideEllipse(x, y, geometry.ok)))
       return "OK";
-    if (insidePad(x, y)) {
-      float dx = x - centerX(geometry.ok);
-      float dy = y - centerY(geometry.ok);
-      return Math.abs(dx) > Math.abs(dy)
-          ? (dx < 0 ? "LEFT" : "RIGHT") : (dy < 0 ? "UP" : "DOWN");
-    }
+    if (insidePad(x, y)) return directionAtPad(x, y);
     for (Region region : geometry.controls) {
       if (region.contains(x, y)) return region.key;
     }
@@ -138,7 +198,10 @@ public final class HandsetModel {
     // QD's separate check-mark confirm key shares OK with the rocker center.
     Region selected = controlRegion(key, x, y, false);
     if (selected != null) return copy(selected.bounds);
+    if (isNokia700()) return emptyBounds();
     if (key.equals("OK")) return isQd() ? emptyBounds() : copy(geometry.ok);
+    Region physical = controlRegion(key, x, y, true);
+    if (physical != null) return copy(physical.bounds);
     if (isDirection(key)) return directionBounds(key);
     selected = controlRegion(key, x, y, true);
     if (selected != null) return copy(selected.bounds);
@@ -156,6 +219,13 @@ public final class HandsetModel {
   /** Physical rocker outer edge for every direction; center OK presses remain independent. */
   public float[] feedbackBounds(String key, float x, float y) {
     if (roundFeedbackControl(key, x)) return ultraRoundBounds(key);
+    if (isE71() && isDirection(key)) return polygonBounds(e71DirectionOutline(key));
+    if (isE71() && e71SidePanel(key) != null) return polygonBounds(e71SideOutline(key));
+    String e71Cap = isE71() ? e71LayeredCap(key) : null;
+    if (e71Cap != null) {
+      Region cap = controlRegion(e71Cap, x, y, true);
+      if (cap != null) return copy(cap.bounds);
+    }
     return wholePadFeedback(key) ? (geometry == null ? ultraPad() : copy(geometry.pad)) : keyBounds(key, x, y);
   }
 
@@ -169,6 +239,8 @@ public final class HandsetModel {
 
   public float[] feedbackOutline(String key, float x, float y) {
     if (key == null) return new float[0];
+    if (isE71() && isDirection(key)) return e71DirectionOutline(key);
+    if (isE71() && e71SidePanel(key) != null) return e71SideOutline(key);
     if (roundFeedbackControl(key, x)) {
       float[] bounds = ultraRoundBounds(key);
       float[] ellipse = new float[32];
@@ -182,6 +254,11 @@ public final class HandsetModel {
       return ellipse;
     }
     if (geometry == null || wholePadFeedback(key)) return new float[0];
+    String e71Cap = isE71() ? e71LayeredCap(key) : null;
+    if (e71Cap != null) {
+      Region cap = controlRegion(e71Cap, x, y, true);
+      return cap == null || cap.outline == null ? new float[0] : cap.outline.clone();
+    }
     Region region = controlRegion(key, x, y, false);
     if (region == null && !"OK".equals(key)) region = controlRegion(key, x, y, true);
     if (region == null && "OK".equals(key) && geometry.circularPad) {
@@ -208,6 +285,77 @@ public final class HandsetModel {
     return fallback ? first : null;
   }
 
+  private static float[] e71SideOutline(String key) {
+    switch (key) {
+      // Pixel-traced boundaries of the four raised keycaps from the E71 body artwork.
+      // Printed cyan/green/red legends sit inside these outlines; separator rails stay out.
+      case "SOFT_LEFT": return new float[] {46, 932, 302, 932, 307, 940, 307, 970,
+           302, 978, 46, 978, 41, 970, 41, 940};
+       case "SOFT_RIGHT": return new float[] {542, 932, 812, 932, 817, 940, 817, 970,
+           812, 978, 542, 978, 537, 970, 537, 940};
+       case "CALL": return new float[] {46, 1088, 302, 1088, 307, 1095, 307, 1127,
+           302, 1134, 46, 1134, 41, 1127, 41, 1095};
+       case "END": return new float[] {542, 1088, 812, 1088, 817, 1095, 817, 1127,
+           812, 1134, 542, 1134, 537, 1127, 537, 1095};
+       default: return emptyBounds();
+    }
+  }
+
+  private static float[] polygonBounds(float[] points) {
+    float left = Float.POSITIVE_INFINITY, top = Float.POSITIVE_INFINITY;
+    float right = Float.NEGATIVE_INFINITY, bottom = Float.NEGATIVE_INFINITY;
+    for (int i = 0; i + 1 < points.length; i += 2) {
+      left = Math.min(left, points[i]); right = Math.max(right, points[i]);
+      top = Math.min(top, points[i + 1]); bottom = Math.max(bottom, points[i + 1]);
+    }
+    return new float[] {left, top, right, bottom};
+  }
+
+  private static String e71SideHit(float x, float y) {
+    String key = e71KeyAt(x, y);
+    return key.isEmpty() ? null : key;
+  }
+
+  private static String e71KeyAt(float x, float y) {
+    for (String key : new String[] {"SOFT_LEFT", "SOFT_RIGHT", "CALL", "END"})
+      if (polygon(key, e71SideOutline(key)).contains(x, y)) return key;
+    return "";
+  }
+
+  private static String e71SidePanel(String key) {
+    return "SOFT_LEFT".equals(key) || "SOFT_RIGHT".equals(key)
+        || "CALL".equals(key) || "END".equals(key) ? key : null;
+  }
+
+
+  private static String e71LayeredCap(String key) {
+    if (key == null) return null;
+    switch (key) {
+      case "1": return "R";
+      case "2": return "T";
+      case "3": return "Z";
+      case "*": return "U";
+      case "4": return "F";
+      case "5": return "G";
+      case "6": return "H";
+      case "#": return "J";
+      case "7": return "V";
+      case "8": return "B";
+      case "9": return "N";
+      case "0": return "M";
+      case "+": return "I";
+      case "-": return "K";
+      default: return null;
+    }
+  }
+
+  private String directionAtPad(float x, float y) {
+    float dx = x - centerX(geometry.ok), dy = y - centerY(geometry.ok);
+    float deadZone = Math.min(geometry.ok[2] - geometry.ok[0],
+        geometry.ok[3] - geometry.ok[1]) * .48f;
+    return EightWayDirectionPolicy.key(dx, dy, deadZone, .58f);
+  }
+
   private boolean insidePad(float x, float y) {
     if (!inside(x, y, geometry.pad)) return false;
     if (!geometry.circularPad) return true;
@@ -229,11 +377,40 @@ public final class HandsetModel {
 
   private static float[] ultraPad() { return new float[] {48, 1062, 300, 1310}; }
 
-  public boolean wholePadFeedback(String key) { return (geometry != null || this == ULTRA) && isDirection(key); }
-
-  public boolean usesEndAsPower() {
-    return geometry != null;
+  public boolean wholePadFeedback(String key) {
+    return (isE71() || !isNokia700()) && (geometry != null || this == ULTRA) && isDirection(key);
   }
+
+  public float[] rockerFeedbackBounds() {
+    return isE71() ? new float[] {307, 932, 539, 1134} : emptyBounds();
+  }
+
+  /** Center-select cap is a hole in the animated rocker ring. */
+  public float[] rockerFeedbackHoleOutline() {
+    if (!isE71()) return emptyBounds();
+    Region center = controlRegion("OK", 0, 0, true);
+    return center == null || center.outline == null ? emptyBounds() : center.outline.clone();
+  }
+
+  public float[] rockerFeedbackOutline() {
+    if (!isE71()) return emptyBounds();
+    return new float[] {321, 932, 525, 932, 534, 936, 539, 949,
+        539, 1117, 533, 1128, 522, 1134, 321, 1134,
+        311, 1128, 307, 1117, 307, 949, 313, 937};
+  }
+
+  private static float[] e71DirectionOutline(String key) {
+    switch (key) {
+      case "UP": return new float[] {321, 932, 525, 932, 510, 977, 342, 977};
+      case "DOWN": return new float[] {342, 1088, 510, 1088, 525, 1134, 321, 1134};
+      case "LEFT": return new float[] {307, 949, 349, 977, 349, 1088, 307, 1117};
+      case "RIGHT": return new float[] {497, 977, 539, 949, 539, 1117, 497, 1088};
+      default: return emptyBounds();
+    }
+  }
+
+
+  public boolean usesEndAsPower() { return isE71() || isNokia700(); }
 
   public String powerHint() {
     if (isFrameless()) return "长按虚拟电源键约 1 秒开机或打开电源菜单；布局工具栏可调整或显示按键。";
@@ -332,6 +509,119 @@ public final class HandsetModel {
         });
   }
 
+  /** Expanded N97 tactile hit targets in original artwork pixels; empty for unrelated controls. */
+  public float[] touchBounds(String key) {
+    if (this == N97) return n97TouchBounds(key);
+    return emptyBounds();
+  }
+
+  private static float[] n97TouchBounds(String key) {
+    switch (key == null ? "" : key) {
+      case "MENU": return new float[] {70, 1695, 238, 1880};
+      case "CALL": return new float[] {292, 1685, 424, 1880};
+      case "END": return new float[] {480, 1685, 614, 1880};
+      default: return emptyBounds();
+    }
+  }
+
+  private static Geometry n97Geometry() {
+    return new Geometry(new float[0], new float[0], 0, new float[0], new float[0],
+        new Region[] {
+          // Trace the raised cap and curved handset-shaped call/end controls in the source artwork.
+          polygon("MENU", 98,1791, 164,1739, 178,1735, 193,1739, 204,1750,
+              208,1765, 205,1779, 194,1792, 130,1836, 116,1838, 103,1832, 95,1819, 94,1805),
+          polygon("CALL", 376,1737, 376,1748, 362,1752, 358,1759, 358,1815,
+              362,1822, 376,1826, 376,1838, 359,1836, 347,1830, 341,1819,
+              340,1757, 346,1745, 359,1739),
+          polygon("END", 527,1736, 543,1739, 555,1746, 560,1758, 561,1817,
+              557,1829, 545,1836, 527,1838, 527,1826, 541,1822, 545,1816,
+              545,1759, 541,1752, 527,1748)
+        });
+  }
+
+  private static Geometry e71Geometry() {
+    java.util.ArrayList<Region> keys = new java.util.ArrayList<>();
+    // D-pad, navigation and soft keys are individual polygons so press feedback never
+    // paints over the neighbouring physical key or the metal key bed.
+    keys.add(polygon("HOME", 111, 979, 200, 979, 207, 987, 207, 1074, 200, 1082, 111, 1082, 104, 1074, 104, 987));
+    keys.add(polygon("MENU", 211, 979, 302, 979, 306, 987, 306, 1074, 302, 1082, 211, 1082, 205, 1074, 205, 987));
+    keys.add(polygon("CONTACTS", 542, 979, 627, 979, 634, 987, 634, 1074, 627, 1082, 542, 1082, 539, 1074, 539, 987));
+    keys.add(polygon("MESSAGES", 640, 979, 729, 979, 736, 987, 736, 1074, 729, 1082, 640, 1082, 633, 1074, 633, 987));
+    keys.add(polygon("OK", 364, 986, 482, 986, 493, 997, 493, 1069,
+        482, 1080, 364, 1080, 353, 1069, 353, 997));
+    // The four colored side controls are separate raised capsules with black gaps between them.
+    keys.add(polygon("SOFT_LEFT", e71SideOutline("SOFT_LEFT")));
+    keys.add(polygon("SOFT_RIGHT", e71SideOutline("SOFT_RIGHT")));
+    keys.add(polygon("CALL", e71SideOutline("CALL")));
+    keys.add(polygon("END", e71SideOutline("END")));
+    // Numeric overlays have their own traced press areas above the QWERTZ letters.
+    String[] numberKeys = {"1", "2", "3", "*", "4", "5", "6", "#", "7", "8", "9", "0"};
+    float[] numberX = {271, 348, 425, 502};
+    float[] numberY = {1141, 1260, 1374};
+    for (int row = 0; row < 3; row++) for (int col = 0; col < 4; col++)
+      addKeyboardKey(keys, numberKeys[row * 4 + col], numberX[col], numberY[row] + 4,
+          numberX[col] + 62, numberY[row] + 43);
+    String top = "QWERTZUIOP";
+    float[] topX = {33, 110, 187, 264, 341, 418, 495, 572, 649, 726, 813};
+    for (int i = 0; i < top.length(); i++) addKeyboardKey(keys, String.valueOf(top.charAt(i)), topX[i], 1141, topX[i + 1], 1247);
+    String home = "ASDFGHJKL";
+    float[] homeX = {34, 111, 188, 265, 342, 419, 496, 573, 650, 727};
+    for (int i = 0; i < home.length(); i++) addKeyboardKey(keys, String.valueOf(home.charAt(i)), homeX[i], 1260, homeX[i + 1], 1364);
+    addKeyboardKey(keys, "CLEAR", 744, 1262, 812, 1360);
+    String bottom = "YXCVBNM";
+    float[] bottomX = {34, 111, 188, 265, 342, 419, 496, 573};
+    for (int i = 0; i < bottom.length(); i++) addKeyboardKey(keys, String.valueOf(bottom.charAt(i)), bottomX[i], 1374, bottomX[i + 1], 1482);
+    addKeyboardKey(keys, "+", 580, 1145, 650, 1190);
+    addKeyboardKey(keys, "-", 580, 1262, 650, 1305);
+    addKeyboardKey(keys, ";", 573, 1374, 650, 1482);
+    addKeyboardKey(keys, ":", 650, 1374, 727, 1482);
+    addKeyboardKey(keys, "ENTER", 744, 1374, 812, 1482);
+    addKeyboardKey(keys, "FN", 40, 1490, 117, 1600);
+    addKeyboardKey(keys, "SHIFT", 117, 1490, 194, 1600);
+    addKeyboardKey(keys, "AT", 194, 1490, 271, 1600);
+    addKeyboardKey(keys, "SPACE", 271, 1490, 580, 1600);
+    addKeyboardKey(keys, "&", 580, 1490, 657, 1600);
+    addKeyboardKey(keys, "!", 657, 1490, 727, 1600);
+    addKeyboardKey(keys, "CTRL", 744, 1490, 812, 1600);
+    return new Geometry(rect(307, 932, 539, 1134), rect(353, 986, 493, 1080), 24,
+        new float[0], new float[0], keys.toArray(new Region[0]));
+  }
+
+  private static void addKeyboardKey(java.util.List<Region> keys, String key,
+      float left, float top, float right, float bottom) {
+    float width = right - left, height = bottom - top;
+    float topLeft = Math.min(5f, width * .12f), topRight = Math.min(7f, width * .16f);
+    float bottomLeft = Math.min(4f, width * .10f), bottomRight = Math.min(6f, width * .14f);
+    float upperBevel = Math.min(5f, height * .10f), lowerBevel = Math.min(6f, height * .12f);
+    float topInset = Math.min(4f, height * .06f), bottomInset = Math.min(4f, height * .06f);
+    float sideInset = Math.min(3f, width * .06f);
+    keys.add(polygon(key,
+        left + topLeft, top + topInset,
+        right - topRight, top + topInset,
+        right - sideInset, top + upperBevel,
+        right - sideInset, bottom - lowerBevel,
+        right - bottomRight, bottom - bottomInset,
+        left + bottomLeft, bottom - bottomInset,
+        left + sideInset, bottom - lowerBevel,
+        left + sideInset, top + upperBevel));
+  }
+
+  private static Geometry vertu700Geometry() {
+    return new Geometry(new float[0], new float[0], 0, new float[0], new float[0],
+        new Region[] {
+          // Android virtual navigation icons, left-to-right: Back, Home, Menu.
+          polygon("BACK", 214, 1528, 286, 1528, 286, 1572, 214, 1572),
+          polygon("HOME", 390, 1528, 460, 1528, 460, 1572, 390, 1572),
+          polygon("MENU", 558, 1528, 630, 1528, 630, 1572, 558, 1572),
+          // Physical keys: exact red reference-mask polygons, left-to-right.
+          polygon("BACK", 172, 1580, 317, 1603, 317, 1637, 172, 1613),
+          polygon("HOME", 348, 1607, 493, 1604, 493, 1641, 430, 1653, 348, 1641),
+          polygon("MENU", 526, 1602, 673, 1572, 673, 1612, 532, 1641),
+          // Upper-right square leather key is the long-press power/hang-up key.
+          polygon("END", 704, 58, 786, 58, 786, 210, 704, 210)
+        });
+  }
+
   private static Geometry qdGeometry() {
     return new Geometry(
         rect(187, 235, 457, 495), rect(287, 332, 356, 400), 135,
@@ -399,18 +689,18 @@ public final class HandsetModel {
     boolean contains(float x, float y) {
       if (!inside(x, y, bounds)) return false;
       if (outline == null) return true;
-      // Every calibrated key is convex. Include its boundary without letting
-      // the empty corners of the axis-aligned bounding box become touch targets.
-      float sign = 0;
-      for (int i = 0; i < outline.length; i += 2) {
-        int j = (i + 2) % outline.length;
-        float cross = (outline[j] - outline[i]) * (y - outline[i + 1])
-            - (outline[j + 1] - outline[i + 1]) * (x - outline[i]);
-        if (Math.abs(cross) < .001f) continue;
-        if (sign != 0 && (cross > 0) != (sign > 0)) return false;
-        sign = cross;
+      // Respect the traced silhouette, including concave handset-shaped keys.
+      boolean inside = false;
+      for (int i = 0, j = outline.length - 2; i < outline.length; j = i, i += 2) {
+        float xi = outline[i], yi = outline[i + 1];
+        float xj = outline[j], yj = outline[j + 1];
+        float cross = (xj - xi) * (y - yi) - (yj - yi) * (x - xi);
+        if (Math.abs(cross) < .001f && x >= Math.min(xi, xj) && x <= Math.max(xi, xj)
+            && y >= Math.min(yi, yj) && y <= Math.max(yi, yj)) return true;
+        if ((yi > y) != (yj > y)
+            && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside;
       }
-      return true;
+      return inside;
     }
   }
 

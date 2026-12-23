@@ -61,7 +61,7 @@ public final class GameGraphicsPolicy {
   }
 
   public static int normalizeUpscale(int value) {
-    return value >= 1 && value <= 4 ? value : 2;
+    return value >= 1 && value <= 8 ? value : 2;
   }
 
   /** Pixel-art reconstruction has its own factor, independent of raster resolution. */

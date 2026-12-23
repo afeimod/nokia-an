@@ -297,8 +297,11 @@ static M3Gbool m3gGetSpriteCoordinates(Sprite *sprite,
     /* Non-scaled sprites take width from crop rectangle*/
     if (!sprite->scaled) {
         M3Gint viewport[4];
+        M3Gint viewportScale = 1;
         if (ctx != NULL) {
             m3gGetViewport(ctx, viewport, viewport + 1, viewport + 2, viewport + 3);
+            viewportScale = m3gGetRenderScale(ctx);
+            if (viewportScale < 1) viewportScale = 1;
         }
         else {
             /* Use a dummy viewport, this is only when picking and
@@ -308,17 +311,21 @@ static M3Gbool m3gGetSpriteCoordinates(Sprite *sprite,
             viewport[2] = 256;
             viewport[3] = 256;
         }
+        /* The GL viewport is physical. Native-size Sprite3D geometry remains defined
+         * in logical pixels, so undo only the target raster scale for crop sizing. */
+        M3Gint logicalViewportWidth = M3G_MAX(1, viewport[2] / viewportScale);
+        M3Gint logicalViewportHeight = M3G_MAX(1, viewport[3] / viewportScale);
 
-        x.x = m3gDivif (rIsect.width, viewport[2]);
-        y.y = m3gDivif (rIsect.height, viewport[3]);
+        x.x = m3gDivif (rIsect.width, logicalViewportWidth);
+        y.y = m3gDivif (rIsect.height, logicalViewportHeight);
 
         ot.x = m3gSub(ot.x,
                       m3gDivif (2 * sprite->crop.x + sprite->crop.width - 2 * rIsect.x - rIsect.width,
-                                viewport[2]));
+                                logicalViewportWidth));
 
         ot.y = m3gAdd(ot.y,
                       m3gDivif (2 * sprite->crop.y + sprite->crop.height - 2 * rIsect.y - rIsect.height,
-                                viewport[3]));
+                                logicalViewportHeight));
     }
     else {
         /* Adjust width and height according to cropping rectangle */

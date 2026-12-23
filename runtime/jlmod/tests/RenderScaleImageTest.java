@@ -60,6 +60,23 @@ public final class RenderScaleImageTest {
 		cached.fillRect(0, 0, 1, 1);
 		check(target.getPixelsPerUnit() == 1 && target.getRenderBitmap() == legacy);
 		check("legacy-bitmap-access".equals(cached.getRenderScaleFallbackReason()));
+
+		TextureResources.setRenderScale(4);
+		Image nativeTargetImage = Image.createImage(5, 3, 0);
+		Graphics nativeTargetGraphics = nativeTargetImage.getGraphics();
+		Graphics.NativeRenderTarget nativeTarget = nativeTargetGraphics.beginNativeRenderTarget();
+		check(nativeTarget.width == 5 && nativeTarget.height == 3 && nativeTarget.pixelsPerUnit == 4);
+		check(nativeTarget.bitmap.getWidth() == 20 && nativeTarget.bitmap.getHeight() == 12);
+		check(nativeTarget.canvas.getWidth() == 20 && nativeTarget.canvas.getHeight() == 12);
+		TextureResources.setRenderScale(2);
+		nativeTargetGraphics.fillRect(0, 0, 1, 1);
+		check(nativeTargetImage.getPixelsPerUnit() == 4); // active target dimensions stay pinned
+		try { nativeTargetGraphics.getBitmap(); throw new AssertionError("native target cannot expose legacy bitmap"); }
+		catch (IllegalStateException expected) { checks++; }
+		nativeTarget.close();
+		check(nativeTargetImage.getPixelsPerUnit() == 2); // pending request applies after release
+
+		TextureResources.setRenderScale(3);
 		Image mixed = Image.createImage(8, 6);
 		mixed.getGraphics().drawImage(target, 0, 0, 0);
 		check(mixed.getPixelsPerUnit() == 3 && "legacy-source-1x".equals(mixed.getRenderScaleFallbackReason()));

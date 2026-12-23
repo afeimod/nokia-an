@@ -76,7 +76,7 @@ public final class PortableKeyMappingTest {
   @Test public void everyBodyKeyReachesItsNamedReferenceJniCodeOnEveryHandset() {
     PortableKeyMapping mapping = new PortableKeyMapping("KOREAN");
     for (HandsetModel model : HandsetModel.all()) {
-      if (model.isFrameless()) continue;
+      if (model.isFrameless() || model.isNokia700()) continue;
       for (WieKey key : WieKey.values()) {
         // QD's distinct check-mark key needs its own physical point; its rocker has no center.
         float[] bounds = model.isQd() && key == WieKey.OK
@@ -315,6 +315,19 @@ public final class PortableKeyMappingTest {
     assertEquals(0, mapping.bits("UP"));
   }
 
+  @Test public void diagonalDirectionOwnersCombineAndReleaseIndependentlyForAllPortableProfiles() {
+    for (String profile : new String[] {"KOREAN", "FC", "SFC", "GB", "GBC", "GBA", "MD", "PCE"}) {
+      PortableKeyMapping mapping = new PortableKeyMapping(profile);
+      int upLeft = mapping.bits("UP") | mapping.bits("LEFT");
+      assertTrue(profile, mapping.bits("UP") != 0);
+      assertTrue(profile, mapping.bits("LEFT") != 0);
+      PortableKeyMapping.HeldButtons held = new PortableKeyMapping.HeldButtons();
+      assertEquals(profile, mapping.bits("UP"), held.press("diagonal:up", mapping.bits("UP")));
+      assertEquals(profile, upLeft, held.press("diagonal:left", mapping.bits("LEFT")));
+      assertEquals(profile, mapping.bits("LEFT"), held.release("diagonal:up"));
+      assertEquals(profile, 0, held.release("diagonal:left"));
+    }
+  }
   @Test public void heldOwnersRetainSharedAliasesAndOverlappingChordsUntilEachReleases() {
     PortableKeyMapping.HeldButtons held = new PortableKeyMapping.HeldButtons();
     int a = 1 << 8, up = 1 << 4, b = 1;

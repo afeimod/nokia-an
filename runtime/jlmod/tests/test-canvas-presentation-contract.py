@@ -112,7 +112,7 @@ public final class CanvasPresentationContract {
 def main():
     canvas = (ROOT / "src/java/javax/microedition/lcdui/Canvas.java").read_text()
     producer = method(canvas, "public void updateSize(float gl, float gt, float gr, float gb, float th, float tw)")
-    draw = method(canvas, "public void onDrawFrame(GL10 gl)")
+    draw = method(canvas, "public void onDrawFrame()")
     matches = re.findall(r"vbo\.position\(0\);\s*vbo\.limit\(16\);", draw)
     if len(matches) != 1:
         raise AssertionError("Expected one complete production Canvas quad handoff")

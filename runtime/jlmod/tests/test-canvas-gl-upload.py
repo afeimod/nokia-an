@@ -46,11 +46,7 @@ public final class CanvasGlUploadHostTest {
         __INIT_TEX__
         __UPDATE_SIZE__
     }
-    interface GL10 {}
-    static class EGLConfig {}
-    static class GLSurfaceView {
-        interface Renderer {}
-    }
+    interface TextureEglView { interface Renderer {} interface ReleasableRenderer extends Renderer {} }
     static class Bitmap {
         final int width, height;
         int pixel;
@@ -77,7 +73,10 @@ public final class CanvasGlUploadHostTest {
         Shader shader;
     }
     static class Shader { float[] values; }
-    static class LcdColorMatrix { int transformArgb(int value) { return value; } }
+    static class LcdColorMatrix {
+        static final LcdColorMatrix IDENTITY = new LcdColorMatrix();
+        int transformArgb(int value) { return value; }
+    }
     static class Color { static final int BLACK=0xff000000; }
     static class SkinLayer { static SkinLayer getInstance() { return null; } boolean hasDisplayFrame() { return false; } }
     static class Log { static void w(String tag,String text,Throwable error) { throw new AssertionError(text,error); } }
@@ -89,14 +88,18 @@ public final class CanvasGlUploadHostTest {
         void loadVbo(FloatBuffer vbo,int width,int height) {
             require(vbo.position()==0 && vbo.limit()==16,"legacy receives complete normalized quad");
         }
-        void bind(LcdColorMatrix matrix) {}
+        void bind(LcdColorMatrix matrix) {
+            require(matrix==LcdColorMatrix.IDENTITY,"TextureView legacy output leaves host LCD color to composition");
+        }
         void release() {}
     }
     static class PresentationPostProcessor {
         PresentationPostProcessor(PresentationPolicy policy) {}
         void release() {}
         void setDisplayPixelScale(float x,float y) {}
-        void setColorMatrix(LcdColorMatrix matrix) {}
+        void setColorMatrix(LcdColorMatrix matrix) {
+            require(matrix==LcdColorMatrix.IDENTITY,"TextureView postprocessing leaves host LCD color to composition");
+        }
         void draw(int texture,int width,int height,int activeWidth,int activeHeight,FloatBuffer vbo,int vw,int vh) {
             require(texture==1 && width==allocatedWidth && height==allocatedHeight,"postprocessor receives uploaded source");
             require(activeWidth==owner.offscreenCopy.activeWidth && activeHeight==owner.offscreenCopy.activeHeight,
@@ -156,7 +159,7 @@ public final class CanvasGlUploadHostTest {
     }
     static int uploads() { return definitions+subimages; }
     static void draw(GLRenderer renderer,int expectedPixel) {
-        int before=uploads(); renderer.onDrawFrame(null);
+        int before=uploads(); renderer.onDrawFrame();
         check(uploads()==before+1,"each rendered frame uploads complete source");
         check(drawnPixel==expectedPixel,"draw consumes latest source contents");
     }
@@ -167,12 +170,12 @@ public final class CanvasGlUploadHostTest {
     public static void main(String[] args) {
         owner=new CanvasGlUploadHostTest();
         GLRenderer renderer=owner.new GLRenderer();
-        renderer.onDrawFrame(null);
+        renderer.onDrawFrame();
         check(uploads()==0,"no context skips upload");
-        newContext(); renderer.onSurfaceCreated(null,null);
-        renderer.onDrawFrame(null);
+        newContext(); renderer.onSurfaceCreated();
+        renderer.onDrawFrame();
         check(uploads()==0,"no viewport skips upload");
-        renderer.onSurfaceChanged(null,720,960);
+        renderer.onSurfaceChanged(720,960);
         draw(renderer,0x12345678);
         check(definitions==1 && subimages==0,"first frame defines source storage");
         owner.offscreenCopy.bitmap.pixel=0x55667788;
@@ -203,10 +206,10 @@ public final class CanvasGlUploadHostTest {
         owner.presentationGraphics=null; draw(renderer,0x44444444);
         check(definitions==4 && renderer.program!=null,"legacy fallback keeps source storage");
         int before=uploads();
-        renderer.onSurfaceChanged(null,0,0); renderer.onDrawFrame(null);
+        renderer.onSurfaceChanged(0,0); renderer.onDrawFrame();
         check(uploads()==before,"zero viewport skips upload");
-        renderer.onSurfaceChanged(null,720,960);
-        newContext(); renderer.onSurfaceCreated(null,null);
+        renderer.onSurfaceChanged(720,960);
+        newContext(); renderer.onSurfaceCreated();
         draw(renderer,0x44444444);
         check(definitions==5,"new context redefines unchanged-size storage with reused texture name");
         draw(renderer,0x44444444);
@@ -218,15 +221,15 @@ public final class CanvasGlUploadHostTest {
 '''
 
 source = SOURCE.read_text()
-header_start = source.index('private class GLRenderer implements GLSurfaceView.Renderer {')
+header_start = source.index('private class GLRenderer implements TextureEglView.ReleasableRenderer {')
 header_end = source.index('@Override', header_start)
 code = HARNESS.replace('__RENDERER_HEADER__', source[header_start:header_end])
 for token, signature in {
-    '__CREATED__': 'public void onSurfaceCreated(GL10 gl, EGLConfig config)',
+    '__CREATED__': 'public void onSurfaceCreated()',
     '__CREATE_RESOURCES__': 'private void createPresentationResources(PresentationPolicy policy)',
     '__UPDATE_RESOURCES__': 'private void updatePresentationResources()',
-    '__CHANGED__': 'public void onSurfaceChanged(GL10 gl, int width, int height)',
-    '__DRAW__': 'public void onDrawFrame(GL10 gl)',
+    '__CHANGED__': 'public void onSurfaceChanged(int width, int height)',
+    '__DRAW__': 'public void onDrawFrame()',
     '__INIT_TEX__': 'private void initTex()',
     '__UPDATE_SIZE__': 'public void updateSize(float gl, float gt, float gr, float gb, float th, float tw)',
 }.items():

@@ -11,6 +11,49 @@ public final class JavaResolutionPolicy {
 
   private JavaResolutionPolicy() {}
 
+  /**
+   * In auto mode, use the detected/custom MIDlet Canvas aspect to choose display orientation.
+   * Keep the Canvas dimensions untouched; only the host LCD rotation changes. Unknown sizes fall
+   * back to the LCD policy, while sensor/manual options remain explicit overrides.
+   */
+  public static int hostRotation(String gameMode, String lcdMode, int sensorRotation,
+      int gameWidth, int gameHeight) {
+    return hostRotation(gameMode, lcdMode, sensorRotation, "", gameWidth, gameHeight);
+  }
+
+  public static int hostRotation(String gameMode, String lcdMode, int sensorRotation,
+      String orientationHint, int gameWidth, int gameHeight) {
+    String mode = gameMode == null ? "auto" : gameMode;
+    if (!"auto".equals(mode) && !"unknown".equals(mode))
+      return hostRotation(mode, lcdMode, sensorRotation);
+    if ("landscape".equalsIgnoreCase(orientationHint)) return 90;
+    if ("portrait".equalsIgnoreCase(orientationHint)) return 0;
+    if (gameWidth > 0 && gameHeight > 0 && gameWidth != gameHeight)
+      return gameWidth > gameHeight ? 90 : 0;
+    return LcdDisplayPolicy.rotation(lcdMode, sensorRotation);
+  }
+
+  /** Like upstream JL-Mod, logical Canvas size does not rotate the host display. */
+  public static int hostRotation(String gameMode, String lcdMode, int sensorRotation) {
+    switch (gameMode == null ? "auto" : gameMode) {
+      case "portrait": return 0;
+      case "landscape": return 90;
+      case "landscape-reverse": return 270;
+      case "sensor": return LcdDisplayPolicy.rotation("auto", sensorRotation);
+      default: return LcdDisplayPolicy.rotation(lcdMode, sensorRotation);
+    }
+  }
+
+  public static boolean usesSensor(String gameMode, String lcdMode) {
+    switch (gameMode == null ? "auto" : gameMode) {
+      case "portrait":
+      case "landscape":
+      case "landscape-reverse": return false;
+      case "sensor": return true;
+      default: return "auto".equals(lcdMode);
+    }
+  }
+
   public static int[][] presets() {
     int[][] sizes = new int[PRESETS.length][];
     for (int n = 0; n < PRESETS.length; n++) sizes[n] = PRESETS[n].clone();

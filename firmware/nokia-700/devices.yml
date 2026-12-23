@@ -1,0 +1,7 @@
+RM-670:
+  platver: epoc100
+  manufacturer: Nokia
+  firmcode: RM-670
+  model: 700
+  machine-uid: 5336512
+  isolated-drives: true

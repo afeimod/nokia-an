@@ -87,6 +87,8 @@
 
 ## 本地验证
 
+大体积固件已按 GitHub 单文件限制拆成 64 MiB 分包；可用 `python3 tools/split-firmware-assets.py --check` 校验 Nokia 700 与 E72i 的分包可无损拼接。
+
 安装 JDK 17 和 Android SDK Command-line Tools，配置 `ANDROID_HOME`：
 
 ```sh

@@ -2,7 +2,7 @@ package com.nokia.ultra;
 
 /** Pure presentation geometry. All dimensions here are host pixels, never guest screen modes. */
 final class SisPresentationMath {
-  static final long MAX_FBO_PIXELS = 4L * 1024 * 1024;
+  static final long MAX_FBO_PIXELS = 8L * 1024 * 1024;
 
   private SisPresentationMath() {}
 
@@ -44,8 +44,51 @@ final class SisPresentationMath {
     }
   }
 
+  /** A successfully swapped frame, expressed in producer pixels and its actual EGL viewport. */
+  static final class TouchViewport {
+    final int sourceWidth, sourceHeight;
+    final int windowWidth, windowHeight;
+    final int left, bottom, width, height;
+
+    TouchViewport(int sourceWidth, int sourceHeight, int windowWidth, int windowHeight,
+        int left, int bottom, int width, int height) {
+      this.sourceWidth = Math.max(1, sourceWidth);
+      this.sourceHeight = Math.max(1, sourceHeight);
+      this.windowWidth = Math.max(1, windowWidth);
+      this.windowHeight = Math.max(1, windowHeight);
+      this.left = left; this.bottom = bottom;
+      this.width = Math.max(1, width); this.height = Math.max(1, height);
+    }
+
+    boolean sameGeometry(TouchViewport other) {
+      return other != null && sourceWidth == other.sourceWidth && sourceHeight == other.sourceHeight
+          && windowWidth == other.windowWidth && windowHeight == other.windowHeight
+          && left == other.left && bottom == other.bottom && width == other.width && height == other.height;
+    }
+
+    /** GL is bottom-left; MotionEvent is top-left in the already inverse-transformed View. */
+    float[] localBounds(int viewWidth, int viewHeight) {
+      float x = left * (float) viewWidth / windowWidth;
+      float y = (windowHeight - bottom - height) * (float) viewHeight / windowHeight;
+      return new float[] {x, y, width * (float) viewWidth / windowWidth,
+          height * (float) viewHeight / windowHeight};
+    }
+
+    int sourceX(float localX, float[] bounds) {
+      return clampInputPixel((localX - bounds[0]) * sourceWidth / bounds[2], sourceWidth);
+    }
+
+    int sourceY(float localY, float[] bounds) {
+      return clampInputPixel((localY - bounds[1]) * sourceHeight / bounds[3], sourceHeight);
+    }
+  }
+
+  private static int clampInputPixel(float value, int pixels) {
+    return Math.max(0, Math.min(pixels - 1, (int) value));
+  }
+
   static int clampUpscale(int upscale) {
-    return Math.max(1, Math.min(4, upscale));
+    return Math.max(1, Math.min(8, upscale));
   }
 
   static String normalizeFilter(String filter) {

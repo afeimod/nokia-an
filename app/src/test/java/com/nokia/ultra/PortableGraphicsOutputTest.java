@@ -13,9 +13,9 @@ public final class PortableGraphicsOutputTest {
     assertArrayEquals(new int[]{1408,1664}, PortablePresentation.outputSize(352,416,4,4096));
   }
 
-  @Test public void backingBufferHonorsGpuAndFourMegapixelCaps() {
+  @Test public void backingBufferHonorsGpuAndEightMegapixelCaps() {
     int[] capped=PortablePresentation.outputSize(352,416,4,1024);
-    assertEquals(867,capped[0]);
+    assertEquals(866,capped[0]);
     assertEquals(1024,capped[1]);
     int[] fourMp=PortablePresentation.outputSize(2048,2048,4,8192);
     org.junit.Assert.assertTrue((long)fourMp[0]*fourMp[1]<=javax.microedition.lcdui.graphics.PresentationPolicy.MAX_INTERMEDIATE_PIXELS);

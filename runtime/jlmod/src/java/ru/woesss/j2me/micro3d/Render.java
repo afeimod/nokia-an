@@ -66,6 +66,9 @@ public class Render {
 	private final float[] MVP_TMP = new float[16];
 
 	private Graphics targetGraphics;
+	private Graphics.NativeRenderTarget nativeRenderTarget;
+	private int targetPpu = 1;
+	private int surfaceWidth, surfaceHeight;
 	private final Rect gClip = new Rect();
 	private final Rect clip = new Rect();
 	private boolean backCopied;
@@ -131,14 +134,19 @@ public class Render {
 
 	public synchronized void bind(Graphics graphics) {
 		this.targetGraphics = graphics;
-		Canvas canvas = graphics.getCanvas();
-		int width = canvas.getWidth();
-		int height = canvas.getHeight();
+		nativeRenderTarget = graphics.beginNativeRenderTarget();
+		try {
+		Canvas canvas = nativeRenderTarget.canvas;
+		int width = nativeRenderTarget.width;
+		int height = nativeRenderTarget.height;
+		targetPpu = nativeRenderTarget.pixelsPerUnit;
+		int physicalWidth = nativeRenderTarget.bitmap.getWidth();
+		int physicalHeight = nativeRenderTarget.bitmap.getHeight();
 		if (eglContext == null) {
 			init();
 		}
 		EGL10 egl = (EGL10) EGLContext.getEGL();
-		if (env.width != width || env.height != height) {
+		if (surfaceWidth != physicalWidth || surfaceHeight != physicalHeight) {
 
 			if (eglWindowSurface != null) {
 				releaseEglContext();
@@ -146,20 +154,22 @@ public class Render {
 			}
 
 			int[] surface_attribs = {
-					EGL10.EGL_WIDTH, width,
-					EGL10.EGL_HEIGHT, height,
+					EGL10.EGL_WIDTH, physicalWidth,
+					EGL10.EGL_HEIGHT, physicalHeight,
 					EGL10.EGL_NONE};
 			eglWindowSurface = egl.eglCreatePbufferSurface(eglDisplay, eglConfig, surface_attribs);
 			egl.eglMakeCurrent(eglDisplay, eglWindowSurface, eglWindowSurface, eglContext);
 
-			glViewport(0, 0, width, height);
+			glViewport(0, 0, physicalWidth, physicalHeight);
+			surfaceWidth = physicalWidth;
+			surfaceHeight = physicalHeight;
 			Program.create();
-			env.width = width;
-			env.height = height;
 			glClearColor(0, 0, 0, 1);
 			glClear(GL_COLOR_BUFFER_BIT);
 		}
 		egl.eglMakeCurrent(eglDisplay, eglWindowSurface, eglWindowSurface, eglContext);
+		env.width = width;
+		env.height = height;
 		Rect clip = this.clip;
 		canvas.getClipBounds(clip);
 		int l = clip.left;
@@ -171,22 +181,29 @@ public class Render {
 			glDisable(GL_SCISSOR_TEST);
 		} else {
 			glEnable(GL_SCISSOR_TEST);
-			glScissor(l, t, r - l, b - t);
+			applyScissor(clip);
 		}
 		glClear(GL_DEPTH_BUFFER_BIT);
 		backCopied = false;
 		egl.eglMakeCurrent(eglDisplay, EGL10.EGL_NO_SURFACE, EGL10.EGL_NO_SURFACE, EGL10.EGL_NO_CONTEXT);
+		} catch (RuntimeException | Error failure) {
+			nativeRenderTarget.close();
+			nativeRenderTarget = null;
+			targetGraphics = null;
+			throw failure;
+		}
 	}
 
 	public synchronized void bind(TextureImpl tex) {
 		targetTexture = tex;
+		targetPpu = 1;
 		int width = tex.getWidth();
 		int height = tex.getHeight();
 		if (eglContext == null) {
 			init();
 		}
 		EGL10 egl = (EGL10) EGLContext.getEGL();
-		if (env.width != width || env.height != height) {
+		if (surfaceWidth != width || surfaceHeight != height) {
 
 			if (eglWindowSurface != null) {
 				releaseEglContext();
@@ -201,11 +218,15 @@ public class Render {
 			egl.eglMakeCurrent(eglDisplay, eglWindowSurface, eglWindowSurface, eglContext);
 
 			glViewport(0, 0, width, height);
+			surfaceWidth = width;
+			surfaceHeight = height;
 			Program.create();
 			env.width = width;
 			env.height = height;
 		}
 		egl.eglMakeCurrent(eglDisplay, eglWindowSurface, eglWindowSurface, eglContext);
+		env.width = width;
+		env.height = height;
 		Rect clip = this.clip;
 		clip.set(0, 0, width, height);
 		int l = clip.left;
@@ -271,7 +292,7 @@ public class Render {
 			glActiveTexture(GL_TEXTURE1);
 			glBindTexture(GL_TEXTURE_2D, bgTextureId.get(0));
 		}
-		Bitmap targetImage = targetGraphics.getBitmap();
+		Bitmap targetImage = nativeRenderTarget.bitmap;
 		GLUtils.texImage2D(GL_TEXTURE_2D, 0, targetImage, 0);
 		checkGlError("texImage2D");
 
@@ -306,6 +327,7 @@ public class Render {
 		if (postCopy2D) {
 			targetImage.setHasAlpha(true);
 			Canvas canvas = new Canvas(targetImage);
+			canvas.scale(targetPpu, targetPpu);
 			canvas.clipRect(gClip);
 			canvas.drawColor(0, PorterDuff.Mode.SRC);
 			targetImage.setHasAlpha(false);
@@ -532,19 +554,25 @@ public class Render {
 
 	public synchronized void release() {
 		stack.clear();
-		bindEglContext();
-		if (targetTexture != null) {
-			glReadPixels(0, 0, 256, 256, GL_RGBA, GL_UNSIGNED_BYTE, targetTexture.image.getRaster());
-			targetTexture = null;
-		} else if (targetGraphics != null) {
-			if (postCopy2D) {
-				copy2d(false);
+		try {
+			bindEglContext();
+			if (targetTexture != null) {
+				glReadPixels(0, 0, 256, 256, GL_RGBA, GL_UNSIGNED_BYTE, targetTexture.image.getRaster());
+				targetTexture = null;
+			} else if (targetGraphics != null) {
+				if (postCopy2D) {
+					copy2d(false);
+				}
+				readGraphicsTarget(gClip);
+				targetGraphics = null;
 			}
-			Rect clip = this.gClip;
-			Utils.glReadPixels(clip.left, clip.top, clip.width(), clip.height(), targetGraphics.getBitmap());
-			targetGraphics = null;
+		} finally {
+			releaseEglContext();
+			if (nativeRenderTarget != null) {
+				nativeRenderTarget.close();
+				nativeRenderTarget = null;
+			}
 		}
-		releaseEglContext();
 	}
 
 	public synchronized void flush() {
@@ -764,6 +792,20 @@ public class Render {
 		}
 	}
 
+	private void applyScissor(Rect logicalClip) {
+		int[] rect = RenderScaleGeometry.scaleRect(logicalClip.left, logicalClip.top,
+				logicalClip.right, logicalClip.bottom, targetPpu);
+		glScissor(rect[0], rect[1], rect[2] - rect[0], rect[3] - rect[1]);
+	}
+
+	private void readGraphicsTarget(Rect logicalClip) {
+		int[] rect = RenderScaleGeometry.scaleRect(logicalClip.left, logicalClip.top,
+				logicalClip.right, logicalClip.bottom, targetPpu);
+		if (rect[2] > rect[0] && rect[3] > rect[1]) {
+			Utils.glReadPixels(rect[0], rect[1], rect[2] - rect[0], rect[3] - rect[1], nativeRenderTarget.bitmap);
+		}
+	}
+
 	private void updateClip() {
 		bindEglContext();
 		Rect clip = this.clip;
@@ -775,7 +817,7 @@ public class Render {
 			glDisable(GL_SCISSOR_TEST);
 		} else {
 			glEnable(GL_SCISSOR_TEST);
-			glScissor(l, t, r - l, b - t);
+			applyScissor(clip);
 		}
 		releaseEglContext();
 	}
@@ -1451,7 +1493,7 @@ public class Render {
 				glReadPixels(0, 0, 256, 256, GL_RGBA, GL_UNSIGNED_BYTE, targetTexture.image.getRaster());
 			} else if (targetGraphics != null) {
 				Rect clip = this.gClip;
-				Utils.glReadPixels(clip.left, clip.top, clip.width(), clip.height(), targetGraphics.getBitmap());
+				readGraphicsTarget(clip);
 			}
 		} finally {
 			stack.clear();

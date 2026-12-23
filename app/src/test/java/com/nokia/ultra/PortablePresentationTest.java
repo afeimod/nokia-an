@@ -6,7 +6,7 @@ import org.junit.Test;
 
 public class PortablePresentationTest {
   @Test public void selectedScaleChangesActualDestinationRaster() {
-    for (int scale = 1; scale <= 4; scale++) {
+    for (int scale = 1; scale <= 8; scale++) {
       assertArrayEquals(new int[]{240 * scale, 320 * scale}, PortablePresentation.size(240, 320, scale, 4096));
       assertArrayEquals(new int[]{256 * scale, 224 * scale}, PortablePresentation.size(256, 224, scale, 4096));
     }
@@ -23,11 +23,11 @@ public class PortablePresentationTest {
     assertTrue(capped[0] <= 1024 && capped[1] <= 1024);
   }
 
-  @Test public void capsTextureDimensionAndFourMegapixelBudget() {
-    int[] dimension = PortablePresentation.size(240, 320, 4, 1024);
+  @Test public void capsTextureDimensionAndEightMegapixelBudget() {
+    int[] dimension = PortablePresentation.size(240, 320, 8, 1024);
     assertArrayEquals(new int[]{768, 1024}, dimension);
     int[] budget = PortablePresentation.size(1024, 1024, 4, 8192);
-    assertArrayEquals(new int[]{2048, 2048}, budget);
+    assertArrayEquals(new int[]{2896, 2896}, budget);
     int[] large = PortablePresentation.size(Integer.MAX_VALUE, Integer.MAX_VALUE, 4, 4096);
     assertTrue((long) large[0] * large[1] <= PresentationPolicy.MAX_INTERMEDIATE_PIXELS);
     assertTrue(large[0] <= 4096 && large[1] <= 4096);
@@ -62,7 +62,7 @@ public class PortablePresentationTest {
   @Test public void rejectsInvalidPresentationDimensions() {
     try { PortablePresentation.size(0, 240, 2, 4096); fail(); }
     catch (IllegalArgumentException expected) { }
-    try { PortablePresentation.size(240, 320, 5, 4096); fail(); }
+    try { PortablePresentation.size(240, 320, 9, 4096); fail(); }
     catch (IllegalArgumentException expected) { }
   }
 }

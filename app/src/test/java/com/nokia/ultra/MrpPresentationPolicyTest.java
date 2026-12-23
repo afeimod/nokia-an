@@ -23,7 +23,7 @@ public class MrpPresentationPolicyTest {
   }
 
   @Test public void invalidFactorsRecoverToTwoTimesStorage() {
-    for (int value : new int[] {Integer.MIN_VALUE, -1, 0, 5, Integer.MAX_VALUE}) {
+    for (int value : new int[] {Integer.MIN_VALUE, -1, 0, 9, Integer.MAX_VALUE}) {
       MrpPresentationPolicy choice = new MrpPresentationPolicy("linear", value);
       assertEquals(2, choice.scale);
       assertEquals(480, choice.width);

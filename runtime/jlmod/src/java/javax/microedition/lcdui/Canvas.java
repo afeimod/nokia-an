@@ -28,7 +28,6 @@ import android.graphics.Paint;
 import android.graphics.PixelFormat;
 import android.graphics.Rect;
 import android.graphics.RectF;
-import android.opengl.GLSurfaceView;
 import android.opengl.GLU;
 import android.opengl.GLUtils;
 import android.os.Handler;
@@ -64,8 +63,6 @@ import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-import javax.microedition.khronos.egl.EGLConfig;
-import javax.microedition.khronos.opengles.GL10;
 import javax.microedition.lcdui.commands.AbstractSoftKeysBar;
 import javax.microedition.lcdui.event.CanvasEvent;
 import javax.microedition.lcdui.event.Event;
@@ -74,7 +71,7 @@ import javax.microedition.lcdui.event.PointerEvent;
 import javax.microedition.lcdui.event.RunnableEvent;
 import javax.microedition.lcdui.graphics.CanvasView;
 import javax.microedition.lcdui.graphics.CanvasWrapper;
-import javax.microedition.lcdui.graphics.GlesView;
+import javax.microedition.lcdui.graphics.TextureEglView;
 import javax.microedition.lcdui.graphics.LcdColorMatrix;
 import javax.microedition.lcdui.graphics.ShaderProgram;
 import javax.microedition.lcdui.graphics.PresentationPolicy;
@@ -165,12 +162,13 @@ public abstract class Canvas extends Displayable {
 	protected int width, height;
 	protected int maxHeight;
 	private LinearLayout layout;
-	private volatile SurfaceView innerView;
+	private volatile View innerView;
 	// UI-thread owned. The Surface buffer can be physical-sized while the View stays logical.
 	private int fixedSurfaceWidth, fixedSurfaceHeight;
 	private volatile Surface surface;
 	private volatile long surfaceGeneration;
-	private GLRenderer renderer;
+	private volatile GLRenderer renderer;
+	private TextureEglView textureEglView;
 	private int displayWidth;
 	private int displayHeight;
 	private boolean fullscreen;
@@ -409,25 +407,10 @@ public abstract class Canvas extends Displayable {
 		});
 	}
 
-	/** UI thread only: Surface pixels are independent of View/layout/input coordinates. */
+	/** Texture output is composed by Android in View-local bounds, so no buffer resize is needed. */
 	private void updatePresentationSurfaceSize() {
-		if (!(innerView instanceof GLSurfaceView)) return;
-		if (!hostViewportOverride) {
-			if (fixedSurfaceWidth != 0 || fixedSurfaceHeight != 0) {
-				fixedSurfaceWidth = fixedSurfaceHeight = 0;
-				innerView.getHolder().setSizeFromLayout();
-			}
-			return;
-		}
-		int localWidth = innerView.getWidth(), localHeight = innerView.getHeight();
-		if (localWidth <= 0 || localHeight <= 0) return;
-		float[] scale = hostPresentationPixelScale;
-		int physicalWidth = Math.max(1, Math.round(localWidth * scale[0]));
-		int physicalHeight = Math.max(1, Math.round(localHeight * scale[1]));
-		if (physicalWidth == fixedSurfaceWidth && physicalHeight == fixedSurfaceHeight) return;
-		fixedSurfaceWidth = physicalWidth;
-		fixedSurfaceHeight = physicalHeight;
-		innerView.getHolder().setFixedSize(physicalWidth, physicalHeight);
+		// A TextureView's EGL window follows its local bounds. Ancestor transforms are applied
+		// by Android after composition and must never be copied into the guest buffer size.
 	}
 
 	/** Set before launching a MIDlet; never sleeps on its update/repaint thread. */
@@ -565,10 +548,12 @@ public abstract class Canvas extends Displayable {
 					}
 				}
 			} else {
-				bitmap = Bitmap.createBitmap(onWidth, onHeight, Bitmap.Config.ARGB_8888);
-				canvasWrapper.bind(new android.graphics.Canvas(bitmap));
+				int captureWidth = Math.max(1, onWidth), captureHeight = Math.max(1, onHeight);
+				bitmap = Bitmap.createBitmap(captureWidth, captureHeight, Bitmap.Config.ARGB_8888);
+				CanvasWrapper capture = new CanvasWrapper(presentationBitmapFilter());
+				capture.bind(new android.graphics.Canvas(bitmap));
 				synchronized (bufferLock) {
-					canvasWrapper.drawImage(offscreenCopy, new RectF(0, 0, onWidth, onHeight));
+					capture.drawImage(offscreenCopy, new RectF(0, 0, captureWidth, captureHeight));
 				}
 			}
 			emitter.onSuccess(bitmap);
@@ -957,13 +942,33 @@ public abstract class Canvas extends Displayable {
 			layout = (LinearLayout) super.getDisplayableView();
 			MicroActivity activity = ContextHolder.getActivity();
 			if (renderer != null) {
-				// GLSurfaceView owns EGL teardown. Queued resource deletion can outlive
-				// this Surface and run after a replacement context has created new names.
-				GlesView glesView = new GlesView(activity);
-				glesView.setRenderer(renderer);
-				glesView.setRenderMode(GLSurfaceView.RENDERMODE_WHEN_DIRTY);
-				renderer.setView(glesView);
-				innerView = glesView;
+				// Each adapter owns its GL state; old asynchronous teardown cannot touch the new context.
+				renderer = new GLRenderer();
+				updateSize();
+				TextureEglView[] viewRef = new TextureEglView[1];
+				TextureEglView view = new TextureEglView(activity, new TextureEglView.Listener() {
+					@Override public void onSurfaceCreated(Surface output) {
+						presentationHandler.post(() -> {
+							TextureEglView source = viewRef[0];
+							if (source == null || innerView != source || !source.ownsSurface(output)) return;
+							ViewCallbacks callbacks = viewCallbacks;
+							if (callbacks != null && callbacks.mView == source) callbacks.surfaceCreated(output);
+						});
+					}
+					@Override public void onSurfaceDestroyed(Surface output) {
+						presentationHandler.post(() -> {
+							TextureEglView source = viewRef[0];
+							if (source == null || innerView != source || textureEglView != source) return;
+							ViewCallbacks callbacks = viewCallbacks;
+							if (callbacks != null && callbacks.mView == source && surface == output) callbacks.surfaceDestroyed();
+						});
+					}
+				});
+				viewRef[0] = view;
+				textureEglView = view;
+				view.setRenderer(renderer);
+				renderer.setView(view);
+				innerView = view;
 			} else {
 				CanvasView canvasView = new CanvasView(this, activity);
 				if (settings.graphicsMode == 2) {
@@ -977,12 +982,13 @@ public abstract class Canvas extends Displayable {
 			innerView.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob) -> {
 				if (l != ol || t != ot || r != or || b != ob) {
 					cancelPointerInput();
-					if (renderer != null) callback.updateDisplaySize(r - l, b - t);
+					if (renderer != null || hostViewportOverride && settings.graphicsMode == 2)
+						callback.updateDisplaySize(r - l, b - t);
 					refreshControlLayout();
 				}
 				updatePresentationSurfaceSize();
 			});
-			innerView.getHolder().addCallback(callback);
+			if (renderer == null) ((SurfaceView) innerView).getHolder().addCallback(callback);
 			innerView.setOnTouchListener(callback);
 			innerView.setOnKeyListener(callback);
 			innerView.setFocusableInTouchMode(true);
@@ -1017,10 +1023,17 @@ public abstract class Canvas extends Displayable {
 			presentationLimiter.reset();
 		}
 		cancelPointerInput();
+		ViewCallbacks callbacks = viewCallbacks;
+		if (callbacks != null) callbacks.surfaceDestroyed();
 		viewCallbacks = null;
 		super.clearDisplayableView();
-		layout = null;
+		TextureEglView oldTextureView = textureEglView;
+		textureEglView = null;
 		innerView = null;
+		surface = null;
+		surfaceGeneration++;
+		if (oldTextureView != null) oldTextureView.release();
+		layout = null;
 		fixedSurfaceWidth = fixedSurfaceHeight = 0;
 	}
 
@@ -1132,7 +1145,7 @@ public abstract class Canvas extends Displayable {
 			return true;
 		}
 		Surface surface = this.surface;
-		SurfaceView view = innerView;
+		SurfaceView view = innerView instanceof SurfaceView ? (SurfaceView) innerView : null;
 		long generation = surfaceGeneration;
 		if (surface == null || !surface.isValid()) return true;
 		// Serialize native Surface calls without holding the UI lifecycle lock.
@@ -1246,10 +1259,10 @@ public abstract class Canvas extends Displayable {
 		keyReleased(keyCode);
 	}
 
-	private class GLRenderer implements GLSurfaceView.Renderer {
+	private class GLRenderer implements TextureEglView.ReleasableRenderer {
 		private final FloatBuffer vbo = ByteBuffer.allocateDirect(8 * 2 * 4)
 				.order(ByteOrder.nativeOrder()).asFloatBuffer();
-		private GLSurfaceView mView;
+		private TextureEglView mView;
 		private final int[] bgTextureId = new int[1];
 		private ShaderProgram program;
 		private PresentationPostProcessor postProcessor;
@@ -1258,9 +1271,10 @@ public abstract class Canvas extends Displayable {
 		private boolean contextReady;
 		private int viewportWidth, viewportHeight;
 		private int sourceTextureWidth, sourceTextureHeight;
+		private final float[] renderedQuad = new float[4];
 
 		@Override
-		public void onSurfaceCreated(GL10 gl, EGLConfig config) {
+		public void onSurfaceCreated() {
 			// A new EGL context invalidates every old name. Do not delete stale names
 			// in the new context, where the same integers may already refer to new objects.
 			postProcessor = null;
@@ -1305,7 +1319,7 @@ public abstract class Canvas extends Displayable {
 		}
 
 		@Override
-		public void onSurfaceChanged(GL10 gl, int width, int height) {
+		public void onSurfaceChanged(int width, int height) {
 			viewportWidth = width; viewportHeight = height;
 			glViewport(0, 0, width, height);
 			SkinLayer skinLayer = SkinLayer.getInstance();
@@ -1317,11 +1331,11 @@ public abstract class Canvas extends Displayable {
 		}
 
 		@Override
-		public void onDrawFrame(GL10 gl) {
+		public void onDrawFrame() {
 			if (!contextReady || viewportWidth <= 0 || viewportHeight <= 0) return;
 			updatePresentationResources();
-			LcdColorMatrix lcdMatrix = getHostLcdColorTransform();
-			int background = lcdMatrix.transformArgb(settings.screenBackgroundColor | Color.BLACK);
+			LcdColorMatrix lcdMatrix = LcdColorMatrix.IDENTITY;
+			int background = settings.screenBackgroundColor | Color.BLACK;
 			glClearColor((background >> 16 & 255) / 255f, (background >> 8 & 255) / 255f,
 					(background & 255) / 255f, (background >>> 24) / 255f);
 			glBindFramebuffer(GL_FRAMEBUFFER, 0);
@@ -1355,6 +1369,8 @@ public abstract class Canvas extends Displayable {
 				// the complete 16-float quad with a normalized position and limit.
 				vbo.position(0);
 				vbo.limit(16);
+				renderedQuad[0] = vbo.get(0); renderedQuad[1] = vbo.get(1);
+				renderedQuad[2] = vbo.get(12); renderedQuad[3] = vbo.get(13);
 				if (postProcessor != null) {
 					// The EGL output buffer is physical-sized independently of the logical View.
 					postProcessor.setDisplayPixelScale(1f, 1f);
@@ -1411,39 +1427,46 @@ public abstract class Canvas extends Displayable {
 		}
 
 		public void requestRender() {
-			mView.requestRender();
+			TextureEglView view = mView;
+			if (view != null) view.requestRender();
 		}
 
-		public void setView(GLSurfaceView mView) {
+		public void setView(TextureEglView mView) {
 			this.mView = mView;
 		}
 
-		public void stop() {
-			// onPause waits for EGL teardown, which frees all context-owned resources.
-			// Never enqueue deletion across a Surface/context boundary: object names can
-			// be reused by the next context before that callback is consumed.
-			mView.onPause();
-		}
+		public void stop() { mView.onPause(); }
 
-		public void start() {
-			mView.onResume();
+		public void start() { mView.onResume(); }
+
+		@Override public void onSurfaceDestroyed() {
+			// This EGL context is about to be destroyed; its GL names are invalid afterward.
+			postProcessor = null;
+			program = null;
+			bgTextureId[0] = 0;
+			contextReady = false;
 		}
 
 		private Single<Bitmap> takeScreenShot() {
 			int[] cropSize = new int[2];
 			return Single.<int[]>create(emitter -> {
-						mView.requestRender();
-						mView.queueEvent(() -> {
+						TextureEglView view = mView;
+						if (view == null) { emitter.onError(new IllegalStateException("No GL presentation view")); return; }
+						view.captureFrame(() -> {
+							if (emitter.isDisposed()) return;
 							try {
-								if (viewportWidth <= 0 || viewportHeight <= 0 || displayWidth <= 0 || displayHeight <= 0)
+								if (viewportWidth <= 0 || viewportHeight <= 0)
 									throw new IllegalStateException("No GL presentation surface");
-								float sx = (float) viewportWidth / displayWidth;
-								float sy = (float) viewportHeight / displayHeight;
-								int cropWidth = Math.max(1, Math.min(viewportWidth, Math.round(onWidth * sx)));
-								int cropHeight = Math.max(1, Math.min(viewportHeight, Math.round(onHeight * sy)));
-								int x = Math.max(0, Math.min(viewportWidth - cropWidth, Math.round(onX * sx)));
-								int y = Math.max(0, Math.min(viewportHeight - cropHeight,
-										viewportHeight - Math.round((onY + onHeight) * sy)));
+								float left = Math.min(renderedQuad[0], renderedQuad[2]);
+								float right = Math.max(renderedQuad[0], renderedQuad[2]);
+								float top = Math.max(renderedQuad[1], renderedQuad[3]);
+								float bottom = Math.min(renderedQuad[1], renderedQuad[3]);
+								int x = Math.max(0, Math.min(viewportWidth - 1, Math.round((left + 1f) * .5f * viewportWidth)));
+								int y = Math.max(0, Math.min(viewportHeight - 1, Math.round((1f - top) * .5f * viewportHeight)));
+								int cropWidth = Math.max(1, Math.min(viewportWidth - x,
+										Math.round((right - left) * .5f * viewportWidth)));
+								int cropHeight = Math.max(1, Math.min(viewportHeight - y,
+										Math.round((top - bottom) * .5f * viewportHeight)));
 								cropSize[0] = cropWidth; cropSize[1] = cropHeight;
 								IntBuffer buf = IntBuffer.allocate(cropWidth * cropHeight);
 								glReadPixels(x, y, cropWidth, cropHeight, GL_RGBA, GL_UNSIGNED_BYTE, buf);
@@ -1456,7 +1479,7 @@ public abstract class Canvas extends Displayable {
 							} catch (Throwable e) {
 								emitter.onError(e);
 							}
-						});
+						}, error -> emitter.tryOnError(error));
 					}).timeout(3, TimeUnit.SECONDS)
 					.subscribeOn(Schedulers.computation())
 					.observeOn(Schedulers.computation())
@@ -1640,10 +1663,10 @@ public abstract class Canvas extends Displayable {
 		@Override
 		public void surfaceChanged(@NonNull SurfaceHolder holder, int format, int newWidth, int newHeight) {
 			if (mView != innerView) return;
-			// Fixed GL buffers report physical pixels here. Guest dimensions, softbar and
-			// pointer mapping must continue to use the local View size. The GLRenderer's
-			// separate callback retains newWidth/newHeight for its actual pixel viewport.
-			if (renderer != null) {
+			// GL buffers may have physical-pixel dimensions. Inline mode 2 draws into the
+			// View's Canvas, which also uses local coordinates even when the host rotates
+			// or scales its SurfaceView. Never use the Surface extent to size that drawing.
+			if (renderer != null || hostViewportOverride && settings.graphicsMode == 2) {
 				updateDisplaySize(mView.getWidth(), mView.getHeight());
 			} else {
 				updateDisplaySize(newWidth, newHeight);
@@ -1675,14 +1698,23 @@ public abstract class Canvas extends Displayable {
 			}
 		}
 
-		@Override
 		public void surfaceCreated(@NonNull SurfaceHolder holder) {
-			if (mView != innerView) return;
-			if (renderer != null) {
-				renderer.start();
+			if (mView != innerView || renderer != null) return;
+			onSurfaceAvailable(holder.getSurface());
+		}
+
+		void surfaceCreated(Surface output) {
+			if (mView != innerView || renderer == null) return;
+			onSurfaceAvailable(output);
+		}
+
+		private void onSurfaceAvailable(Surface output) {
+			if (mView != innerView || output == null || !output.isValid()) return;
+			if (renderer != null) renderer.start();
+			synchronized (surfaceLock) {
+				surfaceGeneration++;
+				surface = output;
 			}
-			surfaceGeneration++;
-			surface = holder.getSurface();
 			requestSourceFramePresentation();
 			Display.postEvent(CanvasEvent.getInstance(Canvas.this, CanvasEvent.SHOW_NOTIFY));
 			repaintInternal();
@@ -1693,20 +1725,19 @@ public abstract class Canvas extends Displayable {
 			overlayView.addLayer(softBar, 0);
 			overlayView.setVisibility(true);
 			overlay = ContextHolder.getVk();
-			if (overlay != null) {
-				overlay.setTarget(Canvas.this);
-			}
+			if (overlay != null) overlay.setTarget(Canvas.this);
 			refreshControlLayout();
 		}
 
 		@Override
 		public void surfaceDestroyed(@NonNull SurfaceHolder holder) {
-			// A detached old View must not pause or clear its replacement's renderer.
-			if (mView != innerView) return;
+			if (renderer == null) surfaceDestroyed();
+		}
+
+		void surfaceDestroyed() {
+			if (mView != innerView || surface == null) return;
 			cancelPointerInput();
-			if (renderer != null) {
-				renderer.stop();
-			}
+			if (renderer != null) renderer.stop();
 			synchronized (surfaceLock) {
 				surfaceGeneration++;
 				surface = null;
@@ -1726,17 +1757,16 @@ public abstract class Canvas extends Displayable {
 				overlay = null;
 			}
 		}
-
 	}
-
-	/** Re-present offscreenCopy without waiting for guest paint or input callbacks. */
 	private void requestSourceFramePresentation() {
-		SurfaceView view = innerView;
+		View view = innerView;
 		if (view == null) return;
 		if (renderer != null || settings.graphicsMode == 2) {
 			flushToScreen();
 			return;
 		}
+		if (!(view instanceof SurfaceView)) return;
+		SurfaceView softwareView = (SurfaceView) view;
 		Surface target = surface;
 		long generation = surfaceGeneration;
 		if (target == null || !target.isValid()) return;
@@ -1746,16 +1776,12 @@ public abstract class Canvas extends Displayable {
 		Schedulers.io().scheduleDirect(() -> {
 			sourceFrameRequested = false;
 			try {
-				if (innerView == view && surface == target && surfaceGeneration == generation) {
+				if (innerView == softwareView && surface == target && surfaceGeneration == generation)
 					repaintScreen();
-				}
 			} finally {
 				sourceFramePending.set(false);
-				// A replacement may arrive while the old native Surface call is pending.
-				// Retry its latest source instead of losing the coalesced restore request.
-				if (sourceFrameRequested || innerView != view || surface != target || surfaceGeneration != generation) {
+				if (sourceFrameRequested || innerView != softwareView || surface != target || surfaceGeneration != generation)
 					requestSourceFramePresentation();
-				}
 			}
 		});
 	}

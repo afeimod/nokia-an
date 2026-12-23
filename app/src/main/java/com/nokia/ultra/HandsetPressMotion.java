@@ -34,8 +34,8 @@ public final class HandsetPressMotion {
    */
   public static float[] rockerCorners(float[] bounds, String direction, float amount) {
     float[] result = corners(bounds);
-    int dx = "LEFT".equals(direction) ? -1 : "RIGHT".equals(direction) ? 1 : 0;
-    int dy = "UP".equals(direction) ? -1 : "DOWN".equals(direction) ? 1 : 0;
+    int dx = "LEFT".equals(direction) ? 1 : "RIGHT".equals(direction) ? -1 : 0;
+    int dy = "UP".equals(direction) ? 1 : "DOWN".equals(direction) ? -1 : 0;
     if (dx == 0 && dy == 0) return result;
     float strength = clamp(amount);
     float cx = (bounds[0] + bounds[2]) * .5f;
@@ -51,6 +51,18 @@ public final class HandsetPressMotion {
       result[i * 2 + 1] = cy + (result[i * 2 + 1] - cy) - ny * inset + dy * shift;
     }
     return result;
+  }
+
+  /** Inset and lower the key face while keeping the original body outline as its bevel. */
+  public static float[] faceBounds(float[] bounds, float amount) {
+    requireBounds(bounds);
+    float strength = clamp(amount);
+    float inset = Math.min(bounds[2] - bounds[0], bounds[3] - bounds[1]) * .055f * strength;
+    float drop = Math.min(bounds[2] - bounds[0], bounds[3] - bounds[1]) * .035f * strength;
+    float left = bounds[0] + inset, top = bounds[1] + inset + drop;
+    float right = bounds[2] - inset, bottom = bounds[3] - inset + drop;
+    if (right - left < 1 || bottom - top < 1) return bounds.clone();
+    return new float[] {left, top, right, bottom};
   }
 
   private static float clamp(float value) {

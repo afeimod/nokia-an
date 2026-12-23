@@ -5,7 +5,7 @@ import org.junit.Test;
 
 public class LcdAppearancePolicyTest {
   @Test public void oldAppearanceIsDefault() {
-    assertEquals(12, LcdAppearancePolicy.DEFAULT_RADIUS);
+    assertEquals(5, LcdAppearancePolicy.DEFAULT_RADIUS);
   }
   @Test public void corruptPreferencesAreClamped() {
     assertEquals(0, LcdAppearancePolicy.normalizeRadius(Integer.MIN_VALUE));

@@ -1,0 +1,28 @@
+{
+  "source": "nokia-700.zip",
+  "bytes": 152046751,
+  "sha256": "8e8e75250ff6ed45b576841e4541d1e07ff30bac6337b04e4f84165fa31c2b73",
+  "partBytes": 47185920,
+  "parts": [
+    {
+      "name": "nokia-700.zip.000",
+      "bytes": 47185920,
+      "sha256": "29264cb256c3b4478f8a626cea2dc1377ee2a61193182f488175dfd2d50e39e2"
+    },
+    {
+      "name": "nokia-700.zip.001",
+      "bytes": 47185920,
+      "sha256": "a120c648c08f179a14ecc9fb4558311278041dd43e848b5f11f55384c49b1676"
+    },
+    {
+      "name": "nokia-700.zip.002",
+      "bytes": 47185920,
+      "sha256": "1819574fafc51fa35c91170fd4f7e609a1b6f3250843fc52db991a60f1cd83b9"
+    },
+    {
+      "name": "nokia-700.zip.003",
+      "bytes": 10488991,
+      "sha256": "b1197accadb869cf82ca78e80a515af3c4a58096fe8ed4b6e2bb2de2b67518a6"
+    }
+  ]
+}

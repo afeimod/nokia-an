@@ -8,9 +8,19 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.HashSet;
 import java.util.Set;
+import org.junit.Rule;
 import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
 
 public final class EkaRuntimeTest {
+  @Rule public TemporaryFolder temporary = new TemporaryFolder();
+
+  @Test public void e71UsesTheDedicatedE72iFirmwareProfile() {
+    assertEquals("rm-530", EkaRuntime.Profile.NOKIA_E72I.firmwareCode);
+    assertEquals("Nokia E72i · 用户固件", EkaRuntime.Profile.NOKIA_E72I.title);
+    assertTrue(EkaRuntime.Profile.NOKIA_E72I.isolatedDrives);
+  }
+
   @Test
   public void migratesOldLanguageToChineseOnceAndPreservesOtherConfiguration() throws Exception {
     String oldConfig =
@@ -133,6 +143,78 @@ public final class EkaRuntimeTest {
     assertTrue(apps.delete());
     assertTrue(apps.getParentFile().delete());
     assertTrue(root.delete());
+  }
+
+  @Test
+  public void registrationPathsResolveUppercaseRomAndRejectLinks() throws Exception {
+    File root = java.nio.file.Files.createTempDirectory("rm670-registration").toFile();
+    File apps = new File(root, "PRIVATE/10003A3F/IMPORT/APPS");
+    assertTrue(apps.mkdirs());
+    assertEquals(apps, EkaRuntime.registrationPath(root, "private", "10003a3f", "import", "apps"));
+    File alias = new File(root, "alias");
+    java.nio.file.Files.createSymbolicLink(alias.toPath(), apps.toPath());
+    try {
+      EkaRuntime.registrationPath(root, "alias");
+      fail("Followed a linked registration directory");
+    } catch (IOException expected) { }
+    assertTrue(alias.delete());
+    assertTrue(apps.delete());
+    assertTrue(apps.getParentFile().delete());
+    assertTrue(apps.getParentFile().getParentFile().delete());
+    assertTrue(apps.getParentFile().getParentFile().getParentFile().delete());
+    assertTrue(root.delete());
+  }
+
+  @Test
+  public void nokia700NamesPreserveChineseAndTranslateActualRomUids() {
+    assertEquals("日历", Nokia700AppNames.title(0x10005901L, "Calendar"));
+    assertEquals("固件中文名称", Nokia700AppNames.title(0x10005901L, "固件中文名称"));
+    assertEquals("系统应用 DEADBEEF", Nokia700AppNames.title(0xdeadbeef, "InternalApp"));
+    assertEquals("割绳子（Cut the Rope）", Nokia700AppNames.title(0x2005e857L, "Cut the rope"));
+    assertFalse(InstalledGameFiles.isInstalledGame("system:268458241"));
+  }
+
+  @Test
+  public void registrationPathsRejectAliasesAtEveryGuestComponent() throws Exception {
+    File root = temporary.newFolder("registration-links");
+    File apps = new File(root, "PRIVATE/10003A3F/IMPORT/APPS");
+    assertTrue(apps.mkdirs());
+    File target = temporary.newFolder("registration-target");
+    File linkedImport = new File(apps.getParentFile().getParentFile(), "linked-import");
+    java.nio.file.Files.createSymbolicLink(linkedImport.toPath(), target.toPath());
+    assertRegistrationPathRejected(root, "private", "10003a3f", "linked-import", "apps");
+    // A link back inside the root remains a link and must not silently become trusted.
+    File insideAlias = new File(apps.getParentFile().getParentFile(), "inside");
+    java.nio.file.Files.createSymbolicLink(insideAlias.toPath(), apps.getParentFile().toPath());
+    assertRegistrationPathRejected(root, "private", "10003a3f", "inside", "apps");
+    File rootAlias = new File(temporary.getRoot(), "selected-registration-root");
+    java.nio.file.Files.createSymbolicLink(rootAlias.toPath(), root.toPath());
+    assertRegistrationPathRejected(rootAlias, "private");
+  }
+
+  @Test
+  public void registrationPathsRejectAmbiguousCaseEvenWithAnExactMatch() throws Exception {
+    File root = temporary.newFolder("registration-case");
+    assertTrue(new File(root, "PRIVATE").mkdir());
+    assertTrue(new File(root, "private").mkdir());
+    assertRegistrationPathRejected(root, "private");
+    assertRegistrationPathRejected(root, "PRIVATE");
+    assertRegistrationPathRejected(root, "pRiVaTe");
+  }
+
+  @Test
+  public void missingRegistrationDirectoriesRemainSafeAbsentPaths() throws Exception {
+    File root = temporary.newFolder("registration-absent");
+    File expected = new File(root, "private/10003a3f/apps");
+    assertEquals(expected, EkaRuntime.registrationPath(root, "private", "10003a3f", "apps"));
+    assertFalse(expected.exists());
+  }
+
+  private static void assertRegistrationPathRejected(File root, String... segments) throws Exception {
+    try {
+      EkaRuntime.registrationPath(root, segments);
+      fail("Accepted unsafe or ambiguous registration path: " + root);
+    } catch (IOException expected) { }
   }
 
   private static void assertZipRejected(String name) throws Exception {

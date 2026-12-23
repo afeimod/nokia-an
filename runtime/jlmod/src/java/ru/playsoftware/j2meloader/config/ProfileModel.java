@@ -46,6 +46,10 @@ public class ProfileModel {
 	@SerializedName("ScreenHeight")
 	public int screenHeight;
 
+	/** Inline-only, per-MIDlet opt-in; legacy unmarked dimensions must not become custom. */
+	@SerializedName("InlineCanvasResolution")
+	public MidletResolutionPolicy.CustomSize inlineCanvasResolution;
+
 	@SerializedName("ScreenBackgroundColor")
 	public int screenBackgroundColor;
 

@@ -8,6 +8,18 @@ public class HandsetPressMotionTest {
   private static final float EPSILON = .001f;
 
   @Test
+  public void pressedKeyFaceStaysInsetAndMovesDownInsideItsPhysicalBounds() {
+    float[] bounds = {90, 337, 720, 1280};
+    assertArrayEquals(bounds, HandsetPressMotion.faceBounds(bounds, 0), 0f);
+    float[] face = HandsetPressMotion.faceBounds(bounds, 1);
+    assertTrue(face[0] > bounds[0]);
+    assertTrue(face[1] > bounds[1]);
+    assertTrue(face[2] < bounds[2]);
+    assertTrue(face[3] < bounds[3] + (bounds[2] - bounds[0]) * .04f);
+    assertTrue(face[3] > bounds[3] - (bounds[2] - bounds[0]) * .06f);
+  }
+
+  @Test
   public void pressAndReleaseAreBoundedMonotonicAndReachExactRest() {
     assertEquals(0, HandsetPressMotion.pressAmount(-1), 0);
     assertEquals(1, HandsetPressMotion.releaseAmount(-1), 0);
@@ -68,6 +80,20 @@ public class HandsetPressMotionTest {
         assertEquals(y, actual[target * 2 + 1], EPSILON);
       }
     }
+  }
+
+  @Test
+  public void e71PhysicalDirectionMotionMovesOppositeThePressedEdge() {
+    float[] bounds = {0, 0, 200, 200};
+    float[] up = HandsetPressMotion.rockerCorners(bounds, "UP", 1);
+    float[] down = HandsetPressMotion.rockerCorners(bounds, "DOWN", 1);
+    float[] left = HandsetPressMotion.rockerCorners(bounds, "LEFT", 1);
+    float[] right = HandsetPressMotion.rockerCorners(bounds, "RIGHT", 1);
+    // For UP, the bottom edge depresses; LEFT depresses its right edge, etc.
+    assertTrue((up[5] + up[7]) > 390f);
+    assertTrue((down[1] + down[3]) < 10f);
+    assertTrue((left[2] + left[4]) > 390f);
+    assertTrue((right[0] + right[6]) < 10f);
   }
 
   @Test

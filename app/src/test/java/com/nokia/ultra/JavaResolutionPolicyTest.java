@@ -56,6 +56,71 @@ public final class JavaResolutionPolicyTest {
     assertEquals(1, JavaResolutionPolicy.selectionIndex(128, 160));
   }
 
+  @Test public void automaticJavaOrientationFollowsDetectedCanvasAspect() {
+    for (String mode : new String[] {"auto", null, "unknown"}) {
+      for (String lcd : new String[] {"portrait", "landscape", "landscape-reverse"}) {
+        assertEquals("landscape MIDlet must rotate host LCD regardless of LCD default", 90,
+            JavaResolutionPolicy.hostRotation(mode, lcd, 0, 320, 240));
+        assertEquals("portrait MIDlet must use portrait host orientation", 0,
+            JavaResolutionPolicy.hostRotation(mode, lcd, 90, 240, 320));
+      }
+      assertEquals("square size has no orientation evidence", 270,
+          JavaResolutionPolicy.hostRotation(mode, "landscape-reverse", 90, 320, 320));
+      assertEquals("unknown resolution falls back to LCD policy", 90,
+          JavaResolutionPolicy.hostRotation(mode, "landscape", 0, 0, 0));
+    }
+  }
+
+  @Test public void explicitMidletOrientationWinsInAutoButNotOverUserMode() {
+    assertEquals(90, JavaResolutionPolicy.hostRotation("auto", "portrait", 0,
+        "landscape", 240, 320));
+    assertEquals(0, JavaResolutionPolicy.hostRotation("auto", "landscape", 0,
+        "portrait", 320, 240));
+    assertEquals(270, JavaResolutionPolicy.hostRotation("landscape-reverse", "portrait", 0,
+        "landscape", 240, 320));
+    assertEquals(90, JavaResolutionPolicy.hostRotation("auto", "portrait", 0,
+        "unknown", 320, 240));
+    assertEquals(270, JavaResolutionPolicy.hostRotation("auto", "landscape-reverse", 90,
+        "", 320, 320));
+  }
+  @Test public void explicitJavaOrientationOverridesDetectedAspect() {
+    for (String lcd : new String[] {"auto", "portrait", "landscape", "landscape-reverse"}) {
+      for (int sensor : new int[] {0, 90, 180, 270}) {
+        assertEquals(0, JavaResolutionPolicy.hostRotation("portrait", lcd, sensor, 320, 240));
+        assertEquals(90, JavaResolutionPolicy.hostRotation("landscape", lcd, sensor, 240, 320));
+        assertEquals(270, JavaResolutionPolicy.hostRotation("landscape-reverse", lcd, sensor, 240, 320));
+        assertEquals((360 - sensor) % 360,
+            JavaResolutionPolicy.hostRotation("sensor", lcd, sensor, 320, 240));
+      }
+    }
+    assertEquals(4, JavaResolutionPolicy.selectionIndex(240, 320));
+    assertEquals(5, JavaResolutionPolicy.selectionIndex(320, 240));
+  }
+
+  @Test public void gameDimensionsNeverTransposeWhenChoosingHostRotation() {
+    int[][] sizes = {{240, 320}, {320, 240}, {352, 416}, {640, 360}};
+    for (int[] size : sizes) {
+      int width = size[0], height = size[1];
+      JavaResolutionPolicy.hostRotation("auto", "portrait", 0, width, height);
+      assertEquals(width, size[0]);
+      assertEquals(height, size[1]);
+    }
+  }
+
+  @Test public void legacyHostOnlyPolicyStillFollowsLcdWhenNoCanvasSizeIsProvided() {
+    for (String mode : new String[] {"auto", null, "unknown"}) {
+      for (int sensor : new int[] {0, 90, 180, 270}) {
+        assertEquals(0, JavaResolutionPolicy.hostRotation(mode, "portrait", sensor));
+        assertEquals(90, JavaResolutionPolicy.hostRotation(mode, "landscape", sensor));
+        assertEquals(270, JavaResolutionPolicy.hostRotation(mode, "landscape-reverse", sensor));
+        assertEquals((360 - sensor) % 360,
+            JavaResolutionPolicy.hostRotation(mode, "auto", sensor));
+        assertTrue(JavaResolutionPolicy.usesSensor(mode, "auto"));
+        assertFalse(JavaResolutionPolicy.usesSensor(mode, "portrait"));
+      }
+    }
+  }
+
   private static void assertInvalid(String input) {
     try {
       JavaResolutionPolicy.parseDimension(input);

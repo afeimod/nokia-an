@@ -20,7 +20,7 @@ using eka2l1::android::emulator;
 using eka2l1::epoc::screen;
 
 constexpr int kMinRenderScale = 1;
-constexpr int kMaxRenderScale = 4;
+constexpr int kMaxRenderScale = 8;
 
 std::atomic<int> requested_render_scale{kMinRenderScale};
 std::mutex callback_registration_mutex;

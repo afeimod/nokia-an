@@ -47,6 +47,7 @@ public class Image {
 	private boolean legacyBitmapAccess;
 	private String renderScaleFallbackReason;
 	private boolean legacySourceContent;
+	private int nativeRenderPins;
 	private final Set<Graphics> graphicsRefs = Collections.newSetFromMap(new WeakHashMap<Graphics, Boolean>());
 
 	public Image(Bitmap bitmap, boolean mutable) {
@@ -66,9 +67,10 @@ public class Image {
 		bounds = new Rect(0, 0, logicalWidth, logicalHeight);
 	}
 
-	/** Legacy direct-pixel access pins this target to 1x, including while native 3D owns it. */
+	/** Legacy direct-pixel access pins this target to 1x. It is unavailable while a native renderer owns it. */
 	public Bitmap getBitmap() {
 		synchronized (RENDER_LOCK) {
+			if (nativeRenderPins != 0) throw new IllegalStateException("Image is bound as a native render target");
 			legacyBitmapAccess = true;
 			renderScaleFallbackReason = "legacy-bitmap-access";
 			if (pixelsPerUnit > 1) replaceBacking(1);
@@ -89,10 +91,24 @@ public class Image {
 		if (source.legacyBitmapAccess || source.legacySourceContent) legacySourceContent = true;
 	}
 
+	void pinNativeRenderTarget() {
+		synchronized (RENDER_LOCK) {
+			ensureRenderScale();
+			nativeRenderPins++;
+		}
+	}
+
+	void unpinNativeRenderTarget() {
+		synchronized (RENDER_LOCK) {
+			if (nativeRenderPins <= 0) throw new IllegalStateException("Native render target is not pinned");
+			nativeRenderPins--;
+		}
+	}
+
 	void ensureRenderScale() {
 		synchronized (RENDER_LOCK) {
 			int requested = TextureResources.renderScale();
-			if (!mutable || legacyBitmapAccess || appliedRenderScaleRequest == requested) return;
+			if (!mutable || legacyBitmapAccess || nativeRenderPins != 0 || appliedRenderScaleRequest == requested) return;
 			appliedRenderScaleRequest = requested;
 			int scale = RenderScalePolicy.effectiveScale(bounds.right, bounds.bottom, requested,
 					TextureResources.MAX_EDGE, TextureResources.MAX_PIXELS);
@@ -357,6 +373,7 @@ public class Image {
 
 	void setSize(int width, int height) {
 		synchronized (RENDER_LOCK) {
+			if (nativeRenderPins != 0) throw new IllegalStateException("Image is bound as a native render target");
 			if (width <= 0 || height <= 0) throw new IllegalArgumentException("Invalid image size");
 			ensureRenderScale();
 			int oldWidth = getWidth();

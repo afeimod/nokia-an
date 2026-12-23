@@ -12,7 +12,7 @@ public final class RenderScalePolicyTest {
 		catch (IllegalArgumentException expected) { checks++; }
 	}
 	public static void main(String[] args) {
-		for (int scale = 1; scale <= 4; scale++)
+		for (int scale = 1; scale <= 8; scale++)
 			check(RenderScalePolicy.effectiveScale(240, 320, scale, 8192, 16L * 1024 * 1024) == scale);
 		check(RenderScalePolicy.effectiveScale(2048, 2048, 4, 8192, 16L * 1024 * 1024) == 2);
 		check(RenderScalePolicy.effectiveScale(4096, 4096, 4, 8192, 16L * 1024 * 1024) == 1);
@@ -20,7 +20,7 @@ public final class RenderScalePolicyTest {
 		check(RenderScalePolicy.effectiveScale(240, 320, 4, 700, 16L * 1024 * 1024) == 2);
 		for (int width : new int[]{1, 176, 240, 1080, 2048, 4096, 8192}) {
 			for (int height : new int[]{1, 208, 320, 1920, 2048}) {
-				for (int requested = 1; requested <= 4; requested++) {
+				for (int requested = 1; requested <= 8; requested++) {
 					int effective = RenderScalePolicy.effectiveScale(width, height, requested, 8192, 16L * 1024 * 1024);
 					check(effective >= 1 && effective <= requested);
 					check((long) width * effective <= 8192 && (long) height * effective <= 8192);
@@ -29,7 +29,7 @@ public final class RenderScalePolicyTest {
 			}
 		}
 		rejected(() -> RenderScalePolicy.validate(0));
-		rejected(() -> RenderScalePolicy.validate(5));
+		rejected(() -> RenderScalePolicy.validate(9));
 		rejected(() -> RenderScalePolicy.effectiveScale(0, 320, 4, 8192, 100));
 		rejected(() -> RenderScalePolicy.effectiveScale(Integer.MAX_VALUE, Integer.MAX_VALUE, 4, 8192, Long.MAX_VALUE));
 		rejected(() -> RenderScalePolicy.effectiveScale(8, 8, 1, 8192, 63));

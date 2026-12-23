@@ -13,7 +13,7 @@ public final class SafeStoragePathsTest {
   @Rule public TemporaryFolder temporary = new TemporaryFolder();
 
   @Test public void trustedAndroidRootAliasesPermitPlainDescendantsOnly() throws Exception {
-    for (String layout : new String[] {"data/data", "storage/emulated/0"}) {
+    for (String layout : new String[] {"data/data", "data/user/0", "storage/emulated/0"}) {
       File real = temporary.newFolder();
       File alias = new File(temporary.newFolder(), layout);
       assertTrue(alias.getParentFile().mkdirs());
@@ -32,6 +32,21 @@ public final class SafeStoragePathsTest {
         fail("Accepted a child alias merely because its target remained inside the root");
       } catch (IOException expected) { }
     }
+  }
+
+  @Test public void registrationResourceFileSymlinksAreRejectedEvenInsideAppsDirectory() throws Exception {
+    File root = temporary.newFolder("rom-drive");
+    File apps = new File(root, "PRIVATE/10003A3F/IMPORT/APPS");
+    assertTrue(apps.mkdirs());
+    File outside = temporary.newFolder("rsc-source");
+    File source = new File(outside, "calendar.rsc");
+    assertTrue(source.createNewFile());
+    File link = new File(apps, "calendar.rsc");
+    Files.createSymbolicLink(link.toPath(), source.toPath());
+    try {
+      SafeStoragePaths.child(apps, link);
+      fail("Accepted a linked .rsc file below the registration directory");
+    } catch (IOException expected) { }
   }
 
   @Test public void selectedRootLinksAreNotImplicitlyTrusted() throws Exception {
@@ -53,5 +68,12 @@ public final class SafeStoragePathsTest {
         fail("Accepted unsafe child " + path);
       } catch (IOException expected) { }
     }
+    File outside = temporary.newFolder("outside");
+    File link = new File(root, "linked-outside");
+    Files.createSymbolicLink(link.toPath(), outside.toPath());
+    try {
+      SafeStoragePaths.child(root, new File(link, "payload.sis"));
+      fail("Accepted a guest path escaping through a symbolic link");
+    } catch (IOException expected) { }
   }
 }

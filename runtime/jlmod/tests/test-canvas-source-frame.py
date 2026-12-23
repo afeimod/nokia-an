@@ -27,7 +27,7 @@ HARNESS = r'''
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.*;
 public final class CanvasSourceFrameHostTest {
-    private volatile SurfaceView innerView = new SurfaceView();
+    private volatile View innerView = new SurfaceView();
     private volatile Surface surface = new Surface();
     private volatile long surfaceGeneration;
     private Renderer renderer;
@@ -58,15 +58,18 @@ public final class CanvasSourceFrameHostTest {
     __REPAINT__
     __FLUSH__
     class ViewCallbacks {
-        final SurfaceView mView;
+        final View mView;
         final OverlayView overlayView = new OverlayView();
-        ViewCallbacks(SurfaceView view) { mView = view; }
+        ViewCallbacks(View view) { mView = view; }
         void updateDisplaySize(int w, int h) { displayWidth=w; displayHeight=h; }
         __CREATED__
+        __TEXTURE_CREATED__
+        __AVAILABLE__
         __CHANGED__
         __DESTROYED__
+        __SURFACE_DESTROYED__
     }
-    static class SurfaceView {
+    static class View {
         int invalidates, focuses;
         boolean focused;
         boolean hasFocus() { return focused; }
@@ -75,6 +78,7 @@ public final class CanvasSourceFrameHostTest {
         int getWidth() { return 240; }
         int getHeight() { return 320; }
     }
+    static class SurfaceView extends View {}
     static class Renderer {
         int requests, starts, stops;
         void requestRender() { requests++; }
@@ -239,7 +243,7 @@ public final class CanvasSourceFrameHostTest {
         check(c.innerView.invalidates==4,"mode2 requests existing source for created/changed/resume");
         check(c.surface.locks==0 && Schedulers.tasks.isEmpty(),"mode2 never locks software Surface");
         c.renderer=new Renderer();
-        active.surfaceCreated(holder); active.surfaceChanged(holder,0,240,320); c.resumeHostPresentation();
+        active.surfaceCreated(holder.getSurface()); active.surfaceChanged(holder,0,240,320); c.resumeHostPresentation();
         check(c.renderer.requests==3,"GL requests existing source for created/changed/resume");
         check(Schedulers.tasks.isEmpty(),"GL restoration does not enter software queue");
     }
@@ -259,7 +263,7 @@ public final class CanvasSourceFrameHostTest {
     static void resumeForegroundVisibilityAndFocus() {
         CanvasSourceFrameHostTest c=new CanvasSourceFrameHostTest();
         c.settings.graphicsMode=2;
-        SurfaceView view=c.innerView;
+        View view=c.innerView;
         MicroActivity activity=ContextHolder.activity;
         int events=Display.events;
 
@@ -325,8 +329,11 @@ for token, signature in {
     '__REPAINT__': 'private boolean repaintScreen()',
     '__FLUSH__': 'private void flushToScreen()',
     '__CREATED__': 'public void surfaceCreated(@NonNull SurfaceHolder holder)',
+    '__TEXTURE_CREATED__': 'void surfaceCreated(Surface output)',
+    '__AVAILABLE__': 'private void onSurfaceAvailable(Surface output)',
     '__CHANGED__': 'public void surfaceChanged(@NonNull SurfaceHolder holder, int format, int newWidth, int newHeight)',
     '__DESTROYED__': 'public void surfaceDestroyed(@NonNull SurfaceHolder holder)',
+    '__SURFACE_DESTROYED__': 'void surfaceDestroyed()',
 }.items():
     code = code.replace(token, method(source, signature).replace('@NonNull ', '').replace('Canvas.this', 'CanvasSourceFrameHostTest.this'))
 java_home = os.environ.get('JAVA_HOME', os.environ.get('NOKIA_TEST_JAVA_HOME', '/tmp/eka-jdk-forward-test/usr/lib/jvm/java-21-openjdk-arm64'))

@@ -130,13 +130,27 @@ public final class InstallPackagePolicyTest {
     assertNoStage();
   }
 
-  @Test public void refusesEmptyAndOversizedRawPackages() throws Exception {
+  @Test public void acceptsSisLargerThanFormer256MiBLimit() throws Exception {
+    File source = temporary.newFile("large.sis");
+    try (java.io.RandomAccessFile file = new java.io.RandomAccessFile(source, "rw")) {
+      file.setLength(1024L * 1024L * 1024L + 1);
+    }
+    try (InstallPackagePolicy.Plan plan = prepare(source)) {
+      assertEquals(InstallPackagePolicy.Kind.SIS, plan.kind);
+      assertEquals(source.length(), plan.payload.length());
+    }
+  }
+
+  @Test public void acceptsLargeRawNgagePackagesWithoutAByteCap() throws Exception {
     expectRejected(raw("empty.n-gage", new byte[0]));
     File oversized = temporary.newFile("large.n-gage");
     try (java.io.RandomAccessFile file = new java.io.RandomAccessFile(oversized, "rw")) {
       file.setLength(InstallPackagePolicy.MAX_ENTRY_BYTES + 1);
     }
-    expectRejected(oversized);
+    try (InstallPackagePolicy.Plan plan = prepare(oversized)) {
+      assertEquals(InstallPackagePolicy.Kind.NGAGE2, plan.kind);
+      assertEquals(oversized.length(), plan.payload.length());
+    }
   }
 
   @Test public void refusesOversizedZipMetadataWithoutExpandingIt() throws Exception {

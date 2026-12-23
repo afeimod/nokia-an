@@ -20,6 +20,8 @@ public final class HomeClockView extends View {
   private final int accent;
   private final String style;
   private Typeface clockTypeface;
+  private float presentationScale = 1f;
+  private float digitalTextSize = 42f;
   private final Runnable tick = new Runnable() {
     @Override public void run() {
       if (!isAttachedToWindow()) return;
@@ -45,7 +47,17 @@ public final class HomeClockView extends View {
     return 57;
   }
 
-  public String getStyle() { return style; }
+  /** Scale all clock styles uniformly for narrow handsets. */
+  public void setPresentationScale(float scale) {
+    presentationScale = Float.isNaN(scale) || scale <= 0f ? 1f : Math.min(1f, scale);
+    invalidate();
+  }
+
+
+  public void setDigitalTextSize(float size) {
+    if (!Float.isNaN(size) && !Float.isInfinite(size) && size > 0f) digitalTextSize = size;
+    invalidate();
+  }
 
   /** Apply a theme-provided typeface to digital numerals. Null restores the system face. */
   public void setClockTypeface(Typeface typeface) {
@@ -75,6 +87,10 @@ public final class HomeClockView extends View {
     float availableWidth = width - left * 2f;
     float availableHeight = height - 8f;
     if (availableWidth <= 0f || availableHeight <= 0f) return;
+    int checkpoint = canvas.save();
+    canvas.translate(width * (1f - presentationScale) * .5f,
+        height * (1f - presentationScale) * .5f);
+    canvas.scale(presentationScale, presentationScale);
     if (STYLE_ANALOG.equals(style)) {
       float diameter = Math.min(76f, Math.min(availableHeight, availableWidth));
       drawAnalog(canvas, left + diameter * .5f, height * .5f, diameter);
@@ -88,6 +104,7 @@ public final class HomeClockView extends View {
     } else {
       drawDigital(canvas, left, height * .5f, availableWidth, availableHeight, false);
     }
+    canvas.restoreToCount(checkpoint);
   }
 
   private void drawDigital(Canvas canvas, float left, float centerY, float availableWidth,
@@ -97,7 +114,7 @@ public final class HomeClockView extends View {
     int hour = now.get(Calendar.HOUR_OF_DAY);
     int minute = now.get(Calendar.MINUTE);
     String text = String.format(Locale.ROOT, "%02d:%02d", hour, minute);
-    float size = compact ? 31f : 42f;
+    float size = compact ? digitalTextSize * .74f : digitalTextSize;
     paint.setColor(foreground);
     paint.setTypeface(clockTypeface != null ? clockTypeface
         : Typeface.create("sans-serif-medium", Typeface.NORMAL));

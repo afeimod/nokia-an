@@ -58,6 +58,8 @@ jobs:
           "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platform-tools" "platforms;android-35" "build-tools;35.0.0" "ndk;30.0.16248370"
       - name: Verify pinned EKA runtime files
         run: python3 tools/fetch-eka-runtime.py --check
+      - name: Verify GitHub-safe firmware parts
+        run: python3 tools/split-firmware-assets.py --check
       - name: Build and check APK
         env:
           BUILD_TYPE: ${{ inputs.build_type }}
@@ -66,15 +68,15 @@ jobs:
           set -euo pipefail
           chmod +x gradlew
           if [ "$BUILD_TYPE" = "release" ]; then
-            ./gradlew --no-daemon --stacktrace --console=plain :app:assembleRelease :app:testReleaseUnitTest :app:lintRelease
+            ./gradlew --no-daemon --stacktrace --console=plain :app:assembleStandardRelease :app:testStandardReleaseUnitTest :app:lintStandardRelease
           else
-            ./gradlew --no-daemon --stacktrace --console=plain :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
+            ./gradlew --no-daemon --stacktrace --console=plain :app:assembleStandardDebug :app:testStandardDebugUnitTest :app:lintStandardDebug
           fi
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: nokia-ultra-${{ inputs.build_type }}-apk
-          path: app/build/outputs/apk/${{ inputs.build_type }}/*.apk
+          name: nokia-ultra-standard-${{ inputs.build_type }}-apk
+          path: app/build/outputs/apk/standard/${{ inputs.build_type }}/*.apk
           if-no-files-found: error
           retention-days: 14
       - name: Upload test and lint reports

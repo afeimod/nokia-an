@@ -47,6 +47,8 @@ public class Graphics3D {
 
 	private long handle;
 	private Bitmap buffer;
+	private Graphics.NativeRenderTarget nativeTarget;
+	private int renderScale = 1;
 	private int cur_width, cur_height;
 
 	private Camera camera = null;
@@ -148,51 +150,73 @@ public class Graphics3D {
 
 		if (target instanceof Graphics) {
 			final Graphics finalG = (Graphics) target;
-			final int clipX = finalG.getClipX() + finalG.getTranslateX();
-			final int clipY = finalG.getClipY() + finalG.getTranslateY();
-			final int clipW = finalG.getClipWidth();
-			final int clipH = finalG.getClipHeight();
-			if (clipW > Defs.MAX_VIEWPORT_WIDTH ||
-					clipH > Defs.MAX_VIEWPORT_HEIGHT) {
-				throw new IllegalArgumentException();
+			final boolean nativeScaleSupported = isNativeRenderScaleSupported();
+			nativeTarget = finalG.beginNativeRenderTarget();
+			if (!M3gRenderScalePolicy.fitsNativeTarget(nativeTarget.bitmap.getWidth(), nativeTarget.bitmap.getHeight())
+					|| (!nativeScaleSupported && nativeTarget.pixelsPerUnit > 1)) {
+				nativeTarget.close();
+				nativeTarget = null;
+				// Old libjavam3g binaries have the legacy JNI ABI only. Pin the Canvas
+				// at 1x before calling it so its physical target and viewport stay coherent.
+				finalG.getBitmap();
+				nativeTarget = finalG.beginNativeRenderTarget();
 			}
-
-			buffer = finalG.getBitmap();
+			buffer = nativeTarget.bitmap;
+			renderScale = nativeTarget.pixelsPerUnit;
+			if (!M3gRenderScalePolicy.fitsNativeTarget(buffer.getWidth(), buffer.getHeight())) {
+				nativeTarget.close();
+				nativeTarget = null;
+				throw new IllegalArgumentException("M3G target exceeds 4096 pixels");
+			}
+			final int targetScale = renderScale;
 			final int width = buffer.getWidth();
 			final int height = buffer.getHeight();
-
-			// TODO: draw on background? Probably should fix alpha
-			/*
-			android.graphics.Bitmap bitmap;
-			try {
-				java.lang.reflect.Field mBitmap = canvas.getClass().getDeclaredField("mBitmap");
-				mBitmap.setAccessible(true);
-				bitmap = (Bitmap) mBitmap.get(canvas);
-				bitmap.getPixels(pixels, 0, width, 0, 0, width, height);
-				for (int i = 0; i < pixels.length; i++)
-					pixels[i] |= 0xFF000000;
-			} catch (Exception e) {
-				e.printStackTrace();
-			}*/
+			final int physicalClipX = M3gRenderScalePolicy.scale(
+					Math.addExact(finalG.getClipX(), finalG.getTranslateX()), targetScale);
+			final int physicalClipY = M3gRenderScalePolicy.scale(
+					Math.addExact(finalG.getClipY(), finalG.getTranslateY()), targetScale);
+			final int physicalClipW = M3gRenderScalePolicy.scale(finalG.getClipWidth(), targetScale);
+			final int physicalClipH = M3gRenderScalePolicy.scale(finalG.getClipHeight(), targetScale);
 
 			Platform.executeInUIThread(
 					new M3gRunnable() {
 						@Override
 						public void doRun() {
-							iIsImageTarget = _bindGraphics(
-									handle, 0, width, height,
-									clipX, clipY, clipW, clipH,
-									finalDepth, finalFlags, iIsProperRenderer,
-									buffer);
+							if (targetScale > 1) {
+								try {
+									iIsImageTarget = _bindGraphicsScaled(handle, 0, width, height,
+											physicalClipX, physicalClipY, physicalClipW, physicalClipH,
+											targetScale, finalDepth, finalFlags, iIsProperRenderer, buffer);
+									return;
+								} catch (UnsatisfiedLinkError missingScaledEntryPoint) {
+									// A partially upgraded native package can expose the probe without
+									// the scaled binder; release the scaled lease and retry via the old ABI.
+									nativeTarget.close();
+									finalG.getBitmap();
+									nativeTarget = finalG.beginNativeRenderTarget();
+									renderScale = nativeTarget.pixelsPerUnit;
+									buffer = nativeTarget.bitmap;
+								}
+							}
+							int fallbackWidth = buffer.getWidth();
+							int fallbackHeight = buffer.getHeight();
+							int fallbackClipX = finalG.getClipX() + finalG.getTranslateX();
+							int fallbackClipY = finalG.getClipY() + finalG.getTranslateY();
+							int fallbackClipW = finalG.getClipWidth();
+							int fallbackClipH = finalG.getClipHeight();
+							iIsImageTarget = _bindGraphics(handle, 0, fallbackWidth, fallbackHeight,
+									fallbackClipX, fallbackClipY, fallbackClipW, fallbackClipH,
+									finalDepth, finalFlags, iIsProperRenderer, buffer);
 						}
 					});
 			currentTarget = finalG;
-			cur_width = width;
-			cur_height = height;
+			cur_width = buffer.getWidth();
+			cur_height = buffer.getHeight();
 		} else if (target instanceof Image2D) {
 			Image2D img = (Image2D) target;
 
 			offsetX = offsetY = 0;
+			renderScale = 1;
 			final long imageHandle = img.handle;
 
 			Platform.executeInUIThread(
@@ -229,6 +253,10 @@ public class Graphics3D {
 									0, iIsImageTarget, iIsProperRenderer, buffer);
 						}
 					});
+			if (nativeTarget != null) {
+				nativeTarget.close();
+				nativeTarget = null;
+			}
 		} else if (currentTarget instanceof Image2D) {
 			Platform.executeInUIThread(
 					new M3gRunnable() {
@@ -241,6 +269,7 @@ public class Graphics3D {
 			throw new Error();
 		}
 		currentTarget = null;
+		renderScale = 1;
 	}
 
 	/**
@@ -253,7 +282,17 @@ public class Graphics3D {
 				|| height > Defs.MAX_VIEWPORT_DIMENSION) {
 			throw new IllegalArgumentException();
 		}
-		_setViewport(handle, x + offsetX, y + offsetY, width, height);
+		try {
+			int physicalX = M3gRenderScalePolicy.scale(Math.addExact(x, offsetX), renderScale);
+			int physicalY = M3gRenderScalePolicy.scale(Math.addExact(y, offsetY), renderScale);
+			int physicalWidth = M3gRenderScalePolicy.scale(width, renderScale);
+			int physicalHeight = M3gRenderScalePolicy.scale(height, renderScale);
+			if (physicalWidth > Defs.MAX_VIEWPORT_DIMENSION
+					|| physicalHeight > Defs.MAX_VIEWPORT_DIMENSION) throw new IllegalArgumentException();
+			_setViewport(handle, physicalX, physicalY, physicalWidth, physicalHeight);
+		} catch (ArithmeticException | IllegalArgumentException invalidPhysicalViewport) {
+			throw new IllegalArgumentException("Scaled M3G viewport exceeds supported dimensions", invalidPhysicalViewport);
+		}
 	}
 
 	/**
@@ -478,22 +517,22 @@ public class Graphics3D {
 
 	public int getViewportHeight() {
 		integrityCheck();
-		return _getViewportHeight(handle);
+		return _getViewportHeight(handle) / renderScale;
 	}
 
 	public int getViewportWidth() {
 		integrityCheck();
-		return _getViewportWidth(handle);
+		return _getViewportWidth(handle) / renderScale;
 	}
 
 	public int getViewportX() {
 		integrityCheck();
-		return _getViewportX(handle) - offsetX;
+		return _getViewportX(handle) / renderScale - offsetX;
 	}
 
 	public int getViewportY() {
 		integrityCheck();
-		return _getViewportY(handle) - offsetY;
+		return _getViewportY(handle) / renderScale - offsetY;
 	}
 
 	public int getHints() {
@@ -559,6 +598,27 @@ public class Graphics3D {
 	private native static int _addLight(long handle,
 										long hLight,
 										byte[] transform);
+
+	private static boolean isNativeRenderScaleSupported() {
+		try {
+			return _isRenderScaleSupported();
+		} catch (UnsatisfiedLinkError legacyNativeLibrary) {
+			return false;
+		}
+	}
+
+	private native static boolean _isRenderScaleSupported();
+
+	private native static boolean _bindGraphicsScaled(long handle,
+												  long surfaceHandle,
+												  int width, int height,
+												  int clipX, int clipY,
+												  int clipW, int clipH,
+												  int renderScale,
+												  boolean depth,
+												  int hintBits,
+												  boolean aIsProperRenderer,
+												  Bitmap pixels);
 
 	private native static boolean _bindGraphics(long handle,
 												long surfaceHandle,

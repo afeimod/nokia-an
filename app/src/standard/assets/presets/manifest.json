@@ -1,0 +1,31 @@
+{
+  "sha256": "e32aa3a1b630d9206ed04b1127145f5e9b085d55dc22930f93f520ee061f78e9",
+  "bytes": 227113839,
+  "parts": [
+    {
+      "name": "nokia-5320.zip.000",
+      "bytes": 47185920,
+      "sha256": "0714d997cdb332f6676fdd82a2c926a49aebc0d37dcf5af8c9747c36385a90ce"
+    },
+    {
+      "name": "nokia-5320.zip.001",
+      "bytes": 47185920,
+      "sha256": "e157993c4186b92c8e2d79bd519e02752c9f298b3f41c99813875369b498d90f"
+    },
+    {
+      "name": "nokia-5320.zip.002",
+      "bytes": 47185920,
+      "sha256": "8dced38d2aaea2b9497a6922c5eeb9a4901a046ef87d3a7e5cf509e14d88f0a0"
+    },
+    {
+      "name": "nokia-5320.zip.003",
+      "bytes": 47185920,
+      "sha256": "047dfb0a151b162b218e4fc6232601e8353076801e40b6c55d4549be1e15a957"
+    },
+    {
+      "name": "nokia-5320.zip.004",
+      "bytes": 38370159,
+      "sha256": "7485160d1b5d054e9916c730f44f94d083899df674a93387e0d9188b286a726e"
+    }
+  ]
+}

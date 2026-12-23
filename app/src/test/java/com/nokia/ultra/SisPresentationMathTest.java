@@ -14,6 +14,27 @@ public class SisPresentationMathTest {
         SisPresentationMath.intermediateSize(240, 320, 1, 4096));
   }
 
+  @Test public void touchViewportMatchesActualWindowAndMapsProducerPixels() {
+    SisPresentationMath.TouchViewport resumed = new SisPresentationMath.TouchViewport(
+        1440, 2560, 352, 416, 20, 0, 312, 416);
+    float[] bounds = resumed.localBounds(352, 416);
+    assertArrayEquals(new float[] {20, 0, 312, 416}, bounds, .001f);
+    assertEquals(0, resumed.sourceX(20, bounds));
+    assertEquals(720, resumed.sourceX(176, bounds));
+    assertEquals(1439, resumed.sourceX(332, bounds));
+    assertEquals(1280, resumed.sourceY(208, bounds));
+
+    SisPresentationMath.TouchViewport finalBacking = new SisPresentationMath.TouchViewport(
+        1440, 2560, 720, 960, 0, 0, 720, 960);
+    float[] full = finalBacking.localBounds(352, 416);
+    assertArrayEquals(new float[] {0, 0, 352, 416}, full, .001f);
+    assertEquals(720, finalBacking.sourceX(176, full));
+    assertEquals(1280, finalBacking.sourceY(208, full));
+    assertTrue(resumed.sameGeometry(new SisPresentationMath.TouchViewport(
+        1440, 2560, 352, 416, 20, 0, 312, 416)));
+    assertTrue(!resumed.sameGeometry(finalBacking));
+  }
+
   @Test public void intermediateHonorsBothMemoryAndDeviceLimits() {
     assertArrayEquals(new int[] {0, 0},
         SisPresentationMath.intermediateSize(1920, 1080, 4, 4096));
@@ -131,7 +152,7 @@ public class SisPresentationMathTest {
 
   @Test public void optionsAndInvalidScaleAreBounded() {
     assertEquals(1, SisPresentationMath.clampUpscale(-1));
-    assertEquals(4, SisPresentationMath.clampUpscale(Integer.MAX_VALUE));
+    assertEquals(8, SisPresentationMath.clampUpscale(Integer.MAX_VALUE));
     assertEquals("nearest", SisPresentationMath.normalizeFilter(null));
     assertEquals("nearest", SisPresentationMath.normalizeFilter("nearest"));
     assertEquals("sharp", SisPresentationMath.normalizeFilter("sharp"));

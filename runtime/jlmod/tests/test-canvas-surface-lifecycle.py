@@ -25,7 +25,7 @@ public final class CanvasSurfaceLifecycle {
     private View innerView;
     private final Renderer renderer = new Renderer();
     private final Object surfaceLock = new Object();
-    private Object surface;
+    private Surface surface;
     private long surfaceGeneration;
     void requestSourceFramePresentation() {}
     private Overlay overlay;
@@ -40,7 +40,10 @@ public final class CanvasSurfaceLifecycle {
         final View mView;
         final OverlayView overlayView = new OverlayView();
         ViewCallbacks(View v) { mView = v; }
+        __AVAILABLE__
         __CREATED__
+        __CREATED_GL__
+        __DESTROYED_HOLDER__
         __DESTROYED__
     }
     static class View {
@@ -55,14 +58,9 @@ public final class CanvasSurfaceLifecycle {
         __START__
     }
     static class Settings { boolean showFps; }
-    static class SurfaceHolder {
-        final Object surface = new Object();
-        Object getSurface() { return surface; }
-    }
-    static class Overlay {
-        void setTarget(Object c) {}
-        void cancel() {}
-    }
+    static class Surface { boolean isValid() { return true; } }
+    static class SurfaceHolder { final Surface surface = new Surface(); Surface getSurface() { return surface; } }
+    static class Overlay { void setTarget(Object c) {} void cancel() {} }
     static class ContextHolder { static Overlay getVk() { return null; } }
     static class OverlayView {
         int changes;
@@ -98,22 +96,27 @@ public final class CanvasSurfaceLifecycle {
             canvas.innerView = current;
             canvas.renderer.mView = current;
             SurfaceHolder holder = new SurfaceHolder();
+            Surface output = new Surface();
             int events = Display.events, canceled = canvas.canceled;
             old.surfaceCreated(holder);
             check(current.resumes == 0 && canvas.surface == null);
             old.surfaceDestroyed(holder);
             check(current.pauses == 0 && Display.events == events && canvas.canceled == canceled);
             check(old.overlayView.changes == 0);
-            active.surfaceCreated(holder);
-            check(current.resumes == 1 && canvas.surface == holder.surface);
-            old.surfaceDestroyed(holder);
-            check(current.pauses == 0 && canvas.surface == holder.surface);
+            active.surfaceCreated(holder); // GL output must not accept SurfaceHolder callbacks
+            check(current.resumes == 0 && canvas.surface == null);
+            active.surfaceCreated(output);
+            check(current.resumes == 1 && canvas.surface == output);
+            old.surfaceDestroyed();
+            check(current.pauses == 0 && canvas.surface == output);
             active.surfaceDestroyed(holder);
+            check(current.pauses == 0 && canvas.surface == output);
+            active.surfaceDestroyed();
             check(current.pauses == 1 && canvas.surface == null);
             check(canvas.renderer.contextReady); // only GL thread owns this flag
-            active.surfaceCreated(holder);
-            check(current.resumes == 2 && canvas.surface == holder.surface);
-            active.surfaceDestroyed(holder);
+            active.surfaceCreated(output);
+            check(current.resumes == 2 && canvas.surface == output);
+            active.surfaceDestroyed();
             check(current.pauses == 2 && canvas.surface == null);
         }
         System.out.println("Canvas Surface lifecycle: " + checks + " checks passed (host callbacks, no EGL)");
@@ -124,8 +127,11 @@ public final class CanvasSurfaceLifecycle {
 source = SOURCE.read_text()
 code = HARNESS
 for token, signature in {
+    '__AVAILABLE__': 'private void onSurfaceAvailable(Surface output)',
     '__CREATED__': 'public void surfaceCreated(@NonNull SurfaceHolder holder)',
-    '__DESTROYED__': 'public void surfaceDestroyed(@NonNull SurfaceHolder holder)',
+    '__CREATED_GL__': 'void surfaceCreated(Surface output)',
+    '__DESTROYED_HOLDER__': 'public void surfaceDestroyed(@NonNull SurfaceHolder holder)',
+    '__DESTROYED__': 'void surfaceDestroyed()',
     '__STOP__': 'public void stop()',
     '__START__': 'public void start()',
 }.items():

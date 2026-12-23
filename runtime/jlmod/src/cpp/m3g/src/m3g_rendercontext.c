@@ -169,6 +169,9 @@ struct M3GRenderContextImpl
     /*! \internal \brief Scissor and viewport rectangles */
     struct { GLint x, y, width, height; } scissor, viewport;
 
+    /*! \internal \brief Physical-to-logical scale for non-scaled Sprite3D sizing */
+    M3Gint renderScale;
+
     /*! \internal \brief Physical display size */
     struct { M3Gint width, height; } display;
     
@@ -1180,6 +1183,7 @@ M3G_API M3GRenderContext m3gCreateContext(M3GInterface interface)/*@*/
         ctx->bufferBits = M3G_COLOR_BUFFER_BIT|M3G_DEPTH_BUFFER_BIT;
         ctx->depthNear = 0.0f;
         ctx->depthFar = 1.0f;
+        ctx->renderScale = 1;
 
         m3gInitObject(&ctx->object, m3g, M3G_CLASS_RENDER_CONTEXT);
 
@@ -1494,6 +1498,24 @@ M3G_API void m3gClearLights(M3GRenderContext context)
     M3G_VALIDATE_OBJECT(ctx);
     ctx->lastScope = 0;
     m3gClearLights2(&ctx->lightManager);
+}
+
+M3G_API void m3gSetRenderScale(M3GRenderContext hCtx, M3Gint scale)
+{
+    RenderContext *ctx = (RenderContext *) hCtx;
+    M3G_VALIDATE_OBJECT(ctx);
+    if (scale < 1 || scale > 8) {
+        m3gRaiseError(M3G_INTERFACE(ctx), M3G_INVALID_VALUE);
+        return;
+    }
+    ctx->renderScale = scale;
+}
+
+M3G_API M3Gint m3gGetRenderScale(M3GRenderContext hCtx)
+{
+    RenderContext *ctx = (RenderContext *) hCtx;
+    M3G_VALIDATE_OBJECT(ctx);
+    return ctx->renderScale;
 }
 
 /*!

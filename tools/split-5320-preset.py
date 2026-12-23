@@ -6,12 +6,12 @@ from pathlib import Path
 import sys
 
 EXPECTED_SHA256 = "e32aa3a1b630d9206ed04b1127145f5e9b085d55dc22930f93f520ee061f78e9"
-PART_BYTES = 64 * 1024 * 1024
+PART_BYTES = 45 * 1024 * 1024
 
 
 def main():
     source = Path(sys.argv[1]).resolve()
-    target = Path(__file__).resolve().parents[1] / "app/src/main/assets/presets"
+    target = Path(__file__).resolve().parents[1] / "app/src/standard/assets/presets"
     data = source.read_bytes()
     if hashlib.sha256(data).hexdigest() != EXPECTED_SHA256:
         raise SystemExit("Not the verified RM-409-only preset")

@@ -89,58 +89,59 @@ JNIEXPORT jboolean JNICALL Java_javax_microedition_m3g_Graphics3D__1isProperRend
     return false;
 }
 
-/*
- * Must be executed in UI thread
- */
-JNIEXPORT jboolean JNICALL Java_javax_microedition_m3g_Graphics3D__1bindGraphics
-(JNIEnv* aEnv, jclass, jlong aCtx, jlong aSurfaceHandle, jint aWidth, jint aHeight,
- jint aClipX, jint aClipY, jint aClipW, jint aClipH,
- jboolean aDepth, jint aHintBits, jboolean aIsProperRenderer, jobject bitmap)
+static jboolean bindGraphics(JNIEnv* aEnv, jlong aCtx, jint aWidth, jint aHeight,
+                             jint aClipX, jint aClipY, jint aClipW, jint aClipH,
+                             jint aRenderScale, jboolean aDepth, jint aHintBits,
+                             jboolean aIsProperRenderer, jobject bitmap)
 {
     M3GRenderContext ctx = (M3GRenderContext)aCtx;
-
-    jboolean isImageTarget = false; /*cmidGraphics->IsImageTarget();*/
+    jboolean isImageTarget = false;
 
     M3G_DO_LOCK
-
-    /*
-    * Get the physical screen size and pass it to m3gcore. This affects (improves) the performance
-    * as the canvas frambuffer (rendering target) is larger than the physical screen size in
-    * devices that have more than one screen orientation, causing extra copying operations.
-    *
-    * This will improve m3g performance and suppresses extra bitmap copying.
-    */
-
-    //TRect screenRect = CCoeEnv::Static()->ScreenDevice()->SizeInPixels();
-
-    //eglWaitNative(EGL_CORE_NATIVE_ENGINE);
-
-    if (m3gSetRenderBuffers((M3GRenderContext)aCtx, aDepth ?
-                            M3G_COLOR_BUFFER_BIT|M3G_DEPTH_BUFFER_BIT :
-                            M3G_COLOR_BUFFER_BIT) && m3gSetRenderHints((M3GRenderContext)aCtx, aHintBits))
-    {
+    if (m3gSetRenderBuffers(ctx, aDepth ? M3G_COLOR_BUFFER_BIT|M3G_DEPTH_BUFFER_BIT : M3G_COLOR_BUFFER_BIT)
+            && m3gSetRenderHints(ctx, aHintBits)) {
         int ret = AndroidBitmap_lockPixels(aEnv, bitmap, &pixels_ptr);
         if (ret < 0) {
             LOGE("AndroidBitmap_lockPixels() failed ! error=%d", ret);
             M3G_RAISE_EXCEPTION(aEnv, "java/lang/IllegalStateException")
+            M3G_DO_UNLOCK(aEnv)
             return isImageTarget;
         }
-	    m3gBindMemoryTarget((M3GRenderContext)aCtx, pixels_ptr, aWidth, aHeight, M3G_RGB8_32, (M3Guint)(aWidth * 4), 0);
-	    //glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
-
-        m3gSetClipRect((M3GRenderContext)aCtx, aClipX, aClipY, aClipW, aClipH);
-        m3gSetViewport((M3GRenderContext)aCtx, aClipX, aClipY, aClipW, aClipH);
+        m3gBindMemoryTarget(ctx, pixels_ptr, aWidth, aHeight, M3G_RGB8_32, (M3Guint)(aWidth * 4), 0);
+        m3gSetRenderScale(ctx, aRenderScale);
+        m3gSetClipRect(ctx, aClipX, aClipY, aClipW, aClipH);
+        m3gSetViewport(ctx, aClipX, aClipY, aClipW, aClipH);
     }
-
     M3G_DO_UNLOCK(aEnv)
 
-    if (isImageTarget && aIsProperRenderer)
-    {
-        m3gSetAlphaWrite(ctx, M3G_FALSE);
-    }
-
+    if (isImageTarget && aIsProperRenderer) m3gSetAlphaWrite(ctx, M3G_FALSE);
     return isImageTarget;
 }
+
+JNIEXPORT jboolean JNICALL Java_javax_microedition_m3g_Graphics3D__1bindGraphics
+(JNIEnv* aEnv, jclass, jlong aCtx, jlong /*aSurfaceHandle*/, jint aWidth, jint aHeight,
+ jint aClipX, jint aClipY, jint aClipW, jint aClipH,
+ jboolean aDepth, jint aHintBits, jboolean aIsProperRenderer, jobject bitmap)
+{
+    return bindGraphics(aEnv, aCtx, aWidth, aHeight, aClipX, aClipY, aClipW, aClipH,
+                        1, aDepth, aHintBits, aIsProperRenderer, bitmap);
+}
+
+JNIEXPORT jboolean JNICALL Java_javax_microedition_m3g_Graphics3D__1bindGraphicsScaled
+(JNIEnv* aEnv, jclass, jlong aCtx, jlong /*aSurfaceHandle*/, jint aWidth, jint aHeight,
+ jint aClipX, jint aClipY, jint aClipW, jint aClipH, jint aRenderScale,
+ jboolean aDepth, jint aHintBits, jboolean aIsProperRenderer, jobject bitmap)
+{
+    return bindGraphics(aEnv, aCtx, aWidth, aHeight, aClipX, aClipY, aClipW, aClipH,
+                        aRenderScale, aDepth, aHintBits, aIsProperRenderer, bitmap);
+}
+
+JNIEXPORT jboolean JNICALL Java_javax_microedition_m3g_Graphics3D__1isRenderScaleSupported
+(JNIEnv* /*aEnv*/, jclass)
+{
+    return JNI_TRUE;
+}
+
 
 JNIEXPORT void JNICALL Java_javax_microedition_m3g_Graphics3D__1setViewport
 (JNIEnv* aEnv, jclass, jlong aHContext, jint aX, jint aY,
@@ -439,6 +440,7 @@ JNIEXPORT void JNICALL Java_javax_microedition_m3g_Graphics3D__1bindImage
 
     if (m3gSetRenderBuffers((M3GRenderContext)aHCtx, (M3Gbool)aDepth ? M3G_COLOR_BUFFER_BIT|M3G_DEPTH_BUFFER_BIT : M3G_COLOR_BUFFER_BIT) && m3gSetRenderHints((M3GRenderContext)aHCtx, (M3Gbitmask)aHintBits))
     {
+        m3gSetRenderScale((M3GRenderContext)aHCtx, 1);
         m3gBindImageTarget((M3GRenderContext)aHCtx, (M3GImage)aImageHandle);
     }
 

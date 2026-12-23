@@ -45,12 +45,18 @@ import java.util.zip.ZipInputStream;
 public final class EkaRuntime {
   private static final String TAG = "EkaRuntime";
   private static final String ASSET_PRESET = "presets/nokia-5320.zip.";
+  private static final int ASSET_5320_PARTS = 5;
+  private static final String ASSET_700_PRESET = "presets/nokia-700.zip.";
+  private static final int ASSET_700_PARTS = 4;
+  private static final String ASSET_E72I_ROM = "presets/e72i/E72I.ROM.";
+  private static final int ASSET_E72I_ROM_PARTS = 2;
+  private static final String ASSET_E72I_RPKG = "presets/e72i/E72I.RPKG.";
+  private static final int ASSET_E72I_RPKG_PARTS = 4;
   private static final String ASSET_CONTENT = "eka-content";
   private static final String CONFIG_NAME = "config.yml";
   private static final String READY_NAME = ".eka-ready";
   private static final String OBSERVED_NAME = ".eka-installed-uids";
   private static final String CHINESE_LANGUAGE_MARKER = ".zh-cn-v1";
-  private static final String DEVICE_CODE = "rm-409";
   private static final long MIN_FIRST_RUN_BYTES = 400L * 1024L * 1024L;
   private static final long MAX_ARCHIVE_BYTES = 1024L * 1024L * 1024L;
   private static final long MAX_ENTRY_BYTES = 256L * 1024L * 1024L;
@@ -66,10 +72,12 @@ public final class EkaRuntime {
   public static final class App {
     public final int uid;
     public final String title;
+    public final boolean system;
 
-    private App(int uid, String title) {
+    private App(int uid, String title, boolean system) {
       this.uid = uid;
       this.title = title;
+      this.system = system;
     }
 
     public long unsignedUid() {
@@ -123,7 +131,9 @@ public final class EkaRuntime {
 
   public enum Profile {
     NOKIA_5320("rm-409", "Nokia 5320", false),
-    NGAGE_QD("rh-29", "N-Gage QD", false);
+    NGAGE_QD("rh-29", "N-Gage QD", false),
+    NOKIA_700("rm-670", "Nokia 700 V5", true),
+    NOKIA_E72I("rm-530", "Nokia E72i · 用户固件", true);
     public final String firmwareCode;
     public final String title;
     public final boolean isolatedDrives;
@@ -239,12 +249,16 @@ public final class EkaRuntime {
     final File transaction = new File(root, ".eka-setup-" + UUID.randomUUID().toString());
     ensureDirectory(transaction);
     try {
-      progress(progress, "检查诺基亚 5320 数据", 0, 4);
+      String setupTitle = profile == Profile.NOKIA_700 ? "检查诺基亚 700 固件数据"
+          : profile == Profile.NOKIA_E72I ? "准备 E72i EKA 固件数据" : "检查诺基亚 5320 数据";
+      progress(progress, setupTitle, 0, 4);
       installPresetIfNeeded(transaction, progress);
-      // Register both firmware identities before the singleton native core reads devices.yml.
-      // Merge old isolated QD user files without replacing shared files, before metadata/native boot.
-      try (InputStream qd = assets.open("presets/ngage-qd.zip")) {
-        EkaFirmwareStore.installQd(root, qd);
+      // The V5 edition carries only the RM-670 device tree. Other editions retain the paired
+      // QD ROM, and the standard 5320 edition also carries its N-Gage 2 client closure.
+      if (profile != Profile.NOKIA_700) {
+        try (InputStream qd = assets.open("presets/ngage-qd.zip")) {
+          EkaFirmwareStore.installQd(root, qd);
+        }
       }
       if (profile == Profile.NOKIA_5320) {
         try (InputStream client = assets.open("presets/ngage2-client.zip")) {
@@ -258,6 +272,7 @@ public final class EkaRuntime {
       progress(progress, "启动 EKA 内核", 3, 4);
       if (!Emulator.isInitialized()) Emulator.initialize(context, root.getAbsolutePath());
       if (!Emulator.isInitialized()) throw new IllegalStateException("EKA 内核没有进入就绪状态");
+      ensureE72iDeviceInstalled();
       Emulator.selectFirmware(profile.firmwareCode);
       writeReadyMarker();
       if (profile == Profile.NGAGE_QD) qdAppsSnapshot = currentQdAppsSnapshot();
@@ -282,13 +297,13 @@ public final class EkaRuntime {
   }
 
   /**
-   * Requests an immediate, guest-relative 1x..4x native render scale for the live EKA session.
+   * Requests an immediate, guest-relative 1x..8x native render scale for the live EKA session.
    * The value is applied by EKA's native presentation path; it does not change the guest screen
    * mode, logical input geometry, or retained session lifetime. Returns false when
    * the core is not prepared or the loaded native library lacks the scale API.
    */
   public synchronized boolean setRenderScale(int scale) {
-    return scale >= 1 && scale <= 4 && prepared && Emulator.isInitialized()
+    return scale >= 1 && scale <= 8 && prepared && Emulator.isInitialized()
         && Emulator.setRenderScale(scale);
   }
 
@@ -341,7 +356,7 @@ public final class EkaRuntime {
     installedAppsRefresh.installationAttempted();
   }
 
-  /** Returns currently registered apps, omitting ROM-only registrations. */
+  /** Returns registered apps; the 700 edition also exposes protected ROM system apps. */
   public synchronized List<App> apps() throws IOException {
     requireInitialized();
     String[] pairs = Emulator.getApps();
@@ -349,10 +364,10 @@ public final class EkaRuntime {
     if ((pairs.length & 1) != 0) throw new IOException("EKA 应用列表格式错误（UID/name 数量不匹配）");
 
     File data = new File(root, "data");
-    Set<Long> romUids = collectRegistrationUids(data, 'z', true);
-    Set<Long> liveUserUids = collectRegistrationUids(data, 'c', false);
-    liveUserUids.addAll(collectRegistrationUids(data, 'd', false));
-    liveUserUids.addAll(collectRegistrationUids(data, 'e', false));
+    Set<Long> romUids = collectRegistrationUidsForCatalog(data, 'z', true);
+    Set<Long> liveUserUids = collectRegistrationUidsForCatalog(data, 'c', false);
+    liveUserUids.addAll(collectRegistrationUidsForCatalog(data, 'd', false));
+    liveUserUids.addAll(collectRegistrationUidsForCatalog(data, 'e', false));
     Set<Long> observed = readObservedUids();
     observed.addAll(liveUserUids);
 
@@ -367,11 +382,13 @@ public final class EkaRuntime {
       }
       if (uid < 0 || uid > 0xffffffffL) throw new IOException("EKA 返回超范围应用 UID：" + pairs[i]);
       boolean userRegistration = liveUserUids.contains(uid);
-      if (romUids.contains(uid) && !userRegistration) continue;
+      boolean system = romUids.contains(uid) && !userRegistration;
+      if (system && profile != Profile.NOKIA_700) continue;
       if (!seen.add(uid)) continue;
       String name = pairs[i + 1] == null ? "" : pairs[i + 1].trim();
+      if (system && profile == Profile.NOKIA_700) name = Nokia700AppNames.title(uid, name);
       if (name.isEmpty()) name = String.format(Locale.ROOT, "应用 %08X", uid);
-      result.add(new App((int) uid, name));
+      result.add(new App((int) uid, name, system));
       if (!romUids.contains(uid)) observed.add(uid);
     }
     Collections.sort(
@@ -522,7 +539,7 @@ public final class EkaRuntime {
     requireInitialized();
     if (profile != Profile.NOKIA_5320) throw new IOException("请在 Nokia 5320 中继续 N-Gage2 安装");
     if (pendingNgage2Packages().isEmpty()) throw new IOException("E:\\n-gage 没有待安装的 .n-gage 文件");
-    return new App(InstallPackagePolicy.NGAGE_CLIENT_UID, "N-Gage 游戏平台");
+    return new App(InstallPackagePolicy.NGAGE_CLIENT_UID, "N-Gage 游戏平台", false);
   }
 
   /** Durable pending import inventory; never interprets an imported file as an installed title. */
@@ -557,7 +574,9 @@ public final class EkaRuntime {
       installedAppsRefresh.installationAttempted();
     }
     if (code != 0) {
-      String reason = code == 1 ? "安装已取消" : code == 2 ? "SIS 文件无效或不受支持" : "EKA 安装错误 " + code;
+      String reason = code == 1 ? "安装已取消"
+          : code == 2 ? "SIS 文件无效，或安装目标写入/关闭失败；请检查存储空间"
+          : "EKA 安装错误 " + code;
       throw new IOException(reason + "（native result=" + code + "）");
     }
     Set<Long> observed = readObservedUids();
@@ -576,26 +595,30 @@ public final class EkaRuntime {
   }
 
   private void installPresetIfNeeded(File transaction, Progress progress) throws IOException {
+    Profile presetProfile = profile == Profile.NOKIA_E72I ? Profile.NOKIA_5320 : profile;
     File data = new File(root, "data");
     if (data.isDirectory() && new File(data, "devices.yml").isFile()) return;
     if (data.exists()) {
       throw new IOException("现有 eka/data 不完整；为保护用户数据，已停止且没有覆盖它：" + data);
     }
     long available = new android.os.StatFs(root.getAbsolutePath()).getAvailableBytes();
-    if (available < MIN_FIRST_RUN_BYTES) {
+    long requiredBytes = presetProfile == Profile.NOKIA_700 ? 250L * 1024L * 1024L
+        : profile == Profile.NOKIA_E72I ? 700L * 1024L * 1024L : MIN_FIRST_RUN_BYTES;
+    if (available < requiredBytes) {
       throw new IOException(
-          "首次安装 Nokia 5320 至少需要约 400 MB 可用空间；当前可用 " + (available / (1024L * 1024L)) + " MB");
+          "首次安装 " + presetProfile.title + " 至少需要约 " + (requiredBytes / (1024L * 1024L))
+              + " MB 可用空间；当前可用 " + (available / (1024L * 1024L)) + " MB");
     }
     File staged = new File(transaction, "preset-data");
     ensureDirectory(staged);
-    try (InputStream raw = openPreset();
+    try (InputStream raw = openPreset(presetProfile);
         ZipInputStream zip = new ZipInputStream(new BufferedInputStream(raw))) {
       byte[] buffer = new byte[32768];
       ZipEntry entry;
       int entries = 0;
       long expanded = 0;
       while ((entry = zip.getNextEntry()) != null) {
-        if (++entries > MAX_ARCHIVE_ENTRIES) throw new IOException("5320 预置 ZIP 文件数量超限");
+        if (++entries > MAX_ARCHIVE_ENTRIES) throw new IOException(presetProfile.title + " 预置 ZIP 文件数量超限");
         String name = validateZipEntry(entry.getName());
         if (!name.startsWith("data/")) throw new IOException("预置包含不允许的顶层路径：" + name);
         File target = new File(staged, name);
@@ -614,27 +637,40 @@ public final class EkaRuntime {
             fileBytes += count;
             expanded += count;
             if (fileBytes > MAX_ENTRY_BYTES || expanded > MAX_ARCHIVE_BYTES)
-              throw new IOException("5320 预置 ZIP 解压大小超限");
+              throw new IOException(presetProfile.title + " 预置 ZIP 解压大小超限");
             out.write(buffer, 0, count);
           }
           out.getFD().sync();
         }
         zip.closeEntry();
         if ((entries % 500) == 0)
-          progress(progress, "解压 Nokia 5320 预置", entries, MAX_ARCHIVE_ENTRIES);
+          progress(progress, "解压 " + presetProfile.title + " 预置", entries, MAX_ARCHIVE_ENTRIES);
       }
     } catch (IOException e) {
       deleteOwnedTree(staged);
-      throw new IOException("无法安全解压 Nokia 5320 预置：" + message(e), e);
+      throw new IOException("无法安全解压 " + presetProfile.title + " 预置：" + message(e), e);
     }
     File stagedData = new File(staged, "data");
     File devices = new File(stagedData, "devices.yml");
-    File rom = new File(stagedData, "roms/rm-409/SYM.ROM");
-    if (!devices.isFile()
-        || !rom.isFile()
-        || !new File(stagedData, "drives/z/rm-409").isDirectory()) {
+    boolean nokia700 = presetProfile == Profile.NOKIA_700;
+    File rom = new File(stagedData, "roms/" + presetProfile.firmwareCode + "/SYM.ROM");
+    File zDrive = new File(stagedData, "drives/z/" + presetProfile.firmwareCode);
+    if (!devices.isFile() || !rom.isFile() || !zDrive.isDirectory()) {
       deleteOwnedTree(staged);
-      throw new IOException("Nokia 5320 预置缺少 RM-409 设备、ROM 或 Z: 驱动器");
+      throw new IOException(presetProfile.title + " 预置缺少设备描述、ROM 或 Z: 驱动器");
+    }
+    if (nokia700) {
+      String metadata = new String(readFile(devices), UTF8);
+      if (!metadata.contains("RM-670:") || !metadata.contains("model: 700")
+          || metadata.contains("RH-29:") || metadata.contains("RM-409:")) {
+        deleteOwnedTree(staged);
+        throw new IOException("诺基亚 700 预置的 devices.yml 含有错误设备或非700固件");
+      }
+      if (!new File(stagedData, "drives/rm-670/c").isDirectory()
+          || !new File(stagedData, "drives/rm-670/e").isDirectory()) {
+        deleteOwnedTree(staged);
+        throw new IOException("诺基亚 700 预置缺少独立用户 C:／E: 数据盘");
+      }
     }
     if (data.exists()) {
       deleteOwnedTree(staged);
@@ -642,16 +678,47 @@ public final class EkaRuntime {
     }
     if (!stagedData.renameTo(data)) {
       deleteOwnedTree(staged);
-      throw new IOException("无法原子发布 Nokia 5320 数据目录");
+      throw new IOException("无法原子发布 " + presetProfile.title + " 数据目录");
     }
     deleteOwnedTree(staged);
   }
 
-  private InputStream openPreset() throws IOException {
+  private void ensureE72iDeviceInstalled() throws IOException {
+    if (profile != Profile.NOKIA_E72I) return;
+    String[] installed = Emulator.getDeviceFirmwareCodes();
+    if (installed != null) for (String code : installed)
+      if (profile.firmwareCode.equalsIgnoreCase(code)) return;
+    File importDirectory = new File(root, "user-firmware/e72i");
+    ensureDirectory(importDirectory);
+    File rom = new File(importDirectory, "E72I.ROM");
+    File rpkg = new File(importDirectory, "E72I.RPKG");
+    copyAssetPartsIfMissing(ASSET_E72I_ROM, ASSET_E72I_ROM_PARTS, rom);
+    copyAssetPartsIfMissing(ASSET_E72I_RPKG, ASSET_E72I_RPKG_PARTS, rpkg);
+    if (rom.length() < 40L * 1024 * 1024 || rpkg.length() < 100L * 1024 * 1024)
+      throw new IOException("内置 E72i 固件文件不完整；请重新安装应用包。");
+    int result = Emulator.installDevice(rpkg.getAbsolutePath(), rom.getAbsolutePath(), true, true);
+    if (result != 0)
+      throw new IOException("E72i 固件安装失败，EKA 错误码 " + result
+          + "；ROM/RPKG 必须来自同一固件包。");
+    installed = Emulator.getDeviceFirmwareCodes();
+    boolean found = false;
+    if (installed != null) for (String code : installed)
+      if (profile.firmwareCode.equalsIgnoreCase(code)) found = true;
+    if (!found) throw new IOException("E72i 固件安装后没有发现 RM-530 设备；为避免加载错误固件已停止。");
+    Emulator.selectFirmware(profile.firmwareCode);
+  }
+
+  private InputStream openPreset(Profile presetProfile) throws IOException {
+    if (presetProfile == Profile.NOKIA_700)
+      return openAssetParts(ASSET_700_PRESET, ASSET_700_PARTS);
+    return openAssetParts(ASSET_PRESET, ASSET_5320_PARTS);
+  }
+
+  private InputStream openAssetParts(String prefix, int count) throws IOException {
     ArrayList<InputStream> parts = new ArrayList<>();
     try {
-      for (int i = 0; i < 4; i++)
-        parts.add(assets.open(ASSET_PRESET + String.format(Locale.ROOT, "%03d", i)));
+      for (int i = 0; i < count; i++)
+        parts.add(assets.open(prefix + String.format(Locale.ROOT, "%03d", i)));
       return new SequenceInputStream(Collections.enumeration(parts));
     } catch (IOException error) {
       for (InputStream part : parts)
@@ -674,6 +741,32 @@ public final class EkaRuntime {
       if (child == null || child.isEmpty() || child.equals(".") || child.equals(".."))
         throw new IOException("应用资源目录包含无效路径：" + assetPath);
       stageAssets(assetPath + "/" + child, new File(destination, child));
+    }
+  }
+
+  private void copyAssetPartsIfMissing(String prefix, int count, File destination)
+      throws IOException {
+    if (destination.exists()) return;
+    File parent = destination.getParentFile();
+    ensureDirectory(parent);
+    File temp = new File(parent, ".eka-asset-" + UUID.randomUUID().toString());
+    try (InputStream in = new BufferedInputStream(openAssetParts(prefix, count));
+        FileOutputStream out = new FileOutputStream(temp)) {
+      byte[] buffer = new byte[16384];
+      int read;
+      while ((read = in.read(buffer)) != -1) out.write(buffer, 0, read);
+      out.getFD().sync();
+    } catch (IOException e) {
+      temp.delete();
+      throw new IOException("复制 EKA 分包资源失败（" + prefix + "）:" + message(e), e);
+    }
+    if (destination.exists()) {
+      temp.delete();
+      return;
+    }
+    if (!temp.renameTo(destination)) {
+      temp.delete();
+      if (!destination.isFile()) throw new IOException("无法原子安装 EKA 资源：" + destination);
     }
   }
 
@@ -708,10 +801,10 @@ public final class EkaRuntime {
       if (!config.isFile() || config.length() == 0) throw new IOException("EKA config.yml 已存在但无效");
     } else {
       String text =
-          "# Nokia N-Gage Ultra defaults; existing user configuration is preserved.\n"
+          "# Nokia firmware defaults; existing user configuration is preserved.\n"
               + "device: 0\n"
               + "data-storage: data\n"
-              + "hide-system-apps: true\n"
+              + "hide-system-apps: " + (profile != Profile.NOKIA_700) + "\n"
               + "language: 31\n";
       writeAtomicIfMissing(config, text.getBytes(UTF8));
     }
@@ -811,7 +904,7 @@ public final class EkaRuntime {
 
   private void writeReadyMarker() throws IOException {
     File marker = new File(root, READY_NAME);
-    byte[] bytes = ("eka-runtime-v1\n" + DEVICE_CODE + "\n").getBytes(UTF8);
+    byte[] bytes = ("eka-runtime-v1\n" + profile.firmwareCode + "\n").getBytes(UTF8);
     writeAtomicIfMissing(marker, bytes);
   }
 
@@ -848,13 +941,50 @@ public final class EkaRuntime {
 
   private Set<Long> collectRegistrationUids(File data, char drive, boolean rom) throws IOException {
     File drivePath = driveRoot(rom ? 'z' : drive);
-    File base = new File(drivePath, "private/10003a3f");
+    File base = registrationPath(drivePath, "private", "10003a3f");
     HashSet<Long> result = new HashSet<>();
-    collectRsc(new File(base, "apps"), result);
-    collectRsc(new File(base, "import/apps"), result);
+    collectRsc(registrationPath(base, "apps"), result);
+    collectRsc(registrationPath(base, "import", "apps"), result);
     if (profile == Profile.NGAGE_QD)
       collectLegacyRegistrations(NgageCardInstaller.appsDirectory(drivePath), result);
     return result;
+  }
+
+  private Set<Long> collectRegistrationUidsForCatalog(File data, char drive, boolean rom) {
+    try {
+      return collectRegistrationUids(data, drive, rom);
+    } catch (IOException error) {
+      // EKA's app list is authoritative for launchability. A corrupt or linked registration
+      // inventory must not make every SIS and Java row disappear; only ROM/user classification
+      // is uncertain until the underlying registration tree is repaired.
+      Log.w(TAG, "Unable to classify registered applications on " + drive + ":", error);
+      return Collections.emptySet();
+    }
+  }
+
+  /** Resolve Symbian's case-insensitive paths without changing the supplied ROM tree. */
+  static File registrationPath(File root, String... segments) throws IOException {
+    // Context.getFilesDir() may spell Android's OS-owned /data/user/0 <-> /data/data alias.
+    // Normalize only that trusted prefix before child() checks the guest-controlled directories.
+    root = SafeStoragePaths.normalize(root);
+    File current = root;
+    for (String segment : segments) {
+      File next = new File(current, segment);
+      File match = null;
+      if (current.isDirectory()) {
+        File[] children = current.listFiles();
+        if (children == null) throw new IOException("无法读取应用注册目录：" + current);
+        for (File child : children) {
+          if (!child.getName().equalsIgnoreCase(segment)) continue;
+          if (match != null) throw new IOException("应用注册目录大小写冲突：" + current);
+          match = child;
+        }
+      }
+      if (match != null) next = match;
+      SafeStoragePaths.child(root, next);
+      current = next;
+    }
+    return current;
   }
 
   /** Stable, bounded registration inventory; resources and game binaries are never content-hashed. */
@@ -936,9 +1066,10 @@ public final class EkaRuntime {
     File[] children = directory.listFiles();
     if (children == null) throw new IOException("无法读取应用注册目录：" + directory);
     for (File file : children) {
-      if (!file.isFile()) continue;
       String lower = file.getName().toLowerCase(Locale.ROOT);
       if (!(lower.endsWith(".rsc") || lower.matches(".*\\.r[0-9a-z]{2,3}$"))) continue;
+      SafeStoragePaths.child(directory, file);
+      if (!file.isFile()) continue;
       Long uid = registrationUid(file);
       if (uid != null && uid != 0) target.add(uid);
     }

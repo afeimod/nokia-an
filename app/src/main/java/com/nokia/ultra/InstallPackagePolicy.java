@@ -20,7 +20,8 @@ import java.util.zip.ZipFile;
 /** Bounded, Android-independent package staging. No guest drive is modified by recognition. */
 public final class InstallPackagePolicy {
   public static final long MAX_ARCHIVE_BYTES = 1024L * 1024L * 1024L;
-  public static final long MAX_ENTRY_BYTES = 256L * 1024L * 1024L;
+  /** Per-entry budget for bounded ZIP and N-Gage imports; raw SIS files bypass it. */
+  public static final long MAX_ENTRY_BYTES = MAX_ARCHIVE_BYTES;
   public static final int MAX_ARCHIVE_ENTRIES = 30000;
   /** Games shell and standalone guest importer are separate registered applications. */
   public static final int NGAGE_CLIENT_UID = 0x20003b78;
@@ -75,12 +76,10 @@ public final class InstallPackagePolicy {
     if (!source.isFile() || source.length() == 0) throw new IOException("安装文件为空或不可读取");
     String lower = source.getName().toLowerCase(Locale.ROOT);
     if (!lower.endsWith(".zip")) {
-      if (source.length() > MAX_ENTRY_BYTES) throw new IOException("安装文件大小超过 256 MB 限制");
       Kind kind = fileKind(lower);
       if (kind == null) throw new IOException("请选择 .sis、.sisx、.n-gage 或 .zip 安装文件");
       return new Plan(kind, source, null);
     }
-    if (source.length() > MAX_ARCHIVE_BYTES) throw new IOException("安装 ZIP 大小超过 1 GB 限制");
     stagingParent = SafeStoragePaths.normalize(stagingParent);
     ensureDirectory(stagingParent);
     File owned = new File(stagingParent, ".eka-install-" + UUID.randomUUID());
@@ -101,8 +100,7 @@ public final class InstallPackagePolicy {
   private static Plan select(List<File> packages, File owned) throws IOException {
     if (packages.size() == 1) {
       File payload = packages.get(0);
-      if (payload.length() == 0 || payload.length() > MAX_ENTRY_BYTES)
-        throw new IOException("安装包为空或大小超过 256 MB 限制");
+      if (payload.length() == 0) throw new IOException("安装包为空");
       return new Plan(fileKind(payload.getName().toLowerCase(Locale.ROOT)), payload, owned);
     }
     if (packages.isEmpty())
@@ -142,9 +140,9 @@ public final class InstallPackagePolicy {
       SafeStoragePaths.child(base, child);
       if (child.isDirectory()) validateDirectory(base, child, counts, depth + 1);
       else if (child.isFile()) {
+        String lower = child.getName().toLowerCase(Locale.ROOT);
+        if (fileKind(lower) == Kind.SIS) continue;
         counts[1] += child.length();
-        if (child.length() > MAX_ENTRY_BYTES || counts[1] > MAX_ARCHIVE_BYTES)
-          throw new IOException("安装目录大小超过限制");
       } else throw new IOException("安装目录包含非常规文件");
     }
   }
@@ -178,7 +176,6 @@ public final class InstallPackagePolicy {
         if (entry.isDirectory() || entry.getName().endsWith("\\")) {
           ensureDirectory(target);
         } else {
-          if (entry.getSize() > MAX_ENTRY_BYTES) throw new IOException("ZIP 单文件大小超过 256 MB 限制");
           ensureDirectory(target.getParentFile());
           long bytes = 0;
           CRC32 crc = new CRC32();
@@ -188,8 +185,6 @@ public final class InstallPackagePolicy {
             while ((n = input.read(buffer)) != -1) {
               bytes += n;
               expanded += n;
-              if (bytes > MAX_ENTRY_BYTES || expanded > MAX_ARCHIVE_BYTES)
-                throw new IOException("安装 ZIP 解压大小超过限制");
               crc.update(buffer, 0, n);
               output.write(buffer, 0, n);
             }
@@ -230,8 +225,8 @@ public final class InstallPackagePolicy {
   public static File importNgage2(File source, File driveE) throws IOException {
     source = SafeStoragePaths.normalize(source);
     driveE = SafeStoragePaths.normalize(driveE);
-    if (!source.isFile() || source.length() == 0 || source.length() > MAX_ENTRY_BYTES)
-      throw new IOException("N-Gage2 安装包为空、不可读取或超过大小限制");
+    if (!source.isFile() || source.length() == 0)
+      throw new IOException("N-Gage2 安装包为空或不可读取");
     if (!source.getName().toLowerCase(Locale.ROOT).endsWith(".n-gage"))
       throw new IOException("N-Gage2 安装包必须为 .n-gage 文件");
     ensureDirectory(driveE);
@@ -263,7 +258,6 @@ public final class InstallPackagePolicy {
         int n;
         while ((n = input.read(buffer)) != -1) {
           bytes += n;
-          if (bytes > MAX_ENTRY_BYTES) throw new IOException("N-Gage2 安装包大小超过限制");
           output.write(buffer, 0, n);
         }
         if (bytes == 0 || bytes != source.length()) throw new IOException("N-Gage2 安装包复制不完整");

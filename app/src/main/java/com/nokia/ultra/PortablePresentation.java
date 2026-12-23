@@ -18,8 +18,8 @@ final class PortablePresentation {
         (double) maxTextureSize / logicalHeight));
     factor = Math.min(factor, Math.sqrt((double) PresentationPolicy.MAX_INTERMEDIATE_PIXELS
         / ((double) logicalWidth * logicalHeight)));
-    return new int[] {Math.max(1, (int) Math.ceil(logicalWidth * factor)),
-        Math.max(1, (int) Math.ceil(logicalHeight * factor))};
+    return new int[] {Math.max(1, (int) Math.floor(logicalWidth * factor)),
+        Math.max(1, (int) Math.floor(logicalHeight * factor))};
   }
 
   /** Fit in physical pixels, including any nonuniform scaling applied by the handset LCD. */

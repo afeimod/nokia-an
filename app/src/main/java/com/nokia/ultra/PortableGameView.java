@@ -63,6 +63,7 @@ public final class PortableGameView extends TextureView implements TextureView.S
     void error(String message);
     void stateResult(boolean ok);
     default void finished() {}
+    default void onFrameSizeChanged(int width, int height) {}
   }
   private static final java.util.concurrent.Semaphore CORE_LEASE = new java.util.concurrent.Semaphore(1, true);
   private boolean ownsCore;
@@ -85,6 +86,7 @@ public final class PortableGameView extends TextureView implements TextureView.S
   private Bitmap picture;
   private Canvas pictureCanvas;
   private long generation;
+  private int reportedFrameWidth, reportedFrameHeight;
   private volatile boolean paused = true, stopped, sound = true;
   private volatile int speed = 1;
   private volatile float simulationSpeed = 1.0f;
@@ -107,6 +109,18 @@ public final class PortableGameView extends TextureView implements TextureView.S
   private volatile Graphics graphics = new Graphics("nearest", 2, "native");
   private volatile float lcdScaleRatio = 1;
   private volatile float lcdPixelScaleX = 1, lcdPixelScaleY = 1;
+  public int[] guestFrameSize() {
+    synchronized (mailbox) {
+      return picture == null ? new int[] {0, 0} : new int[] {picture.getWidth(), picture.getHeight()};
+    }
+  }
+
+  public void setTopAligned(boolean enabled) {
+    topAligned = enabled;
+    requestRender();
+  }
+
+  private volatile boolean topAligned;
 
   @Override protected void onAttachedToWindow() {
     super.onAttachedToWindow(); getViewTreeObserver().addOnPreDrawListener(lcdGeometry);
@@ -333,7 +347,12 @@ public final class PortableGameView extends TextureView implements TextureView.S
         double reportedHz = engine.refreshRate();
         if (Double.isFinite(reportedHz) && reportedHz >= 20 && reportedHz <= 120) hz = reportedHz;
         Bitmap source = engine.frame();
-        if (source != null) synchronized (mailbox) {
+        if (source != null) {
+          int sourceWidth = source.getWidth(), sourceHeight = source.getHeight();
+          boolean sizeChanged = sourceWidth > 0 && sourceHeight > 0
+              && (sourceWidth != reportedFrameWidth || sourceHeight != reportedFrameHeight);
+          if (sizeChanged) { reportedFrameWidth = sourceWidth; reportedFrameHeight = sourceHeight; }
+          synchronized (mailbox) {
           if (picture == null || picture.getWidth() != source.getWidth() || picture.getHeight() != source.getHeight()) {
             if (picture != null) picture.recycle();
             picture = Bitmap.createBitmap(source.getWidth(), source.getHeight(), Bitmap.Config.ARGB_8888);
@@ -341,6 +360,11 @@ public final class PortableGameView extends TextureView implements TextureView.S
           }
           pictureCanvas.drawBitmap(source, 0, 0, null);
           generation++;
+         }
+          if (sizeChanged) {
+            final int changedWidth = sourceWidth, changedHeight = sourceHeight;
+            main.post(() -> { if (!stopped) listener.onFrameSizeChanged(changedWidth, changedHeight); });
+          }
         }
         requestRender();
         long tickDuration = SystemClock.uptimeMillis() - tickStarted;
@@ -779,10 +803,12 @@ public final class PortableGameView extends TextureView implements TextureView.S
         x = fitted[0]; y = fitted[1];
       }
       quad.clear();
-      vertices[0] = -x; vertices[1] = y; vertices[2] = 0; vertices[3] = 0;
-      vertices[4] = -x; vertices[5] = -y; vertices[6] = 0; vertices[7] = 1;
-      vertices[8] = x; vertices[9] = y; vertices[10] = 1; vertices[11] = 0;
-      vertices[12] = x; vertices[13] = -y; vertices[14] = 1; vertices[15] = 1;
+             float yOffset = PortableFramePlacement.verticalOffset(y, topAligned);
+       vertices[0] = -x;
+       vertices[1] = y + yOffset; vertices[2] = 0; vertices[3] = 0;
+      vertices[4] = -x; vertices[5] = -y + yOffset; vertices[6] = 0; vertices[7] = 1;
+      vertices[8] = x; vertices[9] = y + yOffset; vertices[10] = 1; vertices[11] = 0;
+      vertices[12] = x; vertices[13] = -y + yOffset; vertices[14] = 1; vertices[15] = 1;
       quad.put(vertices).flip();
       // Only the destination raster changes: all filter taps continue to use native input pixels.
       if (ensurePresentation()) {
@@ -818,7 +844,7 @@ public final class PortableGameView extends TextureView implements TextureView.S
       if (key.equals(presentationKey)) return presentationFramebuffer != 0;
       presentationKey = key;
       if ((long) textureWidth * upscale != size[0] || (long) textureHeight * upscale != size[1])
-        android.util.Log.w("PortableGame", "高清呈现 " + upscale + "× 超过 GPU/4MP 限制；实际 " + size[0] + "×" + size[1]);
+        android.util.Log.w("PortableGame", "高清呈现 " + upscale + "× 超过 GPU/8MP 限制；实际 " + size[0] + "×" + size[1]);
       if (presentationFramebuffer != 0 && presentationWidth == size[0] && presentationHeight == size[1]) return true;
       deletePresentation();
       // Isolate allocation errors from previous upload/filter calls.
