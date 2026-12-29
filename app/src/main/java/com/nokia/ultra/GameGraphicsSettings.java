@@ -19,7 +19,7 @@ public final class GameGraphicsSettings {
 
   public String getFilter(boolean javaGame) {
     try {
-      return GameGraphicsPolicy.normalizeFilter(preferences.getString(key(javaGame, "filter"), "nearest"));
+      return GameGraphicsPolicy.savedFilter(javaGame, preferences.getString(key(javaGame, "filter"), "nearest"));
     } catch (ClassCastException malformed) {
       return "nearest";
     }
@@ -34,11 +34,20 @@ public final class GameGraphicsSettings {
   }
 
   public void setFilter(boolean javaGame, String filter) {
-    preferences.edit().putString(key(javaGame, "filter"), GameGraphicsPolicy.normalizeFilter(filter)).apply();
+    preferences.edit().putString(key(javaGame, "filter"), GameGraphicsPolicy.savedFilter(javaGame, filter)).apply();
   }
 
   public void setUpscale(boolean javaGame, int scale) {
     preferences.edit().putInt(key(javaGame, "upscale"), GameGraphicsPolicy.normalizeUpscale(scale)).apply();
+  }
+
+  public boolean isSisBitmapReconstructionEnabled() {
+    try { return preferences.getBoolean("sis_bitmap_reconstruction", true); }
+    catch (ClassCastException malformed) { return true; }
+  }
+
+  public void setSisBitmapReconstructionEnabled(boolean enabled) {
+    preferences.edit().putBoolean("sis_bitmap_reconstruction", enabled).apply();
   }
 
   public int getJavaInternalWidth() { return readDimension("java_internal_width", 240); }

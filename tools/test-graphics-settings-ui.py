@@ -40,6 +40,9 @@ signatures = [
     'private void gameFilterOptions(',
     'private void gameUpscaleOptions(',
     'private String applyLiveGameGraphics(',
+    'private void updateNativeRenderBuffer(',
+    'private void attachNativeSurface(',
+    'private void detachNativeSurface(',
     'private void showMrpGraphicsChoices(',
     'private String mrpFilterSummary(',
     'private void mrpGraphicsOptions(',
@@ -49,7 +52,19 @@ signatures = [
     'private String applyLiveMrpGraphics()',
 ]
 methods = '\n'.join(block(source, signature) for signature in signatures)
+sis = (APP / 'SisPresentationView.java').read_text()
+methods += block((APP / 'EkaRuntime.java').read_text(), 'public enum Profile')
+methods += block(sis, 'private static final class GraphicsChoice')
 sources = {
+    'com/github/eka2l1/emu/Emulator.java': """package com.github.eka2l1.emu;
+public class Emulator {
+  public static int width,height;
+  public static void setScreenParams(int color,int ratio,int fit,int gravity,String path,float opacity,boolean keep){
+    if(ratio!=100||fit!=1||gravity!=2)throw new AssertionError("producer must fit centered");
+  }
+  public static void surfaceChanged(Object surface,int w,int h){width=w;height=h;}
+  public static void surfaceRedrawNeeded(){}public static void surfaceDestroyed(){}
+}""",
     'android/content/SharedPreferences.java': '''package android.content;
 public interface SharedPreferences {
   String getString(String key,String fallback);int getInt(String key,int fallback);
@@ -88,6 +103,9 @@ public class Canvas {
 }''',
     'com/nokia/ultra/MainActivity.java': '''package com.nokia.ultra;
 import java.util.*;
+import com.github.eka2l1.emu.Emulator;
+import javax.microedition.lcdui.graphics.*;
+import android.opengl.GLES20;
 class DeviceServices {
   static class Row {final String title,detail,key;Row(String t,String d,String k){title=t;detail=d;key=k;}}
 }
@@ -103,11 +121,45 @@ public class MainActivity extends android.content.Context {
     void updateGraphics(String f,int s){filter=f;scale=s;updates++;}
     String getGraphicsStatus(){return "actual MRP: "+filter+"/"+scale+"/"+stretch;}
   }
-  static class NativePresentation {
+  class NativePresentation {
+    int width,height;boolean known;
+    int getWidth(){return 475;}int getHeight(){return 637;}
+    void setSourceSize(int w,int h){nativeBuffers++;width=w;height=h;}
+    void setBufferMode(boolean direct,boolean ready){known=ready;}
+    void setDisplayPixelScale(float x,float y){}
     int updates;String getGraphicsStatus(){return "actual SIS";}
-    void updateGraphics(String f,int s){updates++;}
+    GraphicsChoice graphicsChoice,appliedGraphics;
+    PresentationPostProcessor postProcessor;String reportedFallback,graphicsStatus;
+    void updateGraphics(String f,int s,boolean auto){updates++;graphicsChoice=new GraphicsChoice(f,s,auto);rebuildGraphics();}
+    /*REBUILD*/
   }
-  static class Eka {int updates;boolean setRenderScale(int s){updates++;return true;}}
+  static class Eka {
+    int updates,scale;boolean legacy,busy,landscape;
+    boolean setRenderScale(int s){updates++;scale=s;return !legacy;}
+    boolean usesNativeRenderScale(){return !legacy;}
+    Profile profile=Profile.NOKIA_700;
+    Profile getProfile(){return profile;}
+    int[] getRenderBufferSize(){
+      if(legacy)throw new AssertionError("legacy core lacks this JNI method");
+      return busy?null:landscape?new int[]{640*scale,360*scale}:profile.defaultBufferSize(scale);
+    }
+  }
+  static class Color {static final int BLACK=0;}
+  static class Handler {void removeCallbacks(Object o){}void postDelayed(Object o,int time){}}
+  final Handler handler=new Handler();
+  static class Lcd {float getScaleX(){return 1.7f;}float getScaleY(){return 1.8f;}}
+  final Lcd lcd=new Lcd();
+  static class Touch {
+    int width,height; void disable(){}void cancel(){}
+    void configure(int w,int h,int scale,boolean enabled){width=w;height=h;}
+  }
+  final Touch sisTouchInput=new Touch();
+  Object overlay,nativeRenderBufferRefresh,nativeSurface=new Object();
+  boolean taskSwitcherOpen,resumed=true;String nativeTaskId="sis:536901353",activeTaskId=nativeTaskId;
+  int nativeBufferWidth,nativeBufferHeight,nativeBufferRenderScale=1,gameW,gameH;
+  NativePresentation nativeTexture;
+  boolean isV5Handset(){return eka.profile==Profile.NOKIA_700;}
+  void beginGameLayout(String task,int w,int h,boolean controls){gameW=w;gameH=h;}
   Mrp mrpGame;NativePresentation nativePresentation;final Eka eka=new Eka();
   boolean javaRunning,nativeRunning,nativeLaunchReady,nativeAttached;
   List<DeviceServices.Row> rows;RowAction rowAction;Runnable refresh,overlayMenuBack;
@@ -129,7 +181,6 @@ public class MainActivity extends android.content.Context {
   void javaResolutionOptions(){otherMenus++;}
   void gameCompositePresets(boolean j){otherMenus++;}
   void mrpCompositeOptions(boolean f){otherMenus++;}
-  void updateNativeRenderBuffer(){nativeBuffers++;}
    void applyEffectiveLcdScreenFilter(){}
   /*METHODS*/
   DeviceServices.Row row(String key){
@@ -197,6 +248,70 @@ public class MainActivity extends android.content.Context {
       h.mrpGraphicsOptions(false);h.choose("scale");h.choose("4");
       check(h.graphics().getMrpUpscale()==4&&h.noticeText.contains("4×"),"ordinary multiplier saves feedback");
     });
+    contract("SIS menu to OES pass follows firmware with default filters and retained preferences",()->{
+      for(Profile profile:Profile.values()) for(boolean legacy:new boolean[]{true,false}) {
+        MainActivity h=new MainActivity();h.eka.profile=profile;h.eka.legacy=legacy;
+        h.nativeRunning=h.nativeLaunchReady=true;
+        NativePresentation view=h.nativeTexture=h.nativePresentation=h.new NativePresentation();
+        h.attachNativeSurface();h.gameTypeSettings(false);
+        boolean bitmap=profile!=Profile.NOKIA_700;
+        check(h.hasRow("bitmap")==bitmap,"only v2/v3 have adaptive mode");
+        for(int scale:new int[]{2,3,4,1,4}){
+          h.gameUpscaleOptions(false);h.choose(Integer.toString(scale));
+          int[] base=profile.defaultBufferSize(1);
+          check(view.width==base[0]*scale&&view.height==base[1]*scale,"guest-relative producer");
+          GLES20.draws.clear();view.postProcessor.drawExternal(42,view.width,view.height,new float[16],0,0,475,637);
+          boolean active=bitmap&&scale>1;
+          check(GLES20.draws.size()==(active?2:1),"adaptive pass only at 2x-4x on legacy firmware");
+          GLES20.Draw first=GLES20.draws.get(0);
+          check(first.fragment.contains("samplerExternalOES"),"first pass reads EKA");
+          check(view.postProcessor.isAdaptiveBitmapApplied()==active,"adaptive OES program");
+          if(active){
+            check(first.size[0]==base[0]&&first.size[1]==base[1],"guest sample grid");
+            check(first.width==view.width&&first.height==view.height,"one full scaled texture");
+            check(first.fragment.contains("HQS="+scale+".0"),"HQX follows multiplier");
+          }
+          check(view.postProcessor.getFallbackReason().isEmpty(),"normal buffer size avoids fallback");
+          check(h.graphics().getFilter(false).equals("nearest"),"default filter not overwritten");
+        }
+        if(bitmap){
+          h.graphics().setFilter(false,"sharp+dot+crt");h.gameTypeSettings(false);h.choose("bitmap");
+          check(!h.graphics().isSisBitmapReconstructionEnabled()&&!view.appliedGraphics.adaptiveBitmap,"opt out");
+          h.choose("bitmap");GLES20.draws.clear();view.postProcessor.drawExternal(42,view.width,view.height,new float[16],0,0,475,637);
+          check(GLES20.draws.size()==4&&view.postProcessor.getAppliedFilterChain().equals("sharp+dot+crt"),"three user effects after adaptive pass");
+        }
+        view.postProcessor.release();
+      }
+    });
+    contract("SIS live changes also resize legacy native surfaces",()->{
+      for(boolean legacy:new boolean[]{true,false}){
+        MainActivity h=new MainActivity();h.eka.legacy=legacy;
+        h.nativeRunning=h.nativeLaunchReady=true;
+        h.gameFilterOptions(true);check(!h.hasRow("sis_fixed"),"SIS reconstruction does not enter Java filters");
+        h.gameFilterOptions(false);h.choose("sis_fixed");
+        check(h.graphics().getFilter(false).equals("sis_fixed"),"SIS fixed mode persists");
+        h.nativePresentation=h.new NativePresentation();
+        h.nativeTexture=h.nativePresentation;
+        h.attachNativeSurface();
+        check(Emulator.width==720&&Emulator.height==1280,"cold attach uses 2x instead of view pixels");
+        for(int scale:new int[]{2,3,4,1,4}){
+          h.gameUpscaleOptions(false);h.choose(Integer.toString(scale));
+          check(h.eka.scale==scale&&h.graphics().getUpscale(false)==scale,"SIS request follows menu");
+          check(h.noticeText.contains(legacy?"兼容模式":"原生倍率"),"SIS scale path feedback");
+          check(Emulator.width==360*scale&&Emulator.height==640*scale,"actual JNI Surface size");
+          check(h.nativeTexture.width==Emulator.width&&h.nativeTexture.height==Emulator.height,"producer matches JNI");
+          check(h.gameW==360&&h.gameH==640,"same guest layout");
+          check(h.sisTouchInput.width==Emulator.width&&h.sisTouchInput.height==Emulator.height,"touch uses producer coordinates");
+        }
+        check(h.nativeBuffers==5&&h.nativePresentation.updates==5,"SIS producer and filters update together");
+        h.detachNativeSurface();h.eka.busy=true;h.eka.landscape=true;
+        h.attachNativeSurface();
+        check(Emulator.width==1440&&Emulator.height==2560,"reattach retains known size");
+        check(h.nativeTexture.known==legacy,"busy native mode is not reported as confirmed");
+        h.eka.busy=false;h.updateNativeRenderBuffer();
+        check(Emulator.width==(legacy?1440:2560)&&Emulator.height==(legacy?2560:1440),"only native query changes guest orientation");
+      }
+    });
     contract("ordinary MRP callbacks apply to exact running object",()->{
       MainActivity h=new MainActivity();Mrp game=h.mrpGame=new Mrp();
       h.mrpGraphicsOptions(false);h.choose("aspect");h.choose("stretch");
@@ -227,7 +342,7 @@ public class MainActivity extends android.content.Context {
       h.overlayMenuBack.run();h.overlayMenuBack.run();check(h.otherMenus>=1,"floating root back uses MRP options");
     });
     contract("live MRP apply is isolated and no-runtime apply is save-only",()->{
-      MainActivity h=new MainActivity();h.nativePresentation=new NativePresentation();
+      MainActivity h=new MainActivity();h.nativePresentation=h.new NativePresentation();
       h.graphics().setMrpFilter("xbr3x+sharp+crt");h.graphics().setMrpUpscale(4);h.graphics().setMrpStretch(true);
       check(h.applyLiveMrpGraphics().contains("新启动")&&h.mrpGame==null,"no active MRP never creates one");
       Mrp game=h.mrpGame=new Mrp();check(h.applyLiveMrpGraphics().contains("无需重新启动"),"live apply feedback");
@@ -238,11 +353,16 @@ public class MainActivity extends android.content.Context {
     });
     System.out.println("Main graphics menus: "+checks+" checks across "+contracts+" production callback contracts passed");
   }
-}'''.replace('/*METHODS*/', methods),
+}'''.replace('/*METHODS*/', methods).replace('/*REBUILD*/', block(sis, 'private void rebuildGraphics()')),
 }
-for name in ['GameGraphicsSettings', 'GameGraphicsPolicy', 'JavaResolutionPolicy']:
+for name in ['GameGraphicsSettings', 'GameGraphicsPolicy', 'JavaResolutionPolicy', 'LcdDisplayPolicy', 'EightWayDirectionPolicy', 'GameLayoutPolicy']:
     sources[f'com/nokia/ultra/{name}.java'] = (APP / f'{name}.java').read_text()
-sources['javax/microedition/lcdui/graphics/PresentationPolicy.java'] = (ROOT / 'runtime/jlmod/src/java/javax/microedition/lcdui/graphics/PresentationPolicy.java').read_text()
+for name in ['PresentationPolicy', 'PresentationPostProcessor', 'PresentationRenderPlan', 'PresentationShaders', 'LcdColorMatrix', 'LcdColorUniforms']:
+    relative = f'javax/microedition/lcdui/graphics/{name}.java'
+    sources[relative] = (ROOT / 'runtime/jlmod/src/java' / relative).read_text()
+stubs = ROOT / 'runtime/jlmod/tests/presentation-stubs'
+for stub in stubs.rglob('*.java'):
+    sources[str(stub.relative_to(stubs))] = stub.read_text()
 java_home = os.environ.get('JAVA_HOME')
 if not java_home:
     candidate = Path('/tmp/eka-jdk-forward-test/usr/lib/jvm/java-21-openjdk-arm64')

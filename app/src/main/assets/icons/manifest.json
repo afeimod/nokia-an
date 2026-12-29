@@ -49,5 +49,20 @@
   "相册": "album.png",
   "视频": "video.png",
   "照相": "camera.png",
-  "贪吃蛇": "snake.png"
+  "贪吃蛇": "snake.png",
+  "电子邮件设置": "email-setup.png",
+  "WLAN 状态": "wlan.png",
+  "搜索": "search.png",
+  "音乐商店": "music-store.png",
+  "播客": "podcast.png",
+  "三维铃声": "ringtones.png",
+  "收音机": "radio.png",
+  "互联网收音机": "web-radio.png",
+  "在线共享": "web-share.png",
+  "照相摄像": "camera.png",
+  "RealPlayer": "realplayer.png",
+  "Flash播放": "flash.png",
+  "主页设置": "settings.png",
+  "主题字体": "themes.png",
+  "通话背景": "album.png"
 }

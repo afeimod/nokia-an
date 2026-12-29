@@ -31,6 +31,10 @@ public final class PresentationShaders {
 	 * remain a few physical display pixels even when the host scales this view.
 	 */
 	public static String fragment(String filter, boolean externalOes, boolean applyTransform) {
+		return fragment(filter, externalOes, applyTransform, false);
+	}
+
+	static String fragment(String filter, boolean externalOes, boolean applyTransform, boolean adaptiveBitmap) {
 		if (filter == null) throw new IllegalArgumentException("filter == null");
 		int scale = filterScale(filter);
 		String head = (externalOes ? "#extension GL_OES_EGL_image_external : require\n" : "") + PRECISION
@@ -40,8 +44,12 @@ public final class PresentationShaders {
 				+ (applyTransform ? "uniform mat4 matrix;\n" : "")
 				+ "vec2 mapUv(vec2 p){" + (applyTransform ? "return (matrix*vec4(p,0.,1.)).xy;" : "return p;") + "}\n"
 				+ "vec2 safeUv(vec2 p){return clamp(p,vec2(.5)/size,max(vec2(.5)/size,extent-vec2(.5)/size));}\n"
-				+ "vec4 samplePixel(vec2 p){return texture2D(image,mapUv(safeUv(p)));}\n";
-		if (filter.startsWith("hq")) return head + hqx(scale);
+				+ "vec4 samplePixel(vec2 p){"
+				// An OES compositor can store several pixels per logical HQX texel. Read
+				// its center consistently while retaining fractional uv for the subpixel rule.
+				+ (externalOes && filter.startsWith("hq") ? "p=(floor(p*size)+.5)/size;" : "")
+				+ "return texture2D(image,mapUv(safeUv(p)));}\n";
+		if (filter.startsWith("hq")) return head + hqx(scale, adaptiveBitmap);
 		if (filter.startsWith("xbr")) return head + xbr(scale);
 		return head + standard(filter);
 	}
@@ -56,13 +64,57 @@ public final class PresentationShaders {
 		throw new IllegalArgumentException("Unknown presentation filter: " + filter);
 	}
 
+	// Each physical pixel covers a box of producer texels. Combine adjacent weights into
+	// one bilinear fetch per pair. Up to 4:1 reduction is exact even at fractional edges.
+	// Larger footprints use three evenly spaced pairs per axis to bound fragment work.
+	private static final String RESOLVE = """
+            uniform vec2 resolveSpan;
+            void axisWeights(float center, float span, out vec3 pos, out vec3 weight) {
+                if (span <= 1.) {
+                    pos = vec3(span == 0. ? floor(center) + .5 : center);
+                    weight = vec3(1., 0., 0.);
+                    return;
+                }
+                if (span > 4.) {
+                    pos = center + vec3(-1., 0., 1.) * (span / 3.);
+                    weight = vec3(1. / 3.);
+                    return;
+                }
+                float lo = center - span * .5;
+                float base = floor(lo);
+                float offset = lo - base;
+                vec4 w = clamp(vec4(offset + span) - vec4(0.,1.,2.,3.), 0., 1.);
+                w.x -= offset;
+                vec2 sums = w.xz + w.yw;
+                pos = base + vec3(vec2(.5, 2.5) + w.yw / max(sums, vec2(.0001)), 4.5);
+                weight = vec3(sums, max(0., offset + span - 4.)) / span;
+            }
+            vec3 resolvedRow(vec3 x, float y, vec3 weights) {
+                vec3 row = samplePixel(vec2(x.x, y)).rgb * weights.x
+                         + samplePixel(vec2(x.y, y)).rgb * weights.y;
+                if (resolveSpan.x > 3.) row += samplePixel(vec2(x.z, y)).rgb * weights.z;
+                return row;
+            }
+            vec3 resolvedPixel(vec2 p) {
+                if (max(resolveSpan.x, resolveSpan.y) <= 1.) return samplePixel(p).rgb;
+                vec3 x, y, wx, wy;
+                axisWeights(p.x * size.x, resolveSpan.x, x, wx);
+                axisWeights(p.y * size.y, resolveSpan.y, y, wy);
+                x /= size.x;
+                y /= size.y;
+                vec3 col = resolvedRow(x, y.x, wx) * wy.x + resolvedRow(x, y.y, wx) * wy.y;
+                if (resolveSpan.y > 3.) col += resolvedRow(x, y.z, wx) * wy.z;
+                return col;
+            }
+            """;
+
 	private static String standard(String filter) {
 		String mode;
 		if ("nearest".equals(filter)) mode = "";
 		else if ("linear".equals(filter)) mode = "";
 		else if ("sharp".equals(filter)) mode = ""
-				+ "vec3 a=samplePixel(uv-vec2(1.,0.)/size).rgb,b=samplePixel(uv+vec2(1.,0.)/size).rgb;"
-				+ "vec3 c=samplePixel(uv-vec2(0.,1.)/size).rgb,d=samplePixel(uv+vec2(0.,1.)/size).rgb;"
+				+ "vec2 delta=max(resolveSpan,vec2(1.))/size;vec3 a=samplePixel(uv-vec2(delta.x,0.)).rgb,b=samplePixel(uv+vec2(delta.x,0.)).rgb;"
+				+ "vec3 c=samplePixel(uv-vec2(0.,delta.y)).rgb,d=samplePixel(uv+vec2(0.,delta.y)).rgb;"
 				+ "col=clamp(col+.5*(col-(a+b+c+d)*.25),vec3(0.),vec3(1.));";
 		else if ("crt".equals(filter)) mode = "vec2 pixel=(gl_FragCoord.xy+displayPixelOrigin)*displayPixelScale;"
 				+ "float stripe=mod(floor(pixel.x),3.);vec3 mask=vec3(.70);"
@@ -75,7 +127,7 @@ public final class PresentationShaders {
 				+ "vec2 q=mod(floor(pixel),3.)-vec2(1.);"
 				+ "float d=1.-smoothstep(.15,1.35,length(q));col*=mix(.68,1.,d);";
 		else throw new IllegalArgumentException("Unknown presentation filter: " + filter);
-		return "void main(){vec3 col=samplePixel(uv).rgb;" + mode + "gl_FragColor=vec4(col,1.);}\n";
+		return RESOLVE + "void main(){vec3 col=resolvedPixel(uv);" + mode + "gl_FragColor=vec4(col,1.);}\n";
 	}
 
 	/*
@@ -86,7 +138,25 @@ public final class PresentationShaders {
 	 * Copyright (C) 2003 Maxim Stepin, (C) 2010 Cameron Zemek, (C) 2014 Jules Blok.
 	 * LGPL-2.1-or-later; full upstream license notice is included in the shader preamble.
 	 */
-	private static String hqx(int scale) {
+	// EKA can mix repeated DSA pixels with native-resolution content in the same frame.
+	// Test each block locally on the GPU. Keep the original fragment if it or any
+	// corner differs from the center, including thin subpixel lines inside 4x blocks.
+	private static final String PRESERVE_DETAIL = """
+			vec2 center = (floor(uv * size) + .5) / size;
+			vec2 radius = (.5 - .5 / HQS) / size;
+			vec3 refColor = texture2D(image, mapUv(center)).rgb;
+			vec3 original = texture2D(image, mapUv(uv)).rgb;
+			if (any(notEqual(original, refColor)) ||
+			    any(notEqual(texture2D(image, mapUv(center - radius)).rgb, refColor)) ||
+			    any(notEqual(texture2D(image, mapUv(center + radius)).rgb, refColor)) ||
+			    any(notEqual(texture2D(image, mapUv(center + vec2(radius.x, -radius.y))).rgb, refColor)) ||
+			    any(notEqual(texture2D(image, mapUv(center + vec2(-radius.x, radius.y))).rgb, refColor))) {
+			    gl_FragColor = vec4(original, 1.);
+			    return;
+			}
+			""";
+
+	private static String hqx(int scale, boolean adaptiveBitmap) {
 		return "/* HQX LGPL-2.1-or-later; Copyright 2003 Maxim Stepin, 2010 Cameron Zemek, 2014 Jules Blok. */\n"
 				+ "uniform sampler2D hqLut;\n"
 				+ "const float HQS=" + scale + ".0;\n"
@@ -95,6 +165,7 @@ public final class PresentationShaders {
 				+ "float bitv(bool b){return b?1.:0.;}"
 				+ "bool dif(vec3 a,vec3 b){return any(greaterThan(abs(a-b),yt));}"
 				+ "void main(){vec2 fp=fract(uv*size),dx=vec2(1.,0.)/size,dy=vec2(0.,1.)/size;"
+				+ (adaptiveBitmap ? PRESERVE_DETAIL : "")
 				+ "vec3 w1=yuv*samplePixel(uv-dx-dy).rgb,w2=yuv*samplePixel(uv-dy).rgb,w3=yuv*samplePixel(uv+dx-dy).rgb;"
 				+ "vec3 w4=yuv*samplePixel(uv-dx).rgb,w5=yuv*samplePixel(uv).rgb,w6=yuv*samplePixel(uv+dx).rgb;"
 				+ "vec3 w7=yuv*samplePixel(uv-dx+dy).rgb,w8=yuv*samplePixel(uv+dy).rgb,w9=yuv*samplePixel(uv+dx+dy).rgb;"

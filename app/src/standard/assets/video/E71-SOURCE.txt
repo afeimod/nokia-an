@@ -1,0 +1,12 @@
+Startup video for the Nokia E71 handset
+
+Source: user-supplied 1.mp4 (MPEG-TS container).
+Source SHA-256: be3638d672402bd3de3b4e9c6e103608cd8c306f2bbc3fd2f9aa12b1170fe135
+Bundled file: nokia-e71-startup.mp4
+SHA-256: ca5b1d2791190de19015c47471d0ac167094f0a7bb471ccaead34fb37203a6b8
+
+Two pixels were cropped from each edge to remove the blue outline. The 126
+video frames were encoded as H.264 at 520 x 356, 30 fps, with square pixels.
+The original stereo HE-AAC stream and relative audio/video timing were
+retained in the MP4. The app fits the video to the E71 LCD and applies the
+existing media mute setting.

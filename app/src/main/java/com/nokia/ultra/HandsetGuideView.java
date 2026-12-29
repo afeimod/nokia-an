@@ -204,7 +204,9 @@ public final class HandsetGuideView extends ViewGroup {
         break;
       case 1:
         title = "方向与中心确认";
-        body = "按四向键移动选择。\n按中心键确认或打开项目。\n请点屏幕上的“下一步”继续指南，完成后即可操作机身。";
+        body = model != null && model.isN88()
+            ? "左侧十字键和中间方向环都能移动，按方向环中心确认。\n右侧 A、B、X、Y 分别对应 5、8、*、#。"
+            : "按四向键移动选择。\n按中心键确认或打开项目。\n请点屏幕上的“下一步”继续指南，完成后即可操作机身。";
         break;
       case 2:
         title = "左右软键";
@@ -212,11 +214,15 @@ public final class HandsetGuideView extends ViewGroup {
         break;
       case 3:
         title = "菜单和返回";
-        body = "菜单键打开主菜单。\n返回／清除键用于退回或删除输入；右软键也可按屏幕提示返回。\n指南中按返回或 ESC 可关闭。";
+        body = model != null && model.isN88()
+            ? "左侧上键打开菜单，下键启动相机。右侧两键调整音量。\nC 键清除输入，右软键返回。"
+            : "菜单键打开主菜单。\n返回／清除键用于退回或删除输入；右软键也可按屏幕提示返回。\n指南中按返回或 ESC 可关闭。";
         break;
       case 4:
         title = "更换机身外观";
-        body = "开机后进入：\n主菜单 → 工具 → 设置 → 机身外观\n选择 Ultra、N79、5730、5320、N82、N-Gage QD、N97、E71 或无机身模式。选择后自动保存；QD 自动横屏，E71 使用 E72i 固件并以 320×240 横向内屏运行。无机身模式可用布局工具栏拖动屏幕、四角缩放并调整虚拟键。";
+        body = "开机后进入主菜单 → 工具 → 设置 → 机身外观\n"
+            + (model != null && model.isNokia700() ? "V5 可选 N97 和 700。选择后自动保存。"
+                : "选择 Ultra、N88、N79、5730、5320、N82、N-Gage QD、E71 或无机身模式。选择后自动保存。QD 自动横屏，E71 使用 E72i 固件并以 320×240 横向内屏运行。无机身模式可用布局工具栏拖动屏幕、四角缩放并调整虚拟键。");
         break;
       default:
         title = "设置与帮助";
@@ -290,7 +296,7 @@ public final class HandsetGuideView extends ViewGroup {
     paint.setStrokeCap(Paint.Cap.SQUARE);
     switch (step) {
       case 0:
-        pointToKey(canvas, "POWER");
+        pointToKey(canvas, model.usesEndAsPower() ? "END" : "POWER");
         break;
       case 1:
         pointToKey(canvas, "UP");

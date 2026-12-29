@@ -42,16 +42,30 @@ sources = {
  int c=0;for(int shift=0;shift<=24;shift+=8)c|=((int)Math.round(((a>>>shift)&255)*(1-t)+((b>>>shift)&255)*t))<<shift;return c;}}''',
 'android/graphics/Paint.java': '''package android.graphics;public class Paint {
  public static final int ANTI_ALIAS_FLAG=1,FILTER_BITMAP_FLAG=2;public int color=-1;public Shader shader;
+ public enum Style {FILL,STROKE} Style style=Style.FILL;float stroke=1;
+ public void setAlpha(int a){color=(color&0xffffff)|(a<<24);}public void setStyle(Style s){style=s;}
+ public void setStrokeWidth(float w){stroke=w;}
  public Paint(int flags){}public void setColor(int c){color=c;}public void setShader(Shader s){shader=s;}}''',
 'android/graphics/Path.java': '''package android.graphics;public class Path {
  public enum Direction{CW}final java.awt.geom.Path2D.Double path=new java.awt.geom.Path2D.Double();
+ public Path(){} public Path(Path p){path.append(p.path,false);}
+ public enum FillType{EVEN_ODD} public void setFillType(FillType t){path.setWindingRule(java.awt.geom.Path2D.WIND_EVEN_ODD);}
+ public void addPath(Path p){path.append(p.path,false);}
+ public void addRect(float l,float t,float r,float b,Direction d){path.append(new java.awt.geom.Rectangle2D.Float(l,t,r-l,b-t),false);}
+ public void transform(Matrix matrix){double[] m=matrix.m;path.transform(new java.awt.geom.AffineTransform(m[0],m[3],m[1],m[4],m[2],m[5]));}
  public void moveTo(float x,float y){path.moveTo(x,y);}public void lineTo(float x,float y){path.lineTo(x,y);}public void close(){path.closePath();}
  public void addOval(RectF r,Direction d){path.append(new java.awt.geom.Ellipse2D.Double(r.left,r.top,r.width(),r.height()),false);}
  public void addRoundRect(RectF r,float rx,float ry,Direction d){path.append(new java.awt.geom.RoundRectangle2D.Double(r.left,r.top,r.width(),r.height(),rx*2,ry*2),false);}}''',
 'android/graphics/Bitmap.java': '''package android.graphics;public class Bitmap {
- public final java.awt.image.BufferedImage pixels;public Bitmap(java.awt.image.BufferedImage p){pixels=p;}}''',
+ public int getWidth(){return pixels.getWidth();}public int getHeight(){return pixels.getHeight();}
+ public final java.awt.image.BufferedImage pixels;public Bitmap(java.awt.image.BufferedImage p){
+ if(p.getType()==java.awt.image.BufferedImage.TYPE_INT_ARGB){pixels=p;return;}
+ pixels=new java.awt.image.BufferedImage(p.getWidth(),p.getHeight(),java.awt.image.BufferedImage.TYPE_INT_ARGB);
+ p.getRGB(0,0,p.getWidth(),p.getHeight(),((java.awt.image.DataBufferInt)pixels.getRaster().getDataBuffer()).getData(),0,p.getWidth());}}''',
 'android/graphics/Matrix.java': '''package android.graphics;public class Matrix {
  public double[] m={1,0,0,0,1,0,0,0,1};
+ public enum ScaleToFit{FILL}public void setRectToRect(RectF a,RectF b,ScaleToFit mode){
+ double sx=b.width()/a.width(),sy=b.height()/a.height();m=new double[]{sx,0,b.left-sx*a.left,0,sy,b.top-sy*a.top,0,0,1};}
  public boolean setPolyToPoly(float[] s,int si,float[] d,int di,int count){
  if(count!=4)throw new AssertionError("Four-corner production mapping required");double[][] a=new double[8][9];
  for(int i=0;i<4;i++){double x=s[si+2*i],y=s[si+2*i+1],u=d[di+2*i],v=d[di+2*i+1];
@@ -74,19 +88,19 @@ public class Canvas {
  public final BufferedImage image;Matrix matrix=new Matrix();Area clip;final List<State> stack=new ArrayList<>();
  record State(Matrix m,Area clip){} public int bitmapDraws,pathDraws;
  public Canvas(BufferedImage base){image=new BufferedImage(base.getWidth(),base.getHeight(),BufferedImage.TYPE_INT_ARGB);
- image.setRGB(0,0,base.getWidth(),base.getHeight(),base.getRGB(0,0,base.getWidth(),base.getHeight(),null,0,base.getWidth()),0,base.getWidth());
+ image.getRaster().setRect(base.getRaster());
  clip=new Area(new Rectangle2D.Double(0,0,image.getWidth(),image.getHeight()));}
  public int save(){int n=stack.size();stack.add(new State(matrix.copy(),new Area(clip)));return n;}
  public void restoreToCount(int n){State s=stack.get(n);matrix=s.m;clip=s.clip;while(stack.size()>n)stack.remove(stack.size()-1);}
  public boolean balanced(){return stack.isEmpty();}public void concat(Matrix r){matrix.concat(r);}
- private Area transformed(java.awt.Shape shape){PathIterator it=shape.getPathIterator(null,.2);Path2D.Double p=new Path2D.Double();double[] v=new double[6];
+ private Area transformed(java.awt.Shape shape){PathIterator it=shape.getPathIterator(null,.2);Path2D.Double p=new Path2D.Double(it.getWindingRule());double[] v=new double[6];
  while(!it.isDone()){int type=it.currentSegment(v);double[] point=matrix.map(v[0],v[1]);if(type==PathIterator.SEG_MOVETO)p.moveTo(point[0],point[1]);
  else if(type==PathIterator.SEG_LINETO)p.lineTo(point[0],point[1]);else if(type==PathIterator.SEG_CLOSE)p.closePath();else throw new AssertionError("unflattened curve");it.next();}return new Area(p);}
  public void clipPath(Path p){clip.intersect(transformed(p.path));}
  private void blend(int x,int y,int src){int alpha=src>>>24;if(alpha==0)return;int dst=image.getRGB(x,y),out=0xff000000;
  for(int shift=0;shift<=16;shift+=8)out|=((((src>>>shift)&255)*alpha+((dst>>>shift)&255)*(255-alpha)+127)/255)<<shift;
  image.setRGB(x,y,out);}
- public void drawPath(Path p,Paint paint){pathDraws++;Area region=transformed(p.path);region.intersect(clip);java.awt.Rectangle b=region.getBounds();Matrix inv=matrix.inverse();
+ public void drawPath(Path p,Paint paint){pathDraws++;Area region=transformed(paint.style==Paint.Style.STROKE?new java.awt.BasicStroke(paint.stroke).createStrokedShape(p.path):p.path);region.intersect(clip);java.awt.Rectangle b=region.getBounds();Matrix inv=matrix.inverse();
  for(int y=Math.max(0,b.y);y<Math.min(image.getHeight(),b.y+b.height);y++)for(int x=Math.max(0,b.x);x<Math.min(image.getWidth(),b.x+b.width);x++)if(region.contains(x+.5,y+.5)){
  double[] local=inv.map(x+.5,y+.5);blend(x,y,paint.shader==null?paint.color:paint.shader.sample(local[0],local[1]));}}
  public void drawBitmap(Bitmap bitmap,Rect source,Rect target,Paint paint){drawBitmap(bitmap,source,new RectF(target.left,target.top,target.right,target.bottom),paint);}
@@ -103,17 +117,88 @@ import android.graphics.*;import java.awt.image.BufferedImage;import javax.image
 public class HandsetSkinRendererHarness {
  static int checks,frames;static void check(boolean ok,String message){checks++;if(!ok)throw new AssertionError(message);}
  static int changes(BufferedImage a,BufferedImage b,HandsetModel model,float[] bounds){int changed=0;
- for(int y=0;y<a.getHeight();y++)for(int x=0;x<a.getWidth();x++)if(a.getRGB(x,y)!=b.getRGB(x,y)){
- changed++;if(x<bounds[0]-1||x>bounds[2]+1||y<bounds[1]-1||y>bounds[3]+1)throw new AssertionError("feedback escaped physical bounds "+x+","+y);
- if(x>=model.lcdLeft&&x<=model.lcdLeft+model.lcdWidth&&y>=model.lcdTop&&y<=model.lcdTop+model.lcdHeight)throw new AssertionError("feedback modified LCD");}
+ int left=Math.max(0,(int)Math.floor(bounds[0])-1),right=Math.min(a.getWidth(),(int)Math.ceil(bounds[2])+1);
+ int top=Math.max(0,(int)Math.floor(bounds[1])-1),bottom=Math.min(a.getHeight(),(int)Math.ceil(bounds[3])+1);
+ int[] original=((java.awt.image.DataBufferInt)a.getRaster().getDataBuffer()).getData();
+ int[] rendered=((java.awt.image.DataBufferInt)b.getRaster().getDataBuffer()).getData();
+ for(int y=top;y<bottom;y++)for(int x=left;x<right;x++){int i=y*a.getWidth()+x;if(original[i]!=rendered[i]){
+ changed++;if(x>=model.lcdLeft&&x<=model.lcdLeft+model.lcdWidth&&y>=model.lcdTop&&y<=model.lcdTop+model.lcdHeight)throw new AssertionError("feedback modified LCD");}}
  return changed;}
  static Canvas draw(HandsetSkinRenderer renderer,Bitmap image,HandsetModel model,String key,float x,float y,float amount){
  Canvas canvas=new Canvas(image.pixels);renderer.drawFeedback(canvas,image,model,key,x,y,amount);check(canvas.balanced(),"canvas state restored");frames++;return canvas;}
+ static void checkRocker(HandsetSkinRenderer renderer, HandsetModel model, float x, float y){
+   BufferedImage gray=new BufferedImage(model.width,model.height,BufferedImage.TYPE_INT_ARGB);
+   java.awt.Graphics2D g=gray.createGraphics();g.setColor(new java.awt.Color(128,128,128));g.fillRect(0,0,model.width,model.height);g.dispose();
+   Bitmap source=new Bitmap(gray);float[] bounds=model.feedbackBounds("UP",x,y);
+   int cx=(int)((bounds[0]+bounds[2])/2),cy=(int)((bounds[1]+bounds[3])/2);
+   for(String direction:new String[]{"UP","DOWN","LEFT","RIGHT","UP+LEFT","UP+RIGHT","DOWN+LEFT","DOWN+RIGHT"}){
+     Canvas frame=draw(renderer,source,model,direction,x,y,1);
+     for(int[] axis:new int[][]{{0,-1},{0,1},{1,0},{-1,0}}){
+       int px=cx+Math.round(axis[0]*(bounds[2]-bounds[0])*.38f),py=cy+Math.round(axis[1]*(bounds[3]-bounds[1])*.38f);
+       int depth=axis[0]*HandsetPressMotion.axisX(direction)+axis[1]*HandsetPressMotion.axisY(direction);
+       int luma=frame.image.getRGB(px,py)&255;
+       if(depth!=0)check(depth>0?luma<110:luma>136,model.id+" "+direction+" rocker shading at "+px+","+py+" value="+luma);
+     }
+     if(model.hasRockerCenter(x,y)){
+       check(frame.image.getRGB(cx,cy)==gray.getRGB(cx,cy),model.id+" independent center");
+       renderer.drawFeedback(frame,source,model,"OK",cx,cy,1);
+       Canvas reversed=draw(renderer,source,model,"OK",cx,cy,1);
+       renderer.drawFeedback(reversed,source,model,direction,x,y,1);
+       for(int py=(int)bounds[1];py<bounds[3];py++)for(int px=(int)bounds[0];px<bounds[2];px++)
+         if(frame.image.getRGB(px,py)!=reversed.image.getRGB(px,py))throw new AssertionError(model.id+" rocker overlaps OK at "+px+","+py);
+     }
+   }
+ }
+ static void checkCap(HandsetSkinRenderer renderer,Bitmap image,HandsetModel model,Canvas collage,float x,float y){
+   String key=model.keyAt(x,y);float[] bounds=model.feedbackBounds(key,x,y);
+   check(!key.isEmpty(),model.id+" button at "+x+","+y);
+   for(float amount:new float[]{HandsetPressMotion.pressAmount(35),1,HandsetPressMotion.releaseAmount(105),HandsetPressMotion.releaseAmount(210)}){
+     Canvas frame=draw(renderer,image,model,key,x,y,amount);
+     check((changes(image.pixels,frame.image,model,bounds)>0)==(amount>0),model.id+" feedback "+key+" at "+x+","+y);
+     if(model.isN88()&&!model.wholePadFeedback(key)){
+       for(int py=(int)bounds[1];py<bounds[3];py++)for(int px=(int)bounds[0];px<bounds[2];px++)
+         if(frame.image.getRGB(px,py)!=image.pixels.getRGB(px,py))check(key.equals(model.keyAt(px+.5f,py+.5f)),"N88 clip "+key+" at "+px+","+py);
+     }
+   }
+   if(!model.wholePadFeedback(key))renderer.drawFeedback(collage,image,model,key,x,y,1);
+ }
  public static void main(String[] args)throws Exception{
  HandsetSkinRenderer renderer=new HandsetSkinRenderer();File assets=new File(args[0]);File output=args.length>2?new File(args[2]):null;if(output!=null)output.mkdirs();
- for(HandsetModel model:new HandsetModel[]{HandsetModel.N82,HandsetModel.NGAGE_QD}){
+ for(boolean v5:new boolean[]{true,false})for(HandsetModel model:HandsetModel.forEdition(v5)){
+ if(model.isFrameless())continue;
+ System.out.println("Checking "+model.label);
  Bitmap image=new Bitmap(ImageIO.read(new File(assets,model.assetName)));Canvas collage=new Canvas(image.pixels);
  String[] keys={"UP","RIGHT","DOWN","LEFT","OK","SOFT_LEFT","SOFT_RIGHT","MENU","CLEAR","CALL","POWER","1","2","3","4","5","6","7","8","9","*","0","#"};
+ if(model.wholePadFeedback("UP"))checkRocker(renderer,model,0,0);
+ if(model==HandsetModel.ULTRA)keys[9]="END";
+ if(model==HandsetModel.N79)checkCap(renderer,image,model,collage,74,1300);
+ if(model==HandsetModel.N5730)for(int y:new int[]{470,765,1065})checkCap(renderer,image,model,collage,40,y);
+ if(model.isQd())checkCap(renderer,image,model,collage,310,540);
+ if(model.isE71())keys=("UP RIGHT DOWN LEFT OK SOFT_LEFT SOFT_RIGHT MENU CLEAR CALL END HOME CONTACTS MESSAGES "+
+     "Q W E R T Z U I O P A S D F G H J K L Y X C V B N M ; : ENTER FN SHIFT AT SPACE & ! CTRL 1 2 3 * 4 5 6 # 7 8 9 0 + -").split(" ");
+ if(model.isNokia700()){
+   keys=new String[0];
+   int[][] points=model==HandsetModel.N97?new int[][]{{151,1785},{350,1786},{550,1786},{350,1710}}:
+       new int[][]{{250,1550},{425,1550},{595,1550},{250,1610},{420,1620},{600,1610},{745,130}};
+   for(int[] pt:points)checkCap(renderer,image,model,collage,pt[0],pt[1]);
+ }
+ if(model.isN88()){
+ keys[10]="END";
+ checkRocker(renderer,model,451,1331);
+ for(int[] pt:new int[][]{{660,1276},{772,1279},{661,1380},{772,1380},{450,1245},{450,1410},{355,1330},{540,1330},
+     {370,1250},{530,1250},{370,1410},{530,1410},{35,995},{852,435},{852,750},
+     {150,1280},{236,1280},{150,1362},{236,1362}})checkCap(renderer,image,model,collage,pt[0],pt[1]);
+ if(output!=null){int index=0;
+   for(String direction:new String[]{"UP","UP+LEFT","LEFT","DOWN+LEFT","DOWN","DOWN+RIGHT","RIGHT","UP+RIGHT"}){
+     for(int time=0;time<600;time+=50){
+       float amount=time<350?HandsetPressMotion.pressAmount(time):HandsetPressMotion.releaseAmount(time-350);
+       Canvas frame=draw(renderer,image,model,direction,0,0,amount);
+       renderer.drawFeedback(frame,image,model,direction,451,1331,amount);
+       ImageIO.write(frame.image.getSubimage(60,1205,540,250),"png",new File(output,String.format("n88-frame-%03d.png",index++)));
+     }
+   }
+ }
+ }
  for(String key:keys){if(model.isQd()&&key.equals("OK"))continue;float[] local=model.keyBounds(key,0,0);float x=(local[0]+local[2])/2,y=(local[1]+local[3])/2;float[] bounds=model.feedbackBounds(key,x,y);
  Canvas press=draw(renderer,image,model,key,x,y,HandsetPressMotion.pressAmount(35));
  Canvas held=draw(renderer,image,model,key,x,y,HandsetPressMotion.pressAmount(2000));
@@ -151,7 +236,7 @@ public class HandsetSkinRendererHarness {
  for(String invalid:new String[]{"",null,"missing"}){
  Canvas ignored=draw(renderer,image,model,invalid,0,0,1);check(ignored.bitmapDraws==0&&ignored.pathDraws==0,"unknown keys draw nothing");}
  if(output!=null){ImageIO.write(collage.image,"png",new File(output,model.id+"-held.png"));
- for(String direction:new String[]{"UP","RIGHT","DOWN","LEFT"}){Canvas rocker=draw(renderer,image,model,direction,0,0,1);ImageIO.write(rocker.image,"png",new File(output,model.id+"-"+direction.toLowerCase()+".png"));}}
+ if(model.wholePadFeedback("UP"))for(String direction:new String[]{"UP","RIGHT","DOWN","LEFT"}){Canvas rocker=draw(renderer,image,model,direction,0,0,1);ImageIO.write(rocker.image,"png",new File(output,model.id+"-"+direction.toLowerCase()+".png"));}}
  }
  HandsetModel ultra=HandsetModel.ULTRA;
  Bitmap ultraImage=new Bitmap(ImageIO.read(new File(args[1])));Canvas ultraCollage=new Canvas(ultraImage.pixels);
@@ -180,13 +265,13 @@ public class HandsetSkinRendererHarness {
  renderer.drawFeedback(ultraCollage,ultraImage,ultra,key,x,y,1);
  }
  if(output!=null)ImageIO.write(ultraCollage.image,"png",new File(output,"ultra-four-caps-held.png"));
- System.out.println("Handset production renderer: "+checks+" checks, "+frames+" real-class frames; press/hold/release/rest, ULTRA round caps, LCD isolation, polygon clip, four rocker directions and Canvas state passed.");
+ System.out.println("Handset production renderer: "+checks+" checks, "+frames+" real-class frames; press/hold/release/rest, ULTRA round caps, LCD isolation, polygon clip, eight rocker directions and Canvas state passed.");
  }
 }
 ''',
 }
 
-for name in ['KeyMap', 'HandsetModel', 'HandsetPressMotion', 'HandsetSkinRenderer']:
+for name in ['KeyMap', 'EightWayDirectionPolicy', 'HandsetModel', 'HandsetPressMotion', 'HandsetSkinRenderer']:
     sources[f'com/nokia/ultra/{name}.java'] = (ROOT / f'app/src/main/java/com/nokia/ultra/{name}.java').read_text()
 with tempfile.TemporaryDirectory(prefix='handset-skins-') as temporary:
     directory = Path(temporary)
@@ -197,13 +282,18 @@ with tempfile.TemporaryDirectory(prefix='handset-skins-') as temporary:
     classes = directory / 'classes'
     subprocess.run([javac, '-encoding', 'UTF-8', '-d', str(classes),
                     *map(str, directory.rglob('*.java'))], check=True)
-    ultra_png = directory / 'ultra.png'
-    subprocess.run(['ffmpeg', '-v', 'error', '-nostdin', '-i',
-                    str(ROOT / 'app/src/main/assets/images/nokia-ultra-body.webp'),
-                    '-frames:v', '1', str(ultra_png)], check=True)
-    subprocess.run([java, '-Djava.awt.headless=true', '-cp', str(classes),
-                    'com.nokia.ultra.HandsetSkinRendererHarness', str(ROOT / 'app/src/main/assets/images'),
-                    str(ultra_png), *([str(args.output.resolve())] if args.output else [])], check=True)
+    assets = directory / 'images'
+    assets.mkdir()
+    for flavor in ['main', 'standard', 'v5']:
+        for image in (ROOT / f'app/src/{flavor}/assets/images').glob('*body*'):
+            if image.name in ('nokia-ultra-body.webp', 'nokia-n97-body.webp', 'vertu-700-body-source.webp'):
+                subprocess.run(['ffmpeg', '-v', 'error', '-nostdin', '-i', str(image),
+                                '-frames:v', '1', '-f', 'image2', '-c:v', 'png', str(assets / image.name)], check=True)
+            elif image.suffix == '.png' and not (assets / image.name).exists():
+                (assets / image.name).symlink_to(image)
+    subprocess.run([java, '-Xmx512m', '-Djava.awt.headless=true', '-cp', str(classes),
+                    'com.nokia.ultra.HandsetSkinRendererHarness', str(assets),
+                    str(assets / 'nokia-ultra-body.webp'), *([str(args.output.resolve())] if args.output else [])], check=True)
     cache = Path('/root/.gradle/caches/modules-2/files-2.1')
     jars = list(cache.glob('junit/junit/4.13.2/*/*.jar')) + list(cache.glob('org.hamcrest/hamcrest-core/1.3/*/*.jar'))
     if not jars:

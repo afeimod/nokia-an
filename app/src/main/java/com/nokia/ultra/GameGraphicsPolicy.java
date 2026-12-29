@@ -9,6 +9,14 @@ import javax.microedition.lcdui.graphics.PresentationPolicy;
 public final class GameGraphicsPolicy {
   private GameGraphicsPolicy() {}
 
+  // SIS-only opt-in. The input grid is the original guest screen, even if EKA has
+  // already enlarged its bitmap into a higher resolution compositor surface.
+  public static final String SIS_FIXED = "sis_fixed";
+
+  static String savedFilter(boolean javaGame, String filter) {
+    return !javaGame && SIS_FIXED.equals(filter) ? SIS_FIXED : normalizeFilter(filter);
+  }
+
   private static final List<String> FILTERS = Collections.unmodifiableList(Arrays.asList(
       "nearest", "linear", "sharp", "hq2x", "hq3x", "hq4x",
       "xbr2x", "xbr3x", "xbr4x", "scanlines", "dot", "crt"));
@@ -75,6 +83,7 @@ public final class GameGraphicsPolicy {
   }
 
   public static String filterLabel(String value) {
+    if (SIS_FIXED.equals(value)) return "固定画面高清";
     String filter = normalizeFilter(value);
     if (filter.indexOf('+') >= 0) {
       StringBuilder label = new StringBuilder();

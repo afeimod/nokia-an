@@ -165,6 +165,9 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
   private final ArrayList<View> choices = new ArrayList<>();
   private final ArrayList<Runnable> actions = new ArrayList<>();
   private MediaPlayer bootPlayer;
+  private TextureView bootTexture;
+  private Surface bootSurface;
+  private int bootVideoWidth, bootVideoHeight;
   private boolean bootReady, uppercase;
   private MediaPlayerPanel mediaPanel;
   private MediaLibrary mediaLibrary;
@@ -188,7 +191,6 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       PHONE_STORAGE_ACCESS = 6038,
       INSTALL_PACKAGE_DOCUMENT = 6039;
   private Bitmap callBackgroundBitmap;
-  private Surface videoSurface;
   private CameraPanel camera;
   private MediaRecorder recorder;
   private BrowserPanel browser;
@@ -246,6 +248,12 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     "蓝牙", "红外", "数据线", "调制解调", "连接管理", "设备管理", "网络电话", "PTT", "聊天室", "同步处理"
   };
   private final String[] multimedia = {"多媒体", "RealPlyr.", "播放器", "录音器", "服务", "Flash播..."};
+  private final String[] e71Shortcuts = {"信息", "浏览器", "定位", "备忘录", "网络电话", "同步处理"};
+  private final String[] e71Multimedia = {
+    "录音器", "播放器", "音乐商店", "播客",
+    "照相摄像", "多媒体", "RealPlayer", "三维铃声",
+    "Flash播放", "收音机", "互联网收音机", "在线共享"
+  };
   private final String[] shortcuts = {"日历", "时钟", "浏览器", "信息", "蓝牙", "播放器"};
 
   private boolean isV5Handset() {
@@ -258,12 +266,19 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
   }
 
   private float handsetTextScale() {
-    return handset != null && handset.isE71()
-        && !BuildConfig.DEVICE_EDITION.equals("v5") ? 1.5f : 1f;
+    return handset != null && handset.isE71() ? E71Layout.textScale(lcdContentWidth()) : 1f;
   }
 
   private int handsetTextPx(float base) {
     return Math.round(base * handsetTextScale());
+  }
+
+  private int handsetHeightPx(int compact, int standard) {
+    return handset.isE71() ? E71Layout.heightPx(lcdContentHeight(), compact) : standard;
+  }
+
+  private void fitE71Band(TextView text, float fraction) {
+    if (text instanceof E71Label) ((E71Label) text).fitBand(fraction, null);
   }
 
   private EkaRuntime.Profile runtimeProfile(HandsetModel model) {
@@ -291,10 +306,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     keyVibration = getPreferences(0).getBoolean("key-vibration", true);
     boolean v5Edition = BuildConfig.DEVICE_EDITION.equals("v5");
     String savedHandset = getPreferences(0).getString("handset-model", v5Edition ? "n97" : "ultra");
-    handset = v5Edition
-        ? ("nokia-700".equalsIgnoreCase(savedHandset) || "700".equalsIgnoreCase(savedHandset)
-            ? HandsetModel.NOKIA_700 : HandsetModel.N97)
-        : HandsetModel.fromId(savedHandset);
+    handset = HandsetModel.restore(savedHandset, v5Edition);
     homePage700 = Math.max(0, getPreferences(0).getInt("belle-home-page", 0));
     iconStyle = getPreferences(0).getString("icon-style", "auto");
     soundEffects = new NokiaSoundEffects(this);
@@ -377,9 +389,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
   }
 
   private void loadAssets() {
-    HandsetModel[] available = BuildConfig.DEVICE_EDITION.equals("v5")
-        ? new HandsetModel[] {HandsetModel.NOKIA_700, HandsetModel.N97}
-        : HandsetModel.all();
+    HandsetModel[] available = HandsetModel.forEdition(BuildConfig.DEVICE_EDITION.equals("v5"));
     for (HandsetModel model : available) {
       String name = model.assetName;
       try (InputStream in = getAssets().open("images/" + name)) {
@@ -687,13 +697,13 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
   }
 
   private TextView label(String text, int size, int color) {
-    TextView v = new TextView(this);
+    TextView v = handset.isE71() ? new E71Label(this) : new TextView(this);
     v.setText(text);
     v.setTextSize(TypedValue.COMPLEX_UNIT_PX, handsetTextPx(size));
     v.setTextColor(color);
     v.setGravity(Gravity.CENTER_VERTICAL);
     v.setFontFeatureSettings("kern");
-    v.setIncludeFontPadding(true);
+    v.setIncludeFontPadding(!handset.isE71());
     v.setSoundEffectsEnabled(false);
     v.setTypeface(ThemeTypography.load(this, themeFont));
     return v;
@@ -705,12 +715,33 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     return l;
   }
 
-  private void releaseBoot() {
+  private void releaseBootPlayer() {
     bootReady = false;
-    if (bootPlayer != null) {
-      bootPlayer.release();
-      bootPlayer = null;
+    MediaPlayer player = bootPlayer;
+    bootPlayer = null;
+    if (player != null) player.release();
+    if (bootSurface != null) {
+      bootSurface.release();
+      bootSurface = null;
     }
+  }
+
+  private void releaseBoot() {
+    bootTexture = null;
+    bootVideoWidth = bootVideoHeight = 0;
+    releaseBootPlayer();
+  }
+
+  private void fitBootVideo() {
+    TextureView texture = bootTexture;
+    if (texture == null || bootVideoWidth < 1 || bootVideoHeight < 1) return;
+    int width = texture.getWidth(), height = texture.getHeight();
+    if (width < 1 || height < 1) return;
+    int[] fit = SisPresentationMath.fitViewport(width, height, bootVideoWidth, bootVideoHeight,
+        lcd.getScaleX(), lcd.getScaleY());
+    android.graphics.Matrix transform = new android.graphics.Matrix();
+    transform.setScale((float) fit[2] / width, (float) fit[3] / height, width * .5f, height * .5f);
+    texture.setTransform(transform);
   }
 
   private void pauseMedia() {
@@ -750,7 +781,6 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     final List<MediaPlayerPanel.Track> tracks = activeMediaTracks;
     final CameraPanel savedCamera = camera;
     MediaRecorder savedRecorder = recorder;
-    final Surface savedVideoSurface = videoSurface;
     final BrickGameView brick = brickGame;
     final MrpGameView mrp = mrpGame;
     final PortableGamesPage portable = portableGames;
@@ -788,7 +818,6 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       activeMediaTracks = Collections.emptyList();
       camera = null;
       recorder = null;
-      videoSurface = null;
       brickGame = null;
       mrpGame = null;
       mrpAppId = "";
@@ -814,7 +843,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       calendarMonth = savedMonth; calendarLunarLabel = savedLunar; folderRows = rows;
       mediaPanel = media; flashPlayer = flash; onlineMusicPage = online;
       activeMediaTracks = tracks; camera = savedCamera; recorder = savedRecorder;
-      videoSurface = savedVideoSurface; brickGame = brick; mrpGame = mrp; mrpAppId = savedMrpId;
+      brickGame = brick; mrpGame = mrp; mrpAppId = savedMrpId;
       portableGames = portable; portableLcdRotation = savedPortableHostRotation;
       if (portable != null) { lcdRotation = savedPortableRotation; restoreLcdGeometry(); }
       gameLayoutId = savedGameLayoutId;
@@ -879,7 +908,6 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       if (mrp != null) mrp.release();
       if (portable != null) portable.destroy();
       if (brick != null) brick.release();
-      if (savedVideoSurface != null) savedVideoSurface.release();
       if (savedRecorder != null) {
         try { savedRecorder.stop(); } catch (RuntimeException ignored) {}
         savedRecorder.release(); savedRecorder = null;
@@ -1113,10 +1141,6 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       mediaPanel = null;
       activeMediaTracks = Collections.emptyList();
     }
-    if (videoSurface != null) {
-      videoSurface.release();
-      videoSurface = null;
-    }
     if (recorder != null) stopRecording();
     if (browser != null) {
       if (!browserHeld.isEmpty()) browserKey(browserHeld, false);
@@ -1169,7 +1193,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     mediaMenuRootIndex = 0;
     pendingMediaMenuParent = null;
     currentPage = redraw;
-    page = vertical();
+    page = handset.isE71() ? new E71PageLayout(this) : vertical();
     ensureThemeBackdrop();
     if (themeBackdrop != null) page.setBackgroundColor(Color.TRANSPARENT);
     else if (isV5Handset()) page.setBackgroundColor(top);
@@ -1181,11 +1205,10 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     title.setText(name);
     title.setTypeface(ThemeTypography.load(this, themeFont), Typeface.BOLD);
     refreshCellularHeader();
-    title.setBackgroundColor(isV5Handset()
+    title.setBackgroundColor(handset.isE71() ? Color.TRANSPARENT : isV5Handset()
         ? Color.argb(180, Color.red(top), Color.green(top), Color.blue(top))
         : handset.isQd() ? 0xffd8d2ed : 0x55001545);
-    page.addView(title, new LinearLayout.LayoutParams(-1,
-        handset.isE71() ? 52 : isV5Handset() ? 38 : 40));
+    page.addView(title, new LinearLayout.LayoutParams(-1, isV5Handset() ? 38 : 40));
     body = new FrameLayout(this);
     body.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> applyGameViewport());
     page.addView(body, new LinearLayout.LayoutParams(-1, 0, 1));
@@ -1197,13 +1220,18 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       right.setTextColor(belleColor("text", Color.WHITE));
       footer.setBackground(gradient(belleColor("accent", 0xff35a9cb),
           belleColor("background", 0xff10191d)));
+    } else if (handset.isE71()) {
+      ((E71Label) left).fitBand(.88f, null);
+      ((E71Label) right).fitBand(.88f, null);
+      left.setTextColor(fg);
+      right.setTextColor(fg);
     } else footer.setBackground(gradient(accent, theme < 3 ? bottom : accent));
     left.setPadding(5, 0, 0, 0);
     right.setPadding(0, 0, 5, 0);
     right.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
-    footer.addView(left, new LinearLayout.LayoutParams(0, handset.isE71() ? 48 : 40, 1));
-    footer.addView(right, new LinearLayout.LayoutParams(0, handset.isE71() ? 48 : 40, 1));
-    page.addView(footer);
+    footer.addView(left, new LinearLayout.LayoutParams(0, handset.isE71() ? -1 : 40, 1));
+    footer.addView(right, new LinearLayout.LayoutParams(0, handset.isE71() ? -1 : 40, 1));
+    page.addView(footer, new LinearLayout.LayoutParams(-1, handset.isE71() ? 1 : -2));
     leftAction = this::accept;
     rightAction = this::back;
     left.setOnClickListener(
@@ -1278,6 +1306,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     if (handset.isQd()) { history.clear(); qdMainMenu(); return; }
     history.clear();
     if (isV5Handset()) { belleAppMenu(); return; }
+    if (handset.isE71()) { e71Menu(); return; }
     // App switching starts a folder trail; returning must not reopen another app.
     menu("主菜单", mainItems);
   }
@@ -1285,43 +1314,85 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
   private void e71Home() {
     history.clear();
     base("待机", this::e71Home);
-    title.setGravity(Gravity.CENTER_VERTICAL);
-    ScrollView scroll = new ScrollView(this);
-    scroll.setFillViewport(true);
-    LinearLayout content = vertical();
-    scroll.addView(content);
-    body.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
-
-    LinearLayout topRow = new LinearLayout(this);
-    topRow.setGravity(Gravity.CENTER_VERTICAL);
-    HomeClockView clock = new HomeClockView(this, "digital", fg, accent);
-    clock.setDigitalTextSize(handset.isE71() ? 54 : 84);
-    clock.setClockTypeface(ThemeTypography.load(this, themeFont));
-    topRow.addView(clock, new LinearLayout.LayoutParams(handset.isE71() ? 150 : 160, handset.isE71() ? 96 : 108));
-    for (int slot = 0; slot < shortcuts.length; slot++) {
+    title.setOnClickListener(v -> showCellularDetails());
+    E71StandbyLayout content = new E71StandbyLayout(this);
+    body.addView(content, new FrameLayout.LayoutParams(-1, -1));
+    String clockStyle = getPreferences(0).getString("home-clock-style", "digital");
+    HomeClockView clock = new HomeClockView(this, clockStyle, fg, accent);
+    clock.setE71Presentation(true);
+    clock.setClockTypeface("system".equals(themeFont)
+        ? Typeface.create("sans-serif-condensed", Typeface.BOLD)
+        : ThemeTypography.load(this, themeFont));
+    clock.setContentDescription("主页时钟，点按设置样式");
+    clock.setOnClickListener(v -> push(this::homeClockSettings));
+    content.place(clock, 5, 12, 57, 42);
+    Calendar now = Calendar.getInstance();
+    if (getPreferences(0).getBoolean("home-lunar", true)) {
+      E71Label lunar = e71Band(lunarShort(now), .73f, null);
+      lunar.setGravity(Gravity.CENTER);
+      content.place(lunar, 5, 43, 57, 57);
+    }
+    for (int slot = 0; slot < E71Layout.SHORTCUTS; slot++) {
       final int position = slot;
       String target = homeShortcutKey(slot), caption = homeShortcutTitle(slot);
       Icon icon = new Icon(caption, false, homeShortcutIcon(target, caption));
       icon.setContentDescription("快捷方式 " + (slot + 1) + "：" + caption);
-      topRow.addView(icon, new LinearLayout.LayoutParams(handset.isE71() ? 86 : 96, handset.isE71() ? 96 : 108));
+      int x = 71 + slot * 26;
+      content.place(icon, x, 12, x + 26, 40);
       addChoice(icon, () -> openHomeShortcut(position));
+      icon.setOnLongClickListener(v -> {
+        push(() -> shortcutCategories(position));
+        return true;
+      });
     }
-    content.addView(topRow, new LinearLayout.LayoutParams(-1, handset.isE71() ? 96 : 100));
+    String today = new SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(now.getTime());
+    JSONArray entries = events();
+    int count = 0;
+    for (int i = 0; i < entries.length(); i++)
+      if (E71Layout.isAgendaEntry(entries.optString(i), today)) count++;
+    ConnectivityManager cm = (ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
+    Network active = cm == null ? null : cm.getActiveNetwork();
+    NetworkCapabilities caps = active == null ? null : cm.getNetworkCapabilities(active);
+    boolean wifi = caps != null && caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI);
+    String[] labels = {"设置电子邮件", "网络电话设置", count == 0 ? "今天无日程" : "今天有 " + count + " 项日程",
+        wifi ? "WLAN 已连接" : "WLAN 未连接", "搜索互联网与文件"};
+    String[] icons = {"电子邮件设置", "网络电话", "日历", "WLAN 状态", "搜索"};
+    Runnable[] open = {this::e71Email, this::network, () -> calendarPage(0), this::network,
+        () -> menu("搜索", new String[] {"浏览器", "文件管理"})};
+    for (int row = 0; row < labels.length; row++) {
+      E71Label item = e71Band(labels[row], .80f, iconBitmap(icons[row]));
+      item.setTypeface(item.getTypeface(), Typeface.BOLD);
+      int y = 42 + 17 * row;
+      content.place(item, 59, y, 233, y + 17);
+      Runnable destination = open[row];
+      addChoice(item, () -> push(destination));
+    }
+    pageDirection = direction -> select(E71Layout.moveStandby(index, homeShortcutIndex, direction));
+    left.setOnLongClickListener(v -> {
+      push(this::homeSettings);
+      return true;
+    });
+    foot("菜单", this::openMainMenu, "照相摄像", () -> push(this::cameraPage));
+    select(homeShortcutIndex);
+  }
 
-    String[][] rows = {
-      {"▣  今天无日程", "日历"},
-      {"▦  WLAN 已关闭", "设置"},
-      {"●  搜索", "浏览器"}
-    };
-    for (String[] row : rows) {
-      TextView item = label(row[0], handset.isE71() ? 18 : 22, fg);
-      item.setGravity(Gravity.CENTER_VERTICAL);
-      item.setPadding(12, 0, 8, 0);
-      content.addView(item, new LinearLayout.LayoutParams(-1, handset.isE71() ? 38 : 50));
-      addChoice(item, () -> push(() -> launch(row[1])));
-    }
-    foot("菜单", this::openMainMenu, "选项", () -> push(this::homeSettings));
-    select(0);
+  private E71Label e71Band(String text, float fraction, Bitmap icon) {
+    E71Label item = (E71Label) label(text, 18, fg);
+    item.fitBand(fraction, icon == null ? null : new BitmapDrawable(getResources(), icon));
+    return item;
+  }
+
+  private void e71Email() {
+    base("电子邮件设置", this::e71Email);
+    textPage("E71 外壳未接入邮箱账户。可通过内置浏览器访问网页邮箱，或在手机的邮件应用中添加账户。");
+    foot("浏览器", () -> push(this::address), "返回", this::back);
+  }
+
+  private void e71Menu() {
+    requestInstalledAppsRefresh();
+    ArrayList<DeviceServices.Row> rows = new ArrayList<>();
+    for (String item : mainItems) rows.add(new DeviceServices.Row(item, "", item));
+    folder("功能表", rows, Collections.emptyMap(), row -> push(() -> launch(row.key)));
   }
 
   private void home() {
@@ -1686,9 +1757,10 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     base(name, () -> folder(name, rows, rowIcons, open));
     folderRows = rows;
     boolean grid = !"list".equals(getPreferences(0).getString("menu-view", "grid"));
-    int gridColumns = handset.isE71() && !BuildConfig.DEVICE_EDITION.equals("v5") ? 4 : 3;
+    boolean e71Grid = grid && handset.isE71();
+    int gridColumns = handset.isE71() ? E71Layout.COLUMNS : 3;
     columns = grid ? gridColumns : 1;
-    ScrollView scroll = new ScrollView(this);
+    ScrollView scroll = e71Grid ? new E71GridScroll(this) : new ScrollView(this);
     scroll.setClipToPadding(true);
     LinearLayout contents = vertical();
     scroll.addView(contents);
@@ -1706,7 +1778,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
           DeviceServices.Row row = rows.get(position);
           Icon icon = new Icon(row.title, true, folderIcon(row, rowIcons));
           icon.setContentDescription(row.title + (row.detail.isEmpty() ? "" : "，" + row.detail));
-          line.addView(icon, new LinearLayout.LayoutParams(0, -2, 1));
+          line.addView(icon, new LinearLayout.LayoutParams(0, e71Grid ? -1 : -2, 1));
           addChoice(icon, () -> open.accept(row));
         }
       }
@@ -1718,7 +1790,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
         Bitmap bitmap = folderIcon(row, rowIcons);
         if (bitmap != null) {
           BitmapDrawable drawable = new BitmapDrawable(getResources(), bitmap);
-          drawable.setBounds(0, 0, 44, 44);
+          drawable.setBounds(0, 0, handsetTextPx(44), handsetTextPx(44));
           item.setCompoundDrawables(drawable, null, null, null);
           item.setCompoundDrawablePadding(9);
         }
@@ -1782,6 +1854,10 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     callbacks.add(this::openMainMenu);
     labels.add("待机屏幕");
     callbacks.add(this::home);
+    if (handset.isE71()) {
+      labels.add("主页设置");
+      callbacks.add(() -> push(this::homeSettings));
+    }
     sheet("选项", labels.toArray(new String[0]), callbacks.toArray(new Runnable[0]));
   }
 
@@ -1827,7 +1903,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     index = ((n % choices.size()) + choices.size()) % choices.size();
     if ("待机".equals(pageName)) {
       if (index < shortcuts.length) homeShortcutIndex = index;
-      if (left != null) {
+      if (!handset.isE71() && left != null) {
         left.setText(index < shortcuts.length ? "信息" : "打开");
         leftAction = index < shortcuts.length ? () -> push(() -> launch("信息")) : this::accept;
       }
@@ -1978,7 +2054,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       Bitmap icon = rowIcons.get(row.key);
       if (icon != null) {
         BitmapDrawable drawable = new BitmapDrawable(getResources(), icon);
-        drawable.setBounds(0, 0, 44, 44);
+        drawable.setBounds(0, 0, handsetTextPx(44), handsetTextPx(44));
         item.setCompoundDrawables(drawable, null, null, null);
         item.setCompoundDrawablePadding(9);
       }
@@ -2132,12 +2208,21 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     bg.setCornerRadius(ttpodScreen ? 4 : 10);
     bg.setStroke(ttpodScreen ? 1 : 2, ttpodScreen ? 0xff838a8d : accent);
     card.setBackground(bg);
-    int textHeight = text.isEmpty() ? 0 : Math.min(190, 45 + (text.length() / 14) * 25);
-    int cardHeight =
-        Math.min(
-            lcdContentHeight() - 24,
-            floatingMediaMenu ? 16 + labels.length * 34 : 52 + textHeight + labels.length * 41);
-    FrameLayout.LayoutParams cp = new FrameLayout.LayoutParams(328, cardHeight, Gravity.CENTER);
+    boolean compact = handset.isE71() && !ttpodScreen;
+    int headingHeight = compact ? handsetHeightPx(22, 36) : 36;
+    int buttonHeight = compact ? handsetHeightPx(22, 36) : floatingMediaMenu ? 30 : 36;
+    int buttonGap = compact ? handsetHeightPx(2, 5) : floatingMediaMenu ? 4 : 5;
+    int padding = compact ? handsetHeightPx(5, 8) : 8;
+    if (compact) card.setPadding(padding * 2, padding, padding * 2, padding);
+    int available = lcdContentHeight() - (compact ? handsetHeightPx(12, 24) : 24);
+    int textHeight = text.isEmpty() ? 0 : compact
+        ? E71Layout.messageHeight(available, headingHeight + padding * 2,
+            labels.length == 0 ? 0 : buttonHeight + buttonGap, handsetHeightPx(16, 25), text.length())
+        : Math.min(190, 45 + (text.length() / 14) * 25);
+    int cardHeight = Math.min(available, floatingMediaMenu ? 16 + labels.length * 34
+        : headingHeight + padding * 2 + textHeight + labels.length * (buttonHeight + buttonGap));
+    int cardWidth = compact ? Math.max(1, lcdContentWidth() - handsetHeightPx(22, 24)) : 328;
+    FrameLayout.LayoutParams cp = new FrameLayout.LayoutParams(cardWidth, cardHeight, Gravity.CENTER);
     if (ttpodScreen) {
       cp.width = floatingMediaMenu ? (mediaRoot ? 128 : parentMenu != null ? 212 : 256) : 340;
       cp.gravity = Gravity.BOTTOM | Gravity.LEFT;
@@ -2161,13 +2246,14 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     heading.setSingleLine(true);
     heading.setEllipsize(TextUtils.TruncateAt.END);
     heading.setTypeface(ThemeTypography.load(MainActivity.this, themeFont), Typeface.BOLD);
-    if (!floatingMediaMenu) card.addView(heading, new LinearLayout.LayoutParams(-1, 36));
+    if (compact) fitE71Band(heading, .86f);
+    if (!floatingMediaMenu) card.addView(heading, new LinearLayout.LayoutParams(-1, headingHeight));
     if (!text.isEmpty()) {
       ScrollView messageScroll = new ScrollView(this);
       TextView message = label(text, ttpodScreen ? 13 : 20,
           ttpodScreen ? TtpodUi.FG : fg);
       message.setGravity(Gravity.TOP);
-      message.setPadding(0, 5, 0, 8);
+      message.setPadding(0, compact ? padding / 2 : 5, 0, padding);
       messageScroll.addView(message, new ScrollView.LayoutParams(-1, -2));
       card.addView(messageScroll, new LinearLayout.LayoutParams(-1, textHeight));
     }
@@ -2184,14 +2270,14 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       TextView button = label(labels[i], ttpodScreen ? 14 : 22, ttpodScreen ? TtpodUi.FG : fg);
       button.setGravity(Gravity.CENTER_VERTICAL);
       button.setPadding(8, 3, 8, 3);
-      button.setMinHeight(floatingMediaMenu ? 30 : 36);
+      button.setMinHeight(buttonHeight);
       if (ttpodScreen) {
         button.setSingleLine(false);
         button.setHorizontallyScrolling(false);
         button.setIncludeFontPadding(false);
       }
       LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-1, -2);
-      bp.topMargin = floatingMediaMenu ? 4 : 5;
+      bp.topMargin = buttonGap;
       content.addView(button, bp);
       button.setFocusable(true);
       button.setFocusableInTouchMode(true);
@@ -2289,7 +2375,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
         menu(action, connections);
         break;
       case "影音工具":
-        menu(action, multimedia);
+        menu(action, handset.isE71() ? e71Multimedia : multimedia);
         break;
       case "多媒体":
         menu(action, new String[] {"相册", "视频", "照相"});
@@ -2315,6 +2401,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
         dialer();
         break;
       case "照相":
+      case "照相摄像":
         cameraPage();
         break;
       case "相册":
@@ -2324,11 +2411,31 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
         mediaHome(false);
         break;
       case "视频":
+      case "RealPlayer":
       case "RealPlyr.":
         mediaHome(true);
         break;
       case "Flash播...":
+      case "Flash播放":
         flashPage();
+        break;
+      case "音乐商店":
+        e71MediaService(action, "原机的音乐商店未接入。可以打开现有的在线音乐库。", this::onlineMusic);
+        break;
+      case "播客":
+        e71MediaService(action, "本机没有播客订阅服务。已下载的音频可以在播放器中打开。", () -> mediaHome(false));
+        break;
+      case "三维铃声":
+        e71MediaService(action, "本机未实现原机的三维铃声效果。可在情景模式中调整现有声音选项。", this::profiles);
+        break;
+      case "收音机":
+        e71MediaService(action, "本机无法控制 Android 设备的 FM 调谐器。可在浏览器中打开网络电台。", this::address);
+        break;
+      case "互联网收音机":
+        e71MediaService(action, "原机的电台目录未接入。可在浏览器中打开电台网站。", this::address);
+        break;
+      case "在线共享":
+        e71MediaService(action, "原机的在线共享服务未接入。可以查看本机照片。", () -> fileRoots("image/"));
         break;
       case "备忘录":
         notes();
@@ -3649,10 +3756,16 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     photo.setScaleType(ImageView.ScaleType.CENTER_CROP);
     photo.setImageBitmap(contactPlaceholder(row.title));
     photo.setContentDescription(row.title + "的头像");
-    details.addView(photo, new LinearLayout.LayoutParams(88, 88));
+    int photoSize = handsetHeightPx(55, 88);
+    details.addView(photo, new LinearLayout.LayoutParams(photoSize, photoSize));
     TextView text = label(row.title + "\n\n" + row.detail, 25, fg);
     text.setGravity(Gravity.CENTER);
-    details.addView(text, new LinearLayout.LayoutParams(-1, 140));
+    if (handset.isE71()) {
+      ScrollView scroll = new ScrollView(this);
+      scroll.setFillViewport(true);
+      scroll.addView(text, new ScrollView.LayoutParams(-1, -2));
+      details.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+    } else details.addView(text, new LinearLayout.LayoutParams(-1, 140));
     if (!row.photoUri.isEmpty()) loadContactAvatar(row, pageEpoch, null, photo);
     foot(
         "选项",
@@ -3969,9 +4082,10 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
   private void calculator() {
     base("计算器", this::calculator);
     LinearLayout form = form();
-    EditText e = field(form, "算式", "", false, 70);
+    EditText e = field(form, "算式", "", false, handset.isE71() ? 46 : 70);
     TextView result = label("", 24, fg);
-    form.addView(result, new LinearLayout.LayoutParams(-1, 40));
+    fitE71Band(result, .79f);
+    form.addView(result, new LinearLayout.LayoutParams(-1, handsetHeightPx(18, 40)));
     innerKeyboard(form, e, true);
     Runnable calculate =
         () -> {
@@ -4045,6 +4159,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
 
   private final class CalendarDayView extends View {
     private final Paint textPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Rect glyphs = new Rect();
     private String day = "", lunar = "";
     private boolean today;
 
@@ -4073,12 +4188,20 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
           Typeface.create(
               ThemeTypography.load(MainActivity.this, themeFont),
               today ? Typeface.BOLD : Typeface.NORMAL));
-      drawLine(canvas, day, 19, 0, getHeight() * .60f);
-      drawLine(canvas, lunar, 11, getHeight() * .60f, getHeight());
+      float split = Math.round(getHeight() * (handset.isE71() ? .55f : .60f));
+      drawLine(canvas, day, 19, 0, split);
+      drawLine(canvas, lunar, 11, split, getHeight());
     }
 
     private void drawLine(Canvas canvas, String text, float requested, float top, float bottom) {
       if (text.isEmpty()) return;
+      if (handset.isE71()) {
+        textPaint.setTextSize(E71Label.fit(textPaint, glyphs, text, bottom - top,
+            getWidth() - 2, bottom - top));
+        float baseline = E71Label.baseline(textPaint, glyphs, text, top, bottom);
+        canvas.drawText(text, (getWidth() - textPaint.measureText(text)) * .5f, baseline, textPaint);
+        return;
+      }
       textPaint.setTextSize(requested);
       Paint.FontMetrics metrics = textPaint.getFontMetrics();
       float size =
@@ -4107,29 +4230,39 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
   private void calendarPage(Calendar selection) {
     final Calendar selected = (Calendar) selection.clone();
     base("日历", () -> calendarPage(selected));
+    boolean e71 = handset.isE71();
     Calendar cal = (Calendar) selected.clone();
     LinearLayout content = vertical();
     body.addView(content, new FrameLayout.LayoutParams(-1, -1));
     TextView month =
-        label(new SimpleDateFormat("yyyy 年 MM 月", Locale.CHINA).format(cal.getTime()), 25, fg);
+        label(new SimpleDateFormat("yyyy 年 MM 月", Locale.CHINA).format(cal.getTime()),
+            handset.isE71() ? 18 : 25, fg);
     month.setGravity(Gravity.CENTER);
-    content.addView(month, new LinearLayout.LayoutParams(-1, 30));
+    month.setIncludeFontPadding(false);
+    month.setSingleLine(true);
+    if (e71) ((E71Label) month).fitBand(.80f, null);
+    content.addView(month, e71 ? new LinearLayout.LayoutParams(-1, 0, 15)
+        : new LinearLayout.LayoutParams(-1, 30));
     String[] names = {"一", "二", "三", "四", "五", "六", "日"};
     LinearLayout days = new LinearLayout(this);
     for (String name : names) {
-      TextView d = label(name, 19, fg);
+      TextView d = label(name, handset.isE71() ? 12 : 19, fg);
       d.setGravity(Gravity.CENTER);
-      days.addView(d, new LinearLayout.LayoutParams(0, 24, 1));
+      d.setIncludeFontPadding(false);
+      if (e71) ((E71Label) d).fitBand(.79f, null);
+      days.addView(d, new LinearLayout.LayoutParams(0, e71 ? -1 : 24, 1));
     }
-    content.addView(days);
+    if (e71) content.addView(days, new LinearLayout.LayoutParams(-1, 0, 12));
+    else content.addView(days);
     Calendar today = Calendar.getInstance();
     cal.set(Calendar.DAY_OF_MONTH, 1);
     calendarMonth = (Calendar) cal.clone();
     int first = (cal.get(Calendar.DAY_OF_WEEK) + 5) % 7;
     int max = cal.getActualMaximum(Calendar.DAY_OF_MONTH);
     LinearLayout calendarGrid = vertical();
-    content.addView(calendarGrid, new LinearLayout.LayoutParams(-1, 0, 1));
-    for (int r = 0; r < 6; r++) {
+    content.addView(calendarGrid, new LinearLayout.LayoutParams(-1, 0, e71 ? 96 : 1));
+    int weeks = e71 ? E71Layout.calendarWeeks(first, max) : 6;
+    for (int r = 0; r < weeks; r++) {
       LinearLayout row = new LinearLayout(this);
       calendarGrid.addView(row, new LinearLayout.LayoutParams(-1, 0, 1));
       for (int col = 0; col < 7; col++) {
@@ -4155,11 +4288,14 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
         }
       }
     }
-    calendarLunarLabel = label(lunarFull(selected), 15, fg);
+    calendarLunarLabel = label(lunarFull(selected), handset.isE71() ? 11 : 15, fg);
     calendarLunarLabel.setGravity(Gravity.CENTER);
+    calendarLunarLabel.setIncludeFontPadding(false);
     calendarLunarLabel.setSingleLine(true);
     calendarLunarLabel.setEllipsize(TextUtils.TruncateAt.END);
-    content.addView(calendarLunarLabel, new LinearLayout.LayoutParams(-1, 24));
+    if (e71) ((E71Label) calendarLunarLabel).fitBand(.81f, null);
+    content.addView(calendarLunarLabel, e71 ? new LinearLayout.LayoutParams(-1, 0, 13)
+        : new LinearLayout.LayoutParams(-1, 24));
     select(selected.get(Calendar.DAY_OF_MONTH) - 1);
     pageDirection =
         direction -> {
@@ -4169,9 +4305,13 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
           calendarPage(CalendarNavigation.move(date, direction));
           playEffect(NokiaSoundEffects.Effect.MOVE);
         };
-    TextView hint = label("四向选日期 · 确认新建 · 日程 " + events().length() + " 项", 14, fg);
+    TextView hint = label("四向选日期 · 确认新建 · 日程 " + events().length() + " 项",
+        handset.isE71() ? 10 : 14, fg);
     hint.setGravity(Gravity.CENTER);
-    content.addView(hint, new LinearLayout.LayoutParams(-1, 20));
+    hint.setIncludeFontPadding(false);
+    if (e71) ((E71Label) hint).fitBand(.78f, null);
+    content.addView(hint, e71 ? new LinearLayout.LayoutParams(-1, 0, 11)
+        : new LinearLayout.LayoutParams(-1, 20));
     foot(
         "选项",
         () -> {
@@ -4396,14 +4536,25 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
             ? android.text.InputType.TYPE_CLASS_PHONE
             : android.text.InputType.TYPE_CLASS_TEXT
                 | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);
-    edit.setSingleLine(numeric || height < 65);
+    boolean singleLine = numeric || height < 65;
+    edit.setSingleLine(singleLine);
+    if (handset.isE71()) {
+      edit.setTextSize(TypedValue.COMPLEX_UNIT_PX, handsetHeightPx(12, 21));
+      edit.setIncludeFontPadding(false);
+      if (Build.VERSION.SDK_INT >= 28) edit.setFallbackLineSpacing(true);
+      int padding = handsetHeightPx(2, 3);
+      edit.setPadding(2 * padding, padding, 2 * padding, padding);
+      edit.setGravity(Gravity.LEFT | (singleLine ? Gravity.CENTER_VERTICAL : Gravity.TOP));
+    }
     edit.setSelectAllOnFocus(false);
     edit.setFilters(new InputFilter[] {new InputFilter.LengthFilter(65536)});
     edit.setLongClickable(false);
     edit.setCustomSelectionActionModeCallback(blockTextMenu);
     edit.setCustomInsertionActionModeCallback(blockTextMenu);
-    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, height);
-    lp.bottomMargin = 4;
+    int compactHeight = singleLine ? 23 : Math.min(54, Math.max(34, height / 2));
+    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1,
+        handsetHeightPx(compactHeight, height));
+    lp.bottomMargin = handsetHeightPx(2, 4);
     parent.addView(edit, lp);
     formFields.add(edit);
     edit.setOnFocusChangeListener(
@@ -4536,7 +4687,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
 
   private void innerKeyboard(LinearLayout parent, EditText focus, boolean calc) {
     keyboard = vertical();
-    keyboard.setMinimumHeight(170);
+    keyboard.setMinimumHeight(handsetHeightPx(67, 170));
     parent.addView(keyboard, new LinearLayout.LayoutParams(-1, 0, 1));
     editing = focus;
     pinyin = null;
@@ -4548,6 +4699,11 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     focus.requestFocus();
     renderKeyboard(calc);
     selectFormControl(focus);
+  }
+
+  private LinearLayout.LayoutParams keyboardRow(int standardHeight) {
+    return handset.isE71() ? new LinearLayout.LayoutParams(-1, 0, 1)
+        : new LinearLayout.LayoutParams(-1, standardHeight);
   }
 
   private void renderKeyboard(boolean calc) {
@@ -4565,7 +4721,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     }
     keyboard.removeAllViews();
     LinearLayout toolbar = new LinearLayout(this);
-    keyboard.addView(toolbar, new LinearLayout.LayoutParams(-1, 27));
+    keyboard.addView(toolbar, keyboardRow(27));
     String[] modes =
         calc
             ? new String[] {"清屏", "←"}
@@ -4601,9 +4757,10 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
           ? (pinyin.hasComposition() ? pinyin.composition() : "输入拼音 · v 代表 ü")
           : (pinyinError.isEmpty() ? "正在加载离线拼音词库…" : "词库加载失败，请切换英文重试"), 17, ink);
       composition.setSingleLine(true);
-      keyboard.addView(composition, new LinearLayout.LayoutParams(-1, 23));
+      fitE71Band(composition, .79f);
+      keyboard.addView(composition, keyboardRow(23));
       LinearLayout candidateRow = new LinearLayout(this);
-      keyboard.addView(candidateRow, new LinearLayout.LayoutParams(-1, 31));
+      keyboard.addView(candidateRow, keyboardRow(31));
       addKeyboardButton(candidateRow, "‹", () -> {
         if (pinyin != null) pinyin.previousPage();
         renderKeyboard(calc);
@@ -4643,7 +4800,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       }
     }
     LinearLayout last = new LinearLayout(this);
-    keyboard.addView(last, new LinearLayout.LayoutParams(-1, 28));
+    keyboard.addView(last, keyboardRow(28));
     if (calc) {
       addKeyboardButton(last, "退格", this::erase);
       addKeyboardButton(last, "完成", () -> hideSystemKeyboard());
@@ -4669,6 +4826,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
 
   private void addKeyboardButton(LinearLayout row, String text, Runnable run) {
     TextView b = label(text, 19, ink);
+    fitE71Band(b, .75f);
     b.setGravity(Gravity.CENTER);
     b.setBackground(gradient(0xfff0ffff, accent));
     LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, -1, 1);
@@ -4822,7 +4980,8 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     TextView number = label(dial.isEmpty() ? "输入号码" : dial, 31, fg);
     number.setGravity(Gravity.CENTER);
     number.setMaxLines(2);
-    form.addView(number, new LinearLayout.LayoutParams(-1, 67));
+    fitE71Band(number, .84f);
+    form.addView(number, new LinearLayout.LayoutParams(-1, handsetHeightPx(26, 67)));
     String[][] keys = {
       {"1", "2 abc", "3 def"},
       {"4 ghi", "5 jkl", "6 mno"},
@@ -4834,6 +4993,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       form.addView(line, new LinearLayout.LayoutParams(-1, 0, 1));
       for (String label : row) {
         TextView button = label(label, 26, ink);
+        fitE71Band(button, .78f);
         button.setGravity(Gravity.CENTER);
         button.setBackground(gradient(0xffe7ffff, accent));
         LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(0, -1, 1);
@@ -4996,13 +5156,22 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     int alternateAudioRoute = nonSpeakerAudioRoute(audio);
     boolean canSwitchAudioRoute = speaker ? alternateAudioRoute >= 0 : speakerAvailable;
     boolean callMuted = audio != null && audio.isMuted();
-    TextView state =
-        label(
-            UltraCallService.state() + "\n\n" + UltraCallService.number(),
-            31,
-            customBackground ? Color.WHITE : fg);
-    state.setGravity(Gravity.CENTER);
-    panel.addView(state, new LinearLayout.LayoutParams(-1, 150));
+    String callState = UltraCallService.state();
+    String number = UltraCallService.number();
+    if (handset.isE71()) {
+      LinearLayout header = vertical();
+      panel.addView(header, new LinearLayout.LayoutParams(-1, handsetHeightPx(49, 150)));
+      for (String line : new String[] {callState, number}) {
+        TextView state = label(line, 24, customBackground ? Color.WHITE : fg);
+        state.setGravity(Gravity.CENTER);
+        fitE71Band(state, .80f);
+        header.addView(state, new LinearLayout.LayoutParams(-1, 0, 1));
+      }
+    } else {
+      TextView state = label(callState + "\n\n" + number, 31, customBackground ? Color.WHITE : fg);
+      state.setGravity(Gravity.CENTER);
+      panel.addView(state, new LinearLayout.LayoutParams(-1, 150));
+    }
     String routeAction = speaker ? "切换到" + audioRouteName(alternateAudioRoute) : "切换到扬声器";
     String visibleRouteAction = canSwitchAudioRoute ? routeAction : "无可用替代音频路线";
     String[] labels =
@@ -5015,10 +5184,12 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
             };
     for (String action : labels) {
       TextView button = label(action, 24, ink);
+      fitE71Band(button, .73f);
       button.setGravity(Gravity.CENTER);
       button.setBackground(gradient(Color.WHITE, accent));
       button.setEnabled(!action.equals("无可用替代音频路线"));
-      panel.addView(button, new LinearLayout.LayoutParams(-1, 39));
+      panel.addView(button, handset.isE71() ? new LinearLayout.LayoutParams(-1, 0, 1)
+          : new LinearLayout.LayoutParams(-1, 39));
       if (action.equals("无可用替代音频路线")) continue;
       addChoice(
           button,
@@ -5349,12 +5520,22 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
         });
   }
 
+  private void e71MediaService(String name, String description, Runnable open) {
+    base(name, () -> e71MediaService(name, description, open));
+    textPage(description);
+    foot("打开", () -> push(open), "返回", this::back);
+  }
+
+  private String defaultHomeShortcut(int slot) {
+    return (handset.isE71() ? e71Shortcuts : shortcuts)[slot];
+  }
+
   private String homeShortcutKey(int slot) {
-    return getPreferences(0).getString("home-slot-key-" + slot, shortcuts[slot]);
+    return getPreferences(0).getString("home-slot-key-" + slot, defaultHomeShortcut(slot));
   }
 
   private String homeShortcutTitle(int slot) {
-    return getPreferences(0).getString("home-slot-title-" + slot, shortcuts[slot]);
+    return getPreferences(0).getString("home-slot-title-" + slot, defaultHomeShortcut(slot));
   }
 
   private Bitmap homeShortcutIcon(String key, String caption) {
@@ -5831,6 +6012,10 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     lcd.setTranslationX(geometry[2]);
     lcd.setTranslationY(geometry[3]);
     lcd.invalidateOutline();
+    fitBootVideo();
+    if (nativeTexture != null) nativeTexture.setDisplayPixelScale(geometry[0], geometry[1]);
+    if (javaViewport != null)
+      javax.microedition.lcdui.Canvas.setHostPresentationPixelScale(geometry[0], geometry[1]);
   }
 
   private void restoreLcdGeometry() {
@@ -5994,6 +6179,9 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       rows.add(new DeviceServices.Row("内部逻辑分辨率",
           graphics.getJavaInternalWidth() + "×" + graphics.getJavaInternalHeight(), "resolution"));
       rows.add(new DeviceServices.Row("画面比例", graphics.isStretch(true) ? "拉伸全屏" : "保持比例", "aspect"));
+    } else if (eka.getProfile().supportsBitmapReconstruction()) {
+      rows.add(new DeviceServices.Row("位图自动高清", graphics.isSisBitmapReconstructionEnabled()
+          ? "已开启，随 2×、3×、4× 重建重复像素" : "已关闭，仅使用内核倍率和所选滤镜", "bitmap"));
     }
     rows.add(new DeviceServices.Row("当前运行状态", "查看实际渲染倍率、滤镜与兼容回退", "status"));
     rows.add(new DeviceServices.Row("分辨率与滤镜说明", "高倍率绘图、位图重建与复合滤镜", "help"));
@@ -6007,6 +6195,12 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
           else if ("upscale".equals(row.key)) push(() -> gameUpscaleOptions(javaGame));
           else if ("resolution".equals(row.key) && javaGame) push(this::javaResolutionOptions);
           else if ("aspect".equals(row.key) && javaGame) push(this::javaAspectOptions);
+          else if ("bitmap".equals(row.key)) {
+            graphics.setSisBitmapReconstructionEnabled(!graphics.isSisBitmapReconstructionEnabled());
+            applyLiveGameGraphics(false);
+            gameTypeSettings(false);
+            select(rows.indexOf(row));
+          }
           else if ("status".equals(row.key)) {
             String status = javaGame ? javax.microedition.lcdui.Canvas.getRenderScaleStatus()
                 + "。" + javax.microedition.lcdui.Canvas.getPresentationStatus()
@@ -6015,7 +6209,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
           }
           else notice("分辨率与滤镜", "倍率与像素滤镜分别设置：1× 强制旁路游戏重建滤镜及全局 LCD 质感层，保留原生像素；选定滤镜偏好保存在设置中，切换到 2× 以上才恢复。"
               + "Java 2×/3×/4× 会提高 Canvas 文字、矢量与绘图缓冲的栅格精度，逻辑布局尺寸不变；固定分辨率位图只保留源像素，不再偷偷自动做 xBR 类重建。"
-              + "SIS 倍率向 EKA 请求原生渲染缓冲宽高等比扩展，运行状态会显示实际缓冲及兼容回退；游戏的源素材本身没有的细节仍不能凭倍率恢复。"
+              + "SIS、SISX 和 N-Gage 共用 EKA 倍率。5320、E72i 和 QD 默认在所选滤镜前按倍率重建重复像素。要保留原始像素，可关闭“位图自动高清”并选择“原始像素”。“固定画面高清”会强制按逻辑网格重建一次。"
               + "HQX / xBR 是可单独选择的像素边缘重建滤镜，不等同于原生超分辨率；1× 时旁路。复合滤镜最多三层，按顺序执行。"
               + "MRP 的 Mythroad 客体画面保持固定逻辑帧缓冲，1×—4× 只改变呈现/重采样尺寸，并不生成原素材没有的真实超分细节。资源限制和各运行时回退见当前运行状态。");
         },
@@ -6053,16 +6247,16 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     LinearLayout widthColumn = vertical(), heightColumn = vertical();
     dimensions.addView(widthColumn, new LinearLayout.LayoutParams(0, -2, 1));
     dimensions.addView(heightColumn, new LinearLayout.LayoutParams(0, -2, 1));
-    widthColumn.addView(label("宽度（像素）", 20, fg), new LinearLayout.LayoutParams(-1, 25));
+    widthColumn.addView(label("宽度（像素）", 20, fg), new LinearLayout.LayoutParams(-1, handsetHeightPx(16, 25)));
     EditText width = field(widthColumn, "宽度", "" + graphics.getJavaInternalWidth(), true, 46);
-    heightColumn.addView(label("高度（像素）", 20, fg), new LinearLayout.LayoutParams(-1, 25));
+    heightColumn.addView(label("高度（像素）", 20, fg), new LinearLayout.LayoutParams(-1, handsetHeightPx(16, 25)));
     EditText height = field(heightColumn, "高度", "" + graphics.getJavaInternalHeight(), true, 46);
     width.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
     height.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
     width.setSelectAllOnFocus(true);
     height.setSelectAllOnFocus(true);
     TextView message = label("每边 64..1280；上下键切换宽高。", 18, fg);
-    panel.addView(message, new LinearLayout.LayoutParams(-1, 46));
+    panel.addView(message, new LinearLayout.LayoutParams(-1, handsetHeightPx(24, 46)));
     innerKeyboard(panel, width, false);
     width.selectAll();
     Runnable save = () -> {
@@ -6127,6 +6321,8 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     String selected = graphics.getFilter(javaGame);
     List<DeviceServices.Row> rows = new ArrayList<>();
     rows.add(new DeviceServices.Row("复合滤镜", "组合预设 / 自定义最多三层", "composite"));
+    if (!javaGame) rows.add(new DeviceServices.Row("固定画面高清",
+        "适合位图游戏，按 2× / 3× / 4× 倍率用 HQX 重建像素边缘，1× 关闭", GameGraphicsPolicy.SIS_FIXED));
     for (String filter : GameGraphicsPolicy.filters()) {
       rows.add(new DeviceServices.Row(GameGraphicsPolicy.filterLabel(filter),
           GameGraphicsPolicy.filterDescription(filter), filter));
@@ -6139,6 +6335,8 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
           }
           graphics.setFilter(javaGame, row.key);
           String result = applyLiveGameGraphics(javaGame);
+          if (GameGraphicsPolicy.SIS_FIXED.equals(row.key) && graphics.getUpscale(false) == 1)
+            result = "已保存，选择 2×、3× 或 4× 后启用。";
           gameFilterOptions(javaGame);
           notice("滤镜设置已更新", row.title + "。" + result);
         }, () -> gameFilterOptions(javaGame));
@@ -6157,7 +6355,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
           GameGraphicsPolicy.filterDescription(preset), preset));
     list((javaGame ? "Java" : "SIS") + " 复合滤镜", rows, row -> {
       if ("custom".equals(row.key)) {
-        List<String> draft = new ArrayList<>(Arrays.asList(graphics.getFilter(javaGame).split("\\+")));
+        List<String> draft = new ArrayList<>(Arrays.asList(GameGraphicsPolicy.normalizeFilter(selected).split("\\+")));
         push(() -> gameCompositeEditor(javaGame, draft));
         return;
       }
@@ -6244,13 +6442,14 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
           + "。返回游戏后下一帧使用新设置。" : "已保存，新启动游戏时使用。";
     }
     if (nativePresentation != null) {
-      nativePresentation.updateGraphics(graphics.getFilter(false), graphics.getUpscale(false));
+      nativePresentation.updateGraphics(graphics.getFilter(false), graphics.getUpscale(false),
+          eka.getProfile().supportsBitmapReconstruction() && graphics.isSisBitmapReconstructionEnabled());
     }
     if (!nativeRunning || !nativeLaunchReady) return "已保存，新启动游戏时使用。";
     boolean applied = eka.setRenderScale(graphics.getUpscale(false));
-    if (applied && nativeAttached) updateNativeRenderBuffer();
-    return applied ? "SIS 渲染请求已提交；返回游戏后使用新倍率，细节随重绘刷新，无需重启。"
-        : "滤镜设置已更新；当前 SIS 内核不支持独立渲染倍率，保留原倍率。";
+    if (nativeAttached) updateNativeRenderBuffer();
+    return (applied ? "已提交 EKA 原生倍率请求。" : "已选择兼容模式，按固件尺寸调整输出缓冲。")
+        + "返回游戏后重绘，无需重启。";
   }
 
   private void showMrpGraphicsChoices(String title, List<DeviceServices.Row> rows, RowAction action,
@@ -6511,7 +6710,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
             names.addAll(Arrays.asList(mainItems));
             names.addAll(Arrays.asList(tools));
             names.addAll(Arrays.asList(connections));
-            names.addAll(Arrays.asList(multimedia));
+            names.addAll(Arrays.asList(handset.isE71() ? e71Multimedia : multimedia));
             names.addAll(Arrays.asList("时钟", "相册", "视频", "照相", "贪吃蛇", "主页设置", "主题字体", "通话背景"));
             ArrayList<DeviceServices.Row> builtins = new ArrayList<>();
             for (String name : names) builtins.add(new DeviceServices.Row(name, "内置应用", name));
@@ -6872,11 +7071,12 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       Bitmap preview = ThemeIcons.load(this, ThemeIcons.defaultStyleForTheme(n), "信息");
       if (preview != null) {
         BitmapDrawable drawable = new BitmapDrawable(getResources(), preview);
-        drawable.setBounds(0, 0, 42, 42);
+        int side = handsetHeightPx(24, 42);
+        drawable.setBounds(0, 0, side, side);
         item.setCompoundDrawables(drawable, null, null, null);
         item.setCompoundDrawablePadding(12);
       }
-      rows.addView(item, new LinearLayout.LayoutParams(-1, 74));
+      rows.addView(item, new LinearLayout.LayoutParams(-1, handsetHeightPx(32, 74)));
       addChoice(
           item,
           () -> {
@@ -6889,23 +7089,23 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     }
     TextView style = label("图标风格  ›", 24, fg);
     style.setPadding(12, 0, 0, 0);
-    rows.addView(style, new LinearLayout.LayoutParams(-1, 60));
+    rows.addView(style, new LinearLayout.LayoutParams(-1, handsetHeightPx(28, 60)));
     addChoice(style, () -> push(this::iconStyles));
     TextView background = label("自定义背景  ›", 24, fg);
     background.setPadding(12, 0, 0, 0);
-    rows.addView(background, new LinearLayout.LayoutParams(-1, 60));
+    rows.addView(background, new LinearLayout.LayoutParams(-1, handsetHeightPx(28, 60)));
     addChoice(background, () -> push(this::backgroundSettings));
     TextView font = label("字体设置  ›  " + ThemeTypography.name(themeFont), 23, fg);
     font.setPadding(12, 0, 0, 0);
-    rows.addView(font, new LinearLayout.LayoutParams(-1, 60));
+    rows.addView(font, new LinearLayout.LayoutParams(-1, handsetHeightPx(28, 60)));
     addChoice(font, () -> push(this::fontSettings));
     TextView corners = label("屏幕圆角  ›  " + lcdCornerRadius, 23, fg);
     corners.setPadding(12, 0, 0, 0);
-    rows.addView(corners, new LinearLayout.LayoutParams(-1, 60));
+    rows.addView(corners, new LinearLayout.LayoutParams(-1, handsetHeightPx(28, 60)));
     addChoice(corners, () -> push(this::lcdCornerSettings));
     TextView material = label("LCD 质感与风格  ›", 23, fg);
     material.setPadding(12, 0, 0, 0);
-    rows.addView(material, new LinearLayout.LayoutParams(-1, 60));
+    rows.addView(material, new LinearLayout.LayoutParams(-1, handsetHeightPx(28, 60)));
     addChoice(material, () -> push(this::lcdScreenFilterSettings));
     select(theme);
     foot("应用", this::accept, "返回", this::back);
@@ -6991,9 +7191,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     if ((handset.isFrameless() || isV5Handset())) rows.add(new DeviceServices.Row(
         isV5Handset() ? "编辑 LCD 虚拟按键" : "编辑屏幕与虚拟键",
         "拖动、四角缩放、透明度、显示隐藏", "edit-frameless"));
-    HandsetModel[] availableModels = BuildConfig.DEVICE_EDITION.equals("v5")
-        ? new HandsetModel[] {HandsetModel.N97, HandsetModel.NOKIA_700}
-        : HandsetModel.all();
+    HandsetModel[] availableModels = HandsetModel.forEdition(BuildConfig.DEVICE_EDITION.equals("v5"));
     for (HandsetModel model : availableModels)
       rows.add(
           new DeviceServices.Row(
@@ -7003,7 +7201,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
         rows,
         row -> {
           if ("edit-frameless".equals(row.key)) { shell.framelessView.setEditing(true); return; }
-          HandsetModel next = HandsetModel.fromId(row.key);
+          HandsetModel next = HandsetModel.restore(row.key, BuildConfig.DEVICE_EDITION.equals("v5"));
           if (handset == next) { handsetSettings(); return; }
           if (runtimePackageBusy) {
             notice("软件包正在处理", "请等待安装或卸载结束后切换机身。");
@@ -8112,12 +8310,12 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     overlay.addView(
         entryScroll, new FrameLayout.LayoutParams(336, lcdContentHeight() - 16, Gravity.CENTER));
     TextView header = label(heading, 24, fg);
-    card.addView(header, new LinearLayout.LayoutParams(-1, 32));
+    card.addView(header, new LinearLayout.LayoutParams(-1, handsetHeightPx(19, 32)));
     EditText value = field(card, heading, initial, false, 75);
     configure.accept(value);
     innerKeyboard(card, value, false);
     LinearLayout controls = new LinearLayout(this);
-    card.addView(controls, new LinearLayout.LayoutParams(-1, 36));
+    card.addView(controls, new LinearLayout.LayoutParams(-1, handsetHeightPx(20, 36)));
     final FrameLayout inputWindow = overlay;
     final boolean[] submitting = {false};
     Runnable submit = () -> {
@@ -8167,7 +8365,8 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     scroll.addView(card, new ScrollView.LayoutParams(-1, -2));
     window.addView(scroll, new FrameLayout.LayoutParams(312,
         lcdContentHeight() - 16, Gravity.CENTER));
-    card.addView(label(heading, 20, fg), new LinearLayout.LayoutParams(-1, 30));
+    card.addView(label(heading, 20, fg),
+        new LinearLayout.LayoutParams(-1, handsetHeightPx(19, 30)));
     EditText value = field(card, heading, initial, false, 80);
     configure.accept(value);
     value.setTextSize(TypedValue.COMPLEX_UNIT_PX, handsetTextPx(19));
@@ -8189,7 +8388,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       }
     };
     LinearLayout controls = new LinearLayout(this);
-    card.addView(controls, new LinearLayout.LayoutParams(-1, 36));
+    card.addView(controls, new LinearLayout.LayoutParams(-1, handsetHeightPx(20, 36)));
     addKeyboardButton(controls, "确定", submit);
     addKeyboardButton(controls, "取消", () -> { if (overlay == window) dismissOverlay(); });
     overlaySubmit = submit;
@@ -9047,6 +9246,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     GameGraphicsSettings graphics = new GameGraphicsSettings(this);
     final SisPresentationView sessionTexture = new SisPresentationView(this,
         graphics.getFilter(false), graphics.getUpscale(false),
+        eka.getProfile().supportsBitmapReconstruction() && graphics.isSisBitmapReconstructionEnabled(),
         new SisPresentationView.Listener() {
           @Override public void onSurfaceReady(Surface surface) {
             if (!isCurrentNativeSession(taskId, sessionGeneration)) return;
@@ -9147,24 +9347,23 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
   /** Preserve native detail before presentation; the TextureView keeps its own display size. */
   private void updateNativeRenderBuffer() {
     if (nativeSurface == null || nativeTexture == null) return;
-    float[] axes =
-        LcdDisplayPolicy.transform(lcdRotation, 0, 0,
-            handset.lcdWidth * shell.scale, handset.lcdHeight * shell.scale,
-            isV5Handset(), handset.isE71());
-    nativeTexture.setDisplayPixelScale(axes[0], axes[1]);
+    nativeTexture.setDisplayPixelScale(lcd.getScaleX(), lcd.getScaleY());
     int requestedScale = new GameGraphicsSettings(this).getUpscale(false);
-    int[] size = eka.getRenderBufferSize();
-    boolean guestSizeKnown = size != null;
-    int appliedScale = guestSizeKnown ? requestedScale : nativeBufferRenderScale;
-    if (size == null && nativeBufferWidth > 0 && nativeBufferHeight > 0)
-      size = new int[] {nativeBufferWidth, nativeBufferHeight};
-    int width = size == null ? Math.max(1, Math.round(nativeTexture.getWidth() * axes[0])) : size[0];
-    int height = size == null ? Math.max(1, Math.round(nativeTexture.getHeight() * axes[1])) : size[1];
+    boolean nativeScale = eka.usesNativeRenderScale();
+    int[] size = nativeScale ? eka.getRenderBufferSize() : eka.getProfile().defaultBufferSize(requestedScale);
+    boolean bufferSizeKnown = size != null;
+    // Keep the last producer on a transient query miss, including across pause/reattach.
+    // The initial Surface must exist before the core can report its first guest mode.
+    int appliedScale = bufferSizeKnown || nativeBufferWidth == 0 ? requestedScale : nativeBufferRenderScale;
+    if (size == null) size = nativeBufferWidth > 0 && nativeBufferHeight > 0
+        ? new int[] {nativeBufferWidth, nativeBufferHeight} : eka.getProfile().defaultBufferSize(requestedScale);
+    int width = size[0], height = size[1];
+    nativeTexture.setBufferMode(nativeScale, bufferSizeKnown);
     boolean resize = !nativeAttached || width != nativeBufferWidth || height != nativeBufferHeight;
-    boolean rescale = guestSizeKnown && appliedScale != nativeBufferRenderScale;
+    boolean rescale = bufferSizeKnown && appliedScale != nativeBufferRenderScale;
     if (resize || rescale) {
       sisTouchInput.disable();
-      if (guestSizeKnown && isV5Handset() && nativeTaskId.equals(activeTaskId)) {
+      if (bufferSizeKnown && isV5Handset() && nativeTaskId.equals(activeTaskId)) {
         beginGameLayout(nativeTaskId, Math.max(1, width / appliedScale),
             Math.max(1, height / appliedScale), GameLayoutPolicy.needsJavaKeys(
                 Math.max(1, width / appliedScale), Math.max(1, height / appliedScale)));
@@ -9177,10 +9376,6 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       nativeBufferWidth = width;
       nativeBufferHeight = height;
       nativeBufferRenderScale = appliedScale;
-      float[] updatedAxes = LcdDisplayPolicy.transform(lcdRotation, 0, 0,
-          handset.lcdWidth * shell.scale, handset.lcdHeight * shell.scale,
-          isV5Handset(), handset.isE71());
-      nativeTexture.setDisplayPixelScale(updatedAxes[0], updatedAxes[1]);
     }
     sisTouchInput.configure(width, height, appliedScale,
         isV5Handset() && overlay == null && !taskSwitcherOpen);
@@ -9203,6 +9398,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     com.github.eka2l1.emu.Emulator.invalidatePendingInput();
     detachNativeSurface();
     nativeBufferWidth = nativeBufferHeight = 0;
+    nativeBufferRenderScale = 1;
     nativeLaunchReady = false;
     nativeRunning = false;
     nativeTaskId = "";
@@ -9297,11 +9493,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
         new FrameLayout(this) {
           @Override
           protected void onMeasure(int widthSpec, int heightSpec) {
-            float[] axes =
-                LcdDisplayPolicy.transform(lcdRotation, 0, 0,
-                    handset.lcdWidth * shell.scale, handset.lcdHeight * shell.scale,
-      isV5Handset(), handset.isE71());
-            javax.microedition.lcdui.Canvas.setHostPresentationPixelScale(axes[0], axes[1]);
+            javax.microedition.lcdui.Canvas.setHostPresentationPixelScale(lcd.getScaleX(), lcd.getScaleY());
             // The runtime fits or stretches guest pixels inside the complete handset LCD.
             // Constraining this parent to 3:4 makes the stretch option unable to fill the LCD.
             super.onMeasure(widthSpec, heightSpec);
@@ -9318,10 +9510,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       if (isV5Handset())
         beginGameLayout(taskId, javaGraphics.getJavaInternalWidth(), javaGraphics.getJavaInternalHeight(),
             GameLayoutPolicy.needsJavaKeys(javaGraphics.getJavaInternalWidth(), javaGraphics.getJavaInternalHeight()));
-      float[] axes = LcdDisplayPolicy.transform(lcdRotation, 0, 0,
-            handset.lcdWidth * shell.scale, handset.lcdHeight * shell.scale,
-            isV5Handset(), handset.isE71());
-      javax.microedition.lcdui.Canvas.setHostPresentationPixelScale(axes[0], axes[1]);
+      javax.microedition.lcdui.Canvas.setHostPresentationPixelScale(lcd.getScaleX(), lcd.getScaleY());
       launchInlineMidlet(path, name, viewport);
     } catch (RuntimeException error) {
       onInlineRuntimeError(errorText(error), error);
@@ -9887,10 +10076,14 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     textPage(
         handset.powerHint()
             + "\n\n"
-            + "方向键选择，中心确认；菜单键打开菜单，右软键返回。N79、5730、5320 红色挂机键短按回待机或挂机，长按打开电源菜单；Ultra 橙色侧键回待机。\n\n"
-            + "待机横排快捷方式可左右选择；按下进入日程和使用说明列表，中心确认打开。\n\n"
-            + "主菜单 → 工具 → 设置 → 机身外观，可在 Ultra、N79、5730、5320、N82、N-Gage QD 之间切换并自动保存；QD 自动横屏。首次启动的六步指南也说明此入口。5730"
-            + " 左侧三个媒体键分别为上一曲、播放/暂停、下一曲。按键震动可独立开启或关闭，跟随 Android 触感设置。内置软件保留声音设置；仅在 SIS / Java"
+            + "方向键选择，中心确认，菜单键打开菜单，右软键返回。\n\n"
+            + "待机横排快捷方式可左右选择，按下进入日程和使用说明列表，中心确认打开。\n\n"
+            + "主菜单 → 工具 → 设置 → 机身外观，可切换机身并自动保存。"
+            + (isV5Handset() ? "V5 可选 N97 和 700。"
+                : "可选 Ultra、N88、N79、5730、5320、N82、N-Gage QD、E71 和无机身模式。QD 自动横屏。"
+                    + "N88 的 A、B、X、Y 分别对应 5、8、*、#。左侧上下键为菜单和相机，右侧为音量加减。"
+                    + "5730 左侧三个媒体键分别为上一曲、播放/暂停、下一曲。")
+            + "按键震动可独立开启或关闭，跟随 Android 触感设置。内置软件保留声音设置；仅在 SIS / Java"
             + " 外部软件运行期间关闭机身按键提示音，软件自身音乐不受影响。\n\n"
             + "日历四向选择日期，跨边界自动翻月，确认新建所选日期日程。编辑页上下选择输入框或键盘行，左右移动光标或选键，确认输入；左软键保存或计算。\n\n"
             + "文件、短信、联系人、拍照、媒体、录音、备忘录、主题和浏览器均显示在机身内。天天动听用于音乐，RealPlayer"
@@ -9916,64 +10109,77 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     releaseBoot();
     lcd.removeAllViews();
     lcd.setBackgroundColor(Color.WHITE);
+    String startupVideo = handset.startupVideoAsset();
     TextureView texture = new TextureView(this);
-    lcd.addView(texture, new FrameLayout.LayoutParams(-1, -1));
+    bootTexture = texture;
+    texture.setOpaque(false);
+    texture.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
+      if (bootTexture == view) fitBootVideo();
+    });
     final int epoch = pageEpoch;
     texture.setSurfaceTextureListener(
         new TextureView.SurfaceTextureListener() {
           public void onSurfaceTextureAvailable(SurfaceTexture surface, int w, int h) {
-            if (!booting || epoch != pageEpoch) return;
+            if (!booting || epoch != pageEpoch || bootTexture != texture) return;
             try {
-              bootPlayer = new MediaPlayer();
+              MediaPlayer player = new MediaPlayer();
+              bootPlayer = player;
               try (android.content.res.AssetFileDescriptor fd =
-                  getAssets().openFd("video/nokia-startup.mp4")) {
-                bootPlayer.setDataSource(
-                    fd.getFileDescriptor(), fd.getStartOffset(), fd.getLength());
+                  getAssets().openFd(startupVideo)) {
+                player.setDataSource(fd.getFileDescriptor(), fd.getStartOffset(), fd.getLength());
               }
-              videoSurface = new Surface(surface);
-              bootPlayer.setSurface(videoSurface);
-              bootPlayer.setVolume(muted ? 0 : 1, muted ? 0 : 1);
-              bootPlayer.setOnPreparedListener(
-                  mp -> {
-                    bootReady = true;
-                    if (booting && resumed) mp.start();
-                  });
-              bootPlayer.setOnCompletionListener(
-                  mp -> {
-                    booting = false;
-                    releaseBoot();
-                    if (videoSurface != null) {
-                      videoSurface.release();
-                      videoSurface = null;
-                    }
-                    home();
-                  });
-              bootPlayer.setOnErrorListener(
-                  (mp, what, extra) -> {
-                    booting = false;
-                    releaseBoot();
-                    home();
-                    notice("开机动画", "此设备无法解码内置视频。");
-                    return true;
-                  });
-              bootPlayer.prepareAsync();
-            } catch (IOException e) {
-              booting = false;
-              releaseBoot();
-              home();
-              notice("开机动画", String.valueOf(e.getMessage()));
+              bootSurface = new Surface(surface);
+              player.setSurface(bootSurface);
+              player.setVolume(muted ? 0 : 1, muted ? 0 : 1);
+              player.setOnVideoSizeChangedListener((mp, width, height) -> {
+                if (mp != bootPlayer || width <= 0 || height <= 0) return;
+                bootVideoWidth = width;
+                bootVideoHeight = height;
+                fitBootVideo();
+              });
+              player.setOnPreparedListener(mp -> {
+                if (mp != bootPlayer) return;
+                if (mp.getVideoWidth() > 0 && mp.getVideoHeight() > 0) {
+                  bootVideoWidth = mp.getVideoWidth();
+                  bootVideoHeight = mp.getVideoHeight();
+                  fitBootVideo();
+                }
+                bootReady = true;
+                if (booting && resumed) mp.start();
+              });
+              player.setOnCompletionListener(mp -> {
+                if (mp == bootPlayer) finishBoot(null);
+              });
+              player.setOnErrorListener((mp, what, extra) -> {
+                if (mp == bootPlayer) finishBoot("此设备无法解码内置视频。");
+                return true;
+              });
+              player.prepareAsync();
+            } catch (IOException | RuntimeException error) {
+              finishBoot(errorText(error));
             }
           }
 
-          public void onSurfaceTextureSizeChanged(SurfaceTexture s, int w, int h) {}
+          public void onSurfaceTextureSizeChanged(SurfaceTexture surface, int w, int h) {
+            if (bootTexture == texture) fitBootVideo();
+          }
 
-          public boolean onSurfaceTextureDestroyed(SurfaceTexture s) {
+          public boolean onSurfaceTextureDestroyed(SurfaceTexture surface) {
+            if (bootTexture == texture) releaseBootPlayer();
             return true;
           }
 
-          public void onSurfaceTextureUpdated(SurfaceTexture s) {}
+          public void onSurfaceTextureUpdated(SurfaceTexture surface) {}
         });
+    lcd.addView(texture, new FrameLayout.LayoutParams(-1, -1));
     shell.invalidate();
+  }
+
+  private void finishBoot(String error) {
+    booting = false;
+    releaseBoot();
+    home();
+    if (error != null) notice("开机动画", error);
   }
 
   private void powerMenu() {
@@ -10042,6 +10248,13 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
 
   private void key(String key) {
     if (key.isEmpty() || !powered || booting) return;
+    if (handset.isN88() && (key.equals("VOLUME_UP") || key.equals("VOLUME_DOWN"))) {
+      AudioManager audio = (AudioManager) getSystemService(AUDIO_SERVICE);
+      if (audio != null) audio.adjustStreamVolume(AudioManager.STREAM_MUSIC,
+          key.equals("VOLUME_UP") ? AudioManager.ADJUST_RAISE : AudioManager.ADJUST_LOWER,
+          AudioManager.FLAG_SHOW_UI);
+      return;
+    }
     if (isV5Handset() && key.equals("BACK")) {
       back();
       return;
@@ -10435,7 +10648,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
         && shell.externalRuntimeKeys.containsKey(externalSource)) {
       String released = shell.externalRuntimeKeys.remove(externalSource);
       if (!shell.externalRuntimeKeys.containsValue(released)
-          && !shell.runtimeTouchKeys.containsValue(released)) runtimeKey(released, false);
+          && !shell.runtimeTouchHeld(released)) runtimeKey(released, false);
       shell.invalidate();
       return true;
     }
@@ -10555,7 +10768,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       if (event.getAction() == KeyEvent.ACTION_DOWN) {
         if (!shell.externalRuntimeKeys.containsKey(externalSource)) {
           boolean alreadyDown = shell.externalRuntimeKeys.containsValue(value)
-              || shell.runtimeTouchKeys.containsValue(value);
+              || shell.runtimeTouchHeld(value);
           if (alreadyDown || runtimeKey(value, true)) {
             shell.externalRuntimeKeys.put(externalSource, value);
             shell.pulse(value);
@@ -11362,8 +11575,11 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     if (title == null || cellular == null) return;
     List<CellularStatus.SimStatus> cards = cellular.cards();
     int shown = Math.min(2, cards.size());
-    title.setPadding(shown > 1 ? 51 : 27, 0, 24, 0);
-    title.setTextSize(TypedValue.COMPLEX_UNIT_PX, handsetTextPx(shown > 1 ? 19 : 24));
+    if (handset.isE71()) title.requestLayout();
+    else {
+      title.setPadding(shown > 1 ? 51 : 27, 0, 24, 0);
+      title.setTextSize(TypedValue.COMPLEX_UNIT_PX, handsetTextPx(shown > 1 ? 19 : 24));
+    }
     if ("待机".equals(pageName)) {
       String operator = cellular.operator();
       if (shown > 1 && !"飞行模式".equals(operator)) {
@@ -11396,19 +11612,59 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       setPadding(27, 0, 24, 0);
     }
 
+    private final boolean standby = handset.isE71() && "待机".equals(pageName);
+    private final SimpleDateFormat dateFormat = standby
+        ? new SimpleDateFormat("E dd.MM.yyyy", Locale.CHINA) : null;
+    private String dateText = "";
+    private float dateSize;
+
+    @Override protected void onMeasure(int widthSpec, int heightSpec) {
+      if (handset.isE71()) {
+        int height = MeasureSpec.getSize(heightSpec);
+        boolean dual = cellular != null && cellular.cards().size() > 1;
+        int start = Math.round(height * (dual ? 1.32f : .77f));
+        int end = Math.round(height * .64f);
+        if (standby) {
+          dateText = dateFormat.format(new Date());
+          statusPaint.setTypeface(getTypeface());
+          statusPaint.setTextSize(height * .61f);
+          float limit = MeasureSpec.getSize(widthSpec) * .38f;
+          dateSize = LcdTextPolicy.fit(statusPaint.getTextSize(), statusPaint.measureText(dateText),
+              statusPaint.descent() - statusPaint.ascent(), limit, height - 2);
+          statusPaint.setTextSize(dateSize);
+          end += Math.round(statusPaint.measureText(dateText) + height * .55f);
+        }
+        setPadding(start, 0, end, 0);
+        setTextSize(TypedValue.COMPLEX_UNIT_PX, height * (dual ? .61f : .76f));
+      }
+      super.onMeasure(widthSpec, heightSpec);
+    }
+
     @Override
     protected void onDraw(Canvas canvas) {
       super.onDraw(canvas);
       List<CellularStatus.SimStatus> cards =
           cellular == null ? Collections.emptyList() : cellular.cards();
+      if (standby) {
+        statusPaint.setStyle(Paint.Style.FILL);
+        statusPaint.setTextSize(dateSize);
+        statusPaint.setColor(fg);
+        statusPaint.setTextAlign(Paint.Align.RIGHT);
+        canvas.drawText(dateText, getWidth() - getHeight() * .94f,
+            (getHeight() - statusPaint.ascent() - statusPaint.descent()) / 2f, statusPaint);
+      }
+      float scale = handset.isE71() ? getHeight() / 40f : 1f;
+      if (scale <= 0) return;
+      int save = canvas.save();
+      canvas.scale(scale, scale);
       if (cards.isEmpty()) {
-        drawSignal(canvas, handset.isE71() ? 6 : 4,
+        drawSignal(canvas, 4,
             cellular == null ? -1 : cellular.level(), "", false);
       } else {
         for (int i = 0; i < Math.min(2, cards.size()); i++) {
           CellularStatus.SimStatus card = cards.get(i);
           String slot = card.slotIndex < 0 ? "S" : Integer.toString(card.slotIndex + 1);
-          drawSignal(canvas, (handset.isE71() ? 6 : 4) + i * (handset.isE71() ? 32 : 23),
+          drawSignal(canvas, 4 + i * 23,
               card.level, slot, card.defaultData);
         }
       }
@@ -11417,35 +11673,33 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       BatteryManager battery = (BatteryManager) getSystemService(BATTERY_SERVICE);
       int percent =
           battery == null ? -1 : battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY);
-      float statusScale = handset.isE71() ? 1.35f : 1f;
-      float x = getWidth() - (handset.isE71() ? 22f : 15f);
-      float batteryWidth = handset.isE71() ? 14f : 10f;
-      float batteryHeight = handset.isE71() ? 25f : 19f;
+      float x = getWidth() / scale - 15f;
+      float batteryWidth = 10f, batteryHeight = 19f;
       statusPaint.setStyle(Paint.Style.STROKE);
-      canvas.drawRect(x, 12 * statusScale, x + batteryWidth,
-          12 * statusScale + batteryHeight, statusPaint);
+      canvas.drawRect(x, 12f, x + batteryWidth,
+          12f + batteryHeight, statusPaint);
       statusPaint.setStyle(Paint.Style.FILL);
-      canvas.drawRect(x + batteryWidth * .3f, 8 * statusScale,
-          x + batteryWidth * .7f, 12 * statusScale, statusPaint);
+      canvas.drawRect(x + batteryWidth * .3f, 8f,
+          x + batteryWidth * .7f, 12f, statusPaint);
       if (percent >= 0 && percent <= 100) {
         float height = (batteryHeight - 5f) * percent / 100f;
-        canvas.drawRect(x + 3, 12 * statusScale + batteryHeight - 3 - height,
-            x + batteryWidth - 3, 12 * statusScale + batteryHeight - 3, statusPaint);
+        canvas.drawRect(x + 3, 12f + batteryHeight - 3 - height,
+            x + batteryWidth - 3, 12f + batteryHeight - 3, statusPaint);
       }
+      canvas.restoreToCount(save);
     }
 
     private void drawSignal(Canvas canvas, float x, int level, String slot, boolean defaultData) {
       int bars = level < 0 ? 0 : Math.round(level * 7f / 4f);
       statusPaint.setStyle(Paint.Style.FILL);
-      float s = handset.isE71() ? 1.35f : 1f;
       for (int i = 0; i < 7; i++) {
         statusPaint.setColor(i < bars ? fg : 0x44ffffff);
-        float width = (3 + i * 1.6f) * s;
-        canvas.drawRoundRect(x, (23 - i * 3) * s, x + width, (25 - i * 3) * s,
-            1.5f * s, 1.5f * s, statusPaint);
+        float width = 3 + i * 1.6f;
+        canvas.drawRoundRect(x, 23 - i * 3, x + width, 25 - i * 3,
+            1.5f, 1.5f, statusPaint);
       }
       statusPaint.setColor(fg);
-      statusPaint.setTextSize(handsetTextPx(10));
+      statusPaint.setTextSize(10f);
       statusPaint.setTextAlign(Paint.Align.LEFT);
       if (slot.isEmpty()) {
         statusPaint.setStyle(Paint.Style.STROKE);
@@ -11483,6 +11737,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     private final TextPaint captionPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
     private android.animation.ValueAnimator captionAnimator;
     private float captionScrollX, captionCycle;
+    private final Rect captionBounds = new Rect();
     private boolean materialPresentation;
 
     void setMaterialPresentation() {
@@ -11494,7 +11749,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     @Override
     protected void onMeasure(int widthSpec, int heightSpec) {
       int width = MeasureSpec.getSize(widthSpec);
-      int height = materialPresentation ? 132 : caption ? (handset.isE71() ? 136 : 84) : (handset.isE71() ? 96 : 48);
+      int height = materialPresentation ? 132 : caption ? (handset.isE71() ? 74 : 84) : (handset.isE71() ? 54 : 48);
       setMeasuredDimension(resolveSize(width, widthSpec), resolveSize(height, heightSpec));
     }
 
@@ -11542,8 +11797,25 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
 
     private void configureCaptionPaint() {
       captionPaint.setTypeface(ThemeTypography.load(MainActivity.this, themeFont));
-      captionPaint.setTextSize(handsetTextPx(materialPresentation ? 14 : 20));
+      if (handset.isE71() && !materialPresentation) {
+        float band = getHeight() * (1f - E71Layout.CAPTION_START);
+        // Keep the same size across adjacent captions. Longer names scroll on selection.
+        float size = E71Label.fit(captionPaint, captionBounds, name, band * .74f,
+            Float.MAX_VALUE, band);
+        captionPaint.setTextSize(size);
+        float width = captionPaint.measureText(name);
+        if (width > captionWidth() && width * .84f <= captionWidth())
+          captionPaint.setTextSize(size * captionWidth() / width);
+      } else captionPaint.setTextSize(handsetTextPx(materialPresentation ? 14 : 20));
       captionPaint.setTextAlign(Paint.Align.LEFT);
+    }
+
+    private float captionPadding() {
+      return handset.isE71() && !materialPresentation ? getWidth() * .045f : 5f;
+    }
+
+    private float captionWidth() {
+      return Math.max(1f, getWidth() - 2 * captionPadding());
     }
 
     private void stopCaptionAnimation() {
@@ -11563,7 +11835,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       }
       configureCaptionPaint();
       float textWidth = captionPaint.measureText(name);
-      float available = Math.max(1, getWidth() - 10);
+      float available = captionWidth();
       if (!IconCaptionPolicy.shouldScroll(caption, true, textWidth, available)) {
         stopCaptionAnimation();
         return;
@@ -11676,10 +11948,19 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
         canvas.drawRoundRect(tile, 3f, 3f, paint);
         paint.setStyle(Paint.Style.FILL);
         paint.setColor(Color.WHITE);
+      } else if (handset.isE71() && !caption) {
+        float stroke = Math.max(1f, w * .055f);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setColor(0xffc9ecff);
+        paint.setStrokeWidth(stroke);
+        canvas.drawRoundRect(stroke, stroke, w - stroke, h - stroke, stroke, stroke, paint);
+        paint.setStyle(Paint.Style.FILL);
       } else {
         float[] bounds = IconSelectionStyle.bounds(w, h, progress);
         RectF tile = new RectF(bounds[0], bounds[1], bounds[2], bounds[3]);
-        float radius = Math.min(9f, Math.min(tile.width(), tile.height()) * .17f);
+        if (handset.isE71()) tile.set(w * .025f, h * .02f, w * .975f, h * .98f);
+        float radius = handset.isE71() ? h * .03f
+            : Math.min(9f, Math.min(tile.width(), tile.height()) * .17f);
         paint.setStyle(Paint.Style.FILL);
         paint.setAlpha(255);
         paint.setShader(new LinearGradient(tile.left, tile.top, tile.left, tile.bottom,
@@ -11698,14 +11979,16 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     protected void onDraw(Canvas canvas) {
       super.onDraw(canvas);
       float w = getWidth(), h = getHeight();
-      float size = materialPresentation ? 48f : (caption ? handset.isE71() ? 76f : 47f : handset.isE71() ? 64f : 36f);
+      boolean e71 = handset.isE71() && !materialPresentation;
+      float size = e71 ? E71Layout.iconSize(w, h, caption)
+          : materialPresentation ? 48f : caption ? 47f : 36f;
       float cy = materialPresentation ? 45f
-          : caption ? (handset.isE71() ? 43f : 30f) : h / 2;
+          : caption ? (e71 ? h * E71Layout.CAPTION_START * .5f : 30f) : h / 2;
       float highlight = selectionState.highlightProgress(focus);
       boolean selected = isSelected() && highlight > 0f;
       if (selected) drawSelectionBackground(canvas, w, h, highlight);
       int foreground = selected ? IconSelectionStyle.foreground(theme) : fg;
-      float zoom = 1 + focus * .11f;
+      float zoom = e71 ? 1f : 1 + focus * .11f;
       canvas.save();
       canvas.scale(zoom, zoom, w / 2, cy);
       Bitmap crop = suppliedIcon != null ? suppliedIcon : iconBitmap(name);
@@ -11728,12 +12011,13 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       if (caption) {
         configureCaptionPaint();
         captionPaint.setColor(foreground);
-        float available = Math.max(1f, w - 10f);
+        float available = captionWidth();
+        float captionTop = materialPresentation ? 86f : e71 ? h * E71Layout.CAPTION_START : 57f;
         Paint.FontMetrics metrics = captionPaint.getFontMetrics();
-        float captionTop = materialPresentation ? 86f : (handset.isE71() ? 86f : 57f);
-        float baseline = captionTop + ((h - captionTop) - (metrics.bottom - metrics.top)) / 2f - metrics.top;
+        float baseline = e71 ? E71Label.baseline(captionPaint, captionBounds, name, captionTop, h)
+            : (h + captionTop - metrics.bottom - metrics.top) * .5f;
         canvas.save();
-        canvas.clipRect(5f, captionTop, w - 5f, h);
+        canvas.clipRect(captionPadding(), captionTop, w - captionPadding(), h);
         float textWidth = captionPaint.measureText(name);
         if (textWidth <= available) {
           captionPaint.setTextAlign(Paint.Align.CENTER);
@@ -11741,7 +12025,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
         } else if (IconCaptionPolicy.shouldScroll(caption, isSelected(), textWidth, available)
             && captionAnimator != null) {
           captionPaint.setTextAlign(Paint.Align.LEFT);
-          float x = 5f - captionScrollX;
+          float x = captionPadding() - captionScrollX;
           canvas.drawText(name, x, baseline, captionPaint);
           canvas.drawText(name, x + textWidth + 28f, baseline, captionPaint);
         } else {
@@ -11839,7 +12123,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     boolean runtimeTouchGesture;
     int runtimeEscapePointer = -1;
     final Map<Integer, String> browserTouchKeys = new LinkedHashMap<>();
-    final Map<String, Long> browserTouchPressTimes = new LinkedHashMap<>();
+    final Map<Integer, Long> browserTouchPressTimes = new LinkedHashMap<>();
     boolean browserTouchGesture;
     int browserEscapePointer = -1;
     final Map<Integer, String> mrpTouchKeys = new LinkedHashMap<>();
@@ -12105,21 +12389,22 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
               ? HandsetPressMotion.pressAmount(now - pressAt)
               : releaseStrength * HandsetPressMotion.releaseAmount(now - releaseAt);
       String key = holding ? pressed : released;
-      if (!key.isEmpty() && amount > 0 && !browserTouchPressTimes.containsKey(key)
+      if (!key.isEmpty() && amount > 0 && !(handset.wholePadFeedback(key) && physicalPadHeld(key, browserTouchKeys, browserTouchPositions))
+          && !(handset.wholePadFeedback(key) && physicalPadHeld(key, runtimeTouchKeys, runtimeTouchPositions))
+          && !(handset.wholePadFeedback(key) && physicalPadHeld(key, mrpTouchKeys, mrpTouchPositions))
+          && !(handset.wholePadFeedback(key) && physicalPadHeld(key, brickTouchKeys, brickTouchPositions))
+          && !(handset.wholePadFeedback(key) && physicalPadHeld(key, portableTouchKeys, portableTouchPositions))
           && !brickTouchKeys.containsValue(key) && !mrpTouchKeys.containsValue(key)
           && !runtimeTouchKeys.containsValue(key) && !portableTouchKeys.containsValue(key)) {
         if (handset.wholePadFeedback(key)) drawRocker(canvas, image, key, amount);
         else drawPressedKey(canvas, image, key, amount);
       }
       drawTouchReleases(canvas, image, now);
-      for (Map.Entry<String, Long> touch : browserTouchPressTimes.entrySet()) {
-        float touchAmount = HandsetPressMotion.pressAmount(now - touch.getValue());
-        float[] point = null;
-        for (Map.Entry<Integer, String> contact : browserTouchKeys.entrySet())
-          if (contact.getValue().equals(touch.getKey())) {
-            point = browserTouchPositions.get(contact.getKey()); break;
-          }
-        drawTouchFeedback(canvas, image, touch.getKey(), point, touchAmount);
+      for (Map.Entry<Integer, Long> touch : browserTouchPressTimes.entrySet()) {
+        String touchKey = browserTouchKeys.get(touch.getKey());
+        if (touchKey == null) continue;
+        drawTouchFeedback(canvas, image, touchKey, browserTouchPositions.get(touch.getKey()),
+            HandsetPressMotion.pressAmount(now - touch.getValue()));
         if (now - touch.getValue() < HandsetPressMotion.PRESS_MILLIS) postInvalidateOnAnimation();
       }
       for (Map.Entry<Integer, Long> touch : brickTouchPressTimes.entrySet()) {
@@ -12187,7 +12472,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       String key = handset.keyAt(x, y);
       if (!gameLayoutId.isEmpty() && gameLayoutVisible && lcdRotation != 0
           && (isRuntimeForeground() || portableGames != null || brickGame != null || mrpGame != null)
-          && ("UP".equals(key) || "RIGHT".equals(key) || "DOWN".equals(key) || "LEFT".equals(key)))
+          && isDirectionKey(key))
         return LcdDisplayPolicy.direction(key, lcdRotation);
       return key;
     }
@@ -12222,10 +12507,8 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       } else if (key.equals("END") && handset.usesEndAsPower()) {
         power.press(SystemClock.uptimeMillis());
         handler.postDelayed(endPowerHold, PowerButton.HOLD_MILLIS);
-      } else if (key.equals("END")) {
-        // Other handsets use END as a short return-to-standby command.
-      } else if (powered && !booting && overlay == null && brickKey(key, true)) {
-        // Other handsets use END as a short return-to-standby command.
+      } else if (key.equals("END") || (handset.isN88() && key.startsWith("VOLUME_"))) {
+        // Handled on release by the host, even when a guest runtime is active.
       } else if (powered && !booting && overlay == null && brickKey(key, true)) {
         brickHeld = key;
         fired = true;
@@ -12254,7 +12537,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       if (releaseExternal) {
         if (portableGames != null) portableGames.releaseKeys();
         for (String key : new java.util.LinkedHashSet<>(externalRuntimeKeys.values()))
-          if (!runtimeTouchKeys.containsValue(key)) runtimeKey(key, false);
+          if (!runtimeTouchHeld(key)) runtimeKey(key, false);
         externalRuntimeKeys.clear();
         for (Map.Entry<String, String> key : externalMrpKeys.entrySet())
           mrpKey(key.getValue(), false, "physical:" + key.getKey());
@@ -12337,10 +12620,20 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     private boolean physicalTouchHeld(String key, float[] bounds,
         Map<Integer, String> keys, Map<Integer, float[]> positions) {
       for (Map.Entry<Integer, String> contact : keys.entrySet()) {
-        if (!key.equals(contact.getValue())) continue;
+        boolean sameControl = key.equals(contact.getValue());
+        if (!sameControl && handset.wholePadFeedback(key)
+            && handset.wholePadFeedback(contact.getValue())) {
+          float[] point = positions.get(contact.getKey());
+          sameControl = point != null && Arrays.equals(bounds,
+              handset.feedbackBounds(contact.getValue(), point[0], point[1]));
+        }
+        if (!sameControl) continue;
         float[] point = positions.get(contact.getKey());
-        if (point != null && Arrays.equals(bounds, handset.keyBounds(key, point[0], point[1])))
-          return true;
+        if (point == null) continue;
+        if (handset.wholePadFeedback(key)) {
+          if (Arrays.equals(bounds, handset.feedbackBounds(contact.getValue(), point[0], point[1])))
+            return true;
+        } else if (Arrays.equals(bounds, handset.keyBounds(key, point[0], point[1]))) return true;
       }
       return false;
     }
@@ -12353,9 +12646,24 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
           || physicalTouchHeld(key, bounds, portableTouchKeys, portableTouchPositions);
     }
 
+
+    private boolean physicalPadHeld(String key, Map<Integer, String> keys,
+        Map<Integer, float[]> positions) {
+      float[] bounds = handset.feedbackBounds(key, downX, downY);
+      for (Map.Entry<Integer, String> contact : keys.entrySet()) {
+        float[] at = positions.get(contact.getKey());
+        if (at != null && handset.wholePadFeedback(contact.getValue())
+            && Arrays.equals(bounds, handset.feedbackBounds(contact.getValue(), at[0], at[1]))) return true;
+      }
+      return false;
+    }
+
     private void pulseAt(String key, float[] point, Long started) {
-      float[] bounds = point == null ? handset.keyBounds(key, downX, downY)
-          : handset.keyBounds(key, point[0], point[1]);
+      float[] bounds = point == null
+          ? (handset.wholePadFeedback(key) ? handset.feedbackBounds(key, downX, downY)
+              : handset.keyBounds(key, downX, downY))
+          : (handset.wholePadFeedback(key) ? handset.feedbackBounds(key, point[0], point[1])
+              : handset.keyBounds(key, point[0], point[1]));
       if (physicalTouchHeld(key, bounds)) return;
       float[] anchor = point == null
           ? new float[] {(bounds[0] + bounds[2]) / 2, (bounds[1] + bounds[3]) / 2}
@@ -12396,17 +12704,26 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
           || "RIGHT".equals(key) || EightWayDirectionPolicy.isChord(key);
     }
 
+    private boolean changedCap(String key, float startX, float startY, float x, float y) {
+      return !key.isEmpty()
+          && !Arrays.equals(handset.keyBounds(key, startX, startY), handset.keyBounds(key, x, y));
+    }
+
     private void moveTouchContacts(MotionEvent event, Map<Integer, String> keys,
-        Set<Integer> directionPointers, TouchContactAction begin, TouchContactAction release) {
+        Map<Integer, float[]> positions, Set<Integer> directionPointers,
+        TouchContactAction begin, TouchContactAction release) {
       Set<Integer> pointers = new LinkedHashSet<>(keys.keySet());
       pointers.addAll(directionPointers);
       for (Integer pointer : pointers) {
         int index = event.findPointerIndex(pointer);
         boolean direction = directionPointers.contains(pointer);
-        String next = index < 0 ? "" : touchKeyAt(
-            (event.getX(index) - ox) / scale, (event.getY(index) - oy) / scale);
+        float x = index < 0 ? 0 : (event.getX(index) - ox) / scale;
+        float y = index < 0 ? 0 : (event.getY(index) - oy) / scale;
+        String next = index < 0 ? "" : touchKeyAt(x, y);
         if (direction && !isDirectionKey(next)) next = "";
-        if (index < 0 || !next.equals(keys.get(pointer))) {
+        float[] origin = positions.get(pointer);
+        if (index < 0 || !next.equals(keys.get(pointer))
+            || (origin != null && changedCap(next, origin[0], origin[1], x, y))) {
           release.accept(pointer);
           if (direction && index >= 0) {
             directionPointers.add(pointer);
@@ -12416,13 +12733,23 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       }
     }
 
+    private void dispatchHostDirection(String key) {
+      if (!EightWayDirectionPolicy.isChord(key)) {
+        MainActivity.this.key(key);
+        return;
+      }
+      int split = key.indexOf('+');
+      MainActivity.this.key(key.substring(0, split));
+      MainActivity.this.key(key.substring(split + 1));
+    }
+
     private void beginDirectionHold(String key, float x, float y, int pointer) {
       beginHold(key, x, y);
       holdPointer = pointer;
       directionHoldGesture = true;
       if (!fired && powered && !booting) {
         fired = true;
-        if (!beginMenuNavigation("touch:" + pointer, key)) MainActivity.this.key(key);
+        if (!beginMenuNavigation("touch:" + pointer, key)) dispatchHostDirection(key);
       }
     }
 
@@ -12433,13 +12760,33 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
           && (nativeKey(key) >= 0 || EightWayDirectionPolicy.isChord(key));
     }
 
+    private boolean runtimeTouchHeld(String key) {
+      for (String held : runtimeTouchKeys.values()) {
+        if (held.equals(key)) return true;
+        int split = held.indexOf('+');
+        if (split > 0 && (held.substring(0, split).equals(key)
+            || held.substring(split + 1).equals(key))) return true;
+      }
+      return false;
+    }
+
+    // Two physical pads can share one axis, e.g. LEFT and UP+LEFT held together.
+    private boolean dispatchRuntimeContact(String key, boolean down) {
+      if (EightWayDirectionPolicy.isChord(key)) {
+        int split = key.indexOf('+');
+        boolean vertical = dispatchRuntimeContact(key.substring(0, split), down);
+        boolean horizontal = dispatchRuntimeContact(key.substring(split + 1), down);
+        return vertical || horizontal;
+      }
+      return runtimeTouchHeld(key) || externalRuntimeKeys.containsValue(key) || runtimeKey(key, down);
+    }
+
     private void beginRuntimeTouch(MotionEvent event, int index) {
       float x = (event.getX(index) - ox) / scale, y = (event.getY(index) - oy) / scale;
       String key = touchKeyAt(x, y);
       int pointer = event.getPointerId(index);
       if (!canBeginRuntimeTouch(key) || runtimeTouchKeys.containsKey(pointer)) return;
-      if (!runtimeTouchKeys.containsValue(key) && !externalRuntimeKeys.containsValue(key)
-          && !runtimeKey(key, true)) return;
+      if (!dispatchRuntimeContact(key, true)) return;
       runtimeTouchKeys.put(pointer, key);
       if (isDirectionKey(key)) runtimeDirectionPointers.add(pointer);
       runtimeTouchPositions.put(pointer, new float[] {x, y});
@@ -12453,7 +12800,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       Long started = runtimeTouchPressTimes.remove(pointer);
       float[] point = runtimeTouchPositions.remove(pointer);
       if (key == null) return;
-      if (!runtimeTouchKeys.containsValue(key) && !externalRuntimeKeys.containsValue(key)) runtimeKey(key, false);
+      dispatchRuntimeContact(key, false);
       pulseAt(key, point, started);
     }
 
@@ -12490,7 +12837,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
           runtimeTouchGesture = true; runtimeEscapePointer = pointer;
         } else beginRuntimeTouch(event, index);
       } else if (action == MotionEvent.ACTION_MOVE) {
-        moveTouchContacts(event, runtimeTouchKeys, runtimeDirectionPointers,
+        moveTouchContacts(event, runtimeTouchKeys, runtimeTouchPositions, runtimeDirectionPointers,
             index -> beginRuntimeTouch(event, index), this::releaseRuntimeTouch);
       } else if (action == MotionEvent.ACTION_POINTER_UP) {
         releaseRuntimeTouch(event.getPointerId(event.getActionIndex()));
@@ -12502,10 +12849,41 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
     }
 
     private boolean canBeginBrowserTouch(String key) {
-      return powered && !booting && overlay == null && !taskSwitcherOpen
+      if (!(powered && !booting && overlay == null && !taskSwitcherOpen
           && (browser != null || flashPlayer != null)
-          && !"MENU".equals(key) && !"POWER".equals(key) && !"END".equals(key)
-          && (browser != null ? browser.hasHandsetMapping(key) : flashPlayer.hasHandsetMapping(key));
+          && !"MENU".equals(key) && !"POWER".equals(key) && !"END".equals(key))) return false;
+      if (!EightWayDirectionPolicy.isChord(key))
+        return browser != null ? browser.hasHandsetMapping(key) : flashPlayer.hasHandsetMapping(key);
+      int split = key.indexOf('+');
+      String vertical = key.substring(0, split), horizontal = key.substring(split + 1);
+      return (browser != null ? browser.hasHandsetMapping(vertical) && browser.hasHandsetMapping(horizontal)
+          : flashPlayer.hasHandsetMapping(vertical) && flashPlayer.hasHandsetMapping(horizontal));
+    }
+
+    private boolean browserComponentHeld(String component, int exceptPointer) {
+      for (Map.Entry<Integer, String> contact : browserTouchKeys.entrySet()) {
+        if (contact.getKey() == exceptPointer) continue;
+        String held = contact.getValue();
+        if (component.equals(held) || (EightWayDirectionPolicy.isChord(held)
+            && (held.startsWith(component + "+") || held.endsWith("+" + component)))) return true;
+      }
+      return false;
+    }
+
+    private boolean dispatchBrowserContact(String key, boolean down, int pointer) {
+      String[] components = EightWayDirectionPolicy.isChord(key)
+          ? key.split("\\+") : new String[] {key};
+      boolean ok = true;
+      for (String component : components) {
+        if (down ? !browserComponentHeld(component, pointer)
+            : !browserComponentHeld(component, pointer)) {
+          boolean sent = browser != null ? browser.dispatchHandsetKey(component, down)
+              : flashPlayer != null && flashPlayer.dispatchHandsetKey(component, down);
+          ok &= sent;
+          if (!sent && down) break;
+        }
+      }
+      return ok;
     }
 
     private void beginBrowserTouch(MotionEvent event, int index) {
@@ -12513,13 +12891,11 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       String key = touchKeyAt(x, y);
       int pointer = event.getPointerId(index);
       if (!canBeginBrowserTouch(key) || browserTouchKeys.containsKey(pointer)) return;
-      boolean first = !browserTouchKeys.containsValue(key);
-      if (first && !(browser != null ? browser.dispatchHandsetKey(key, true)
-          : flashPlayer.dispatchHandsetKey(key, true))) return;
+      if (!dispatchBrowserContact(key, true, pointer)) return;
       browserTouchKeys.put(pointer, key);
       if (isDirectionKey(key)) browserDirectionPointers.add(pointer);
       browserTouchPositions.put(pointer, new float[] {x, y});
-      if (first) browserTouchPressTimes.put(key, SystemClock.uptimeMillis());
+      browserTouchPressTimes.put(pointer, SystemClock.uptimeMillis());
       playKeySound(); keyHaptic(false); invalidate();
     }
 
@@ -12528,12 +12904,8 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       String key = browserTouchKeys.remove(pointerId);
       float[] point = browserTouchPositions.remove(pointerId);
       if (key == null) return;
-      Long started = browserTouchPressTimes.get(key);
-      if (!browserTouchKeys.containsValue(key)) {
-        browserTouchPressTimes.remove(key);
-        if (browser != null) browser.dispatchHandsetKey(key, false);
-        else if (flashPlayer != null) flashPlayer.dispatchHandsetKey(key, false);
-      }
+      Long started = browserTouchPressTimes.remove(pointerId);
+      dispatchBrowserContact(key, false, pointerId);
       pulseAt(key, point, started);
     }
 
@@ -12575,7 +12947,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
         case MotionEvent.ACTION_POINTER_DOWN:
           beginBrowserTouch(event, event.getActionIndex()); break;
         case MotionEvent.ACTION_MOVE:
-          moveTouchContacts(event, browserTouchKeys, browserDirectionPointers,
+          moveTouchContacts(event, browserTouchKeys, browserTouchPositions, browserDirectionPointers,
               index -> beginBrowserTouch(event, index), this::releaseBrowserTouch);
           break;
         case MotionEvent.ACTION_POINTER_UP:
@@ -12655,7 +13027,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
         if (canBeginBrickTouch(key)) beginBrickTouch(event, index);
         else if (!key.isEmpty()) MainActivity.this.key(key);
       } else if (action == MotionEvent.ACTION_MOVE) {
-        moveTouchContacts(event, brickTouchKeys, brickDirectionPointers,
+        moveTouchContacts(event, brickTouchKeys, brickTouchPositions, brickDirectionPointers,
             index -> beginBrickTouch(event, index), this::releaseBrickTouch);
       } else if (action == MotionEvent.ACTION_POINTER_UP) {
         releaseBrickTouch(event.getPointerId(event.getActionIndex()));
@@ -12714,7 +13086,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
         if (canBeginPortableTouch(key)) beginPortableTouch(event, index);
         else if (!key.isEmpty()) MainActivity.this.key(key);
       } else if (action == MotionEvent.ACTION_MOVE) {
-        moveTouchContacts(event, portableTouchKeys, portableDirectionPointers,
+        moveTouchContacts(event, portableTouchKeys, portableTouchPositions, portableDirectionPointers,
             index -> beginPortableTouch(event, index), this::releasePortableTouch);
       } else if (action == MotionEvent.ACTION_POINTER_UP) {
         releasePortableTouch(event.getPointerId(event.getActionIndex()));
@@ -12791,7 +13163,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
         if (canBeginMrpTouch(key)) beginMrpTouch(event, index);
         else if (!key.isEmpty()) MainActivity.this.key(key);
       } else if (action == MotionEvent.ACTION_MOVE) {
-        moveTouchContacts(event, mrpTouchKeys, mrpDirectionPointers,
+        moveTouchContacts(event, mrpTouchKeys, mrpTouchPositions, mrpDirectionPointers,
             index -> beginMrpTouch(event, index), this::releaseMrpTouch);
       } else if (action == MotionEvent.ACTION_POINTER_UP) {
         releaseMrpTouch(event.getPointerId(event.getActionIndex()));
@@ -12845,7 +13217,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
           else if (directionHoldGesture) {
             String next = touchKeyAt(x, y);
             if (!isDirectionKey(next)) next = "";
-            if (!next.equals(pressed)) {
+            if (!next.equals(pressed) || changedCap(next, downX, downY, x, y)) {
               int pointer = holdPointer;
               cancelHold();
               if (!next.isEmpty()) beginDirectionHold(next, x, y, pointer);
@@ -12854,14 +13226,16 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
                 directionHoldGesture = true;
               }
             }
-          } else if (holding && !pressed.equals(touchKeyAt(x, y))) cancelHold();
+          } else if (holding && (!pressed.equals(touchKeyAt(x, y))
+              || changedCap(pressed, downX, downY, x, y))) cancelHold();
           return true;
         case MotionEvent.ACTION_POINTER_UP:
           if (e.getPointerId(e.getActionIndex()) != holdPointer)
             return holding || directionHoldGesture;
           // The captured finger can finish while another finger is still down.
         case MotionEvent.ACTION_UP:
-          boolean valid = index >= 0 && holding && pressed.equals(touchKeyAt(x, y));
+          boolean valid = index >= 0 && holding && pressed.equals(touchKeyAt(x, y))
+              && !changedCap(pressed, downX, downY, x, y);
           endHold(valid);
           performClick();
           return true;

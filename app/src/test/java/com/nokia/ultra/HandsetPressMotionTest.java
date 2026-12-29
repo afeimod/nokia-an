@@ -42,7 +42,8 @@ public class HandsetPressMotionTest {
       if (!model.wholePadFeedback("UP")) continue;
       float[] bounds = model.feedbackBounds("UP", 0, 0);
       float[] rest = HandsetPressMotion.corners(bounds);
-      for (String direction : new String[] {"UP", "DOWN", "LEFT", "RIGHT"}) {
+      for (String direction : new String[] {"UP", "DOWN", "LEFT", "RIGHT",
+          "UP+LEFT", "UP+RIGHT", "DOWN+LEFT", "DOWN+RIGHT"}) {
         assertArrayEquals(rest, HandsetPressMotion.rockerCorners(bounds, direction, 0), EPSILON);
         for (int step = 1; step <= 10; step++) {
           float[] quad = HandsetPressMotion.rockerCorners(bounds, direction, step / 10f);
@@ -83,17 +84,19 @@ public class HandsetPressMotionTest {
   }
 
   @Test
-  public void e71PhysicalDirectionMotionMovesOppositeThePressedEdge() {
+  public void pressedEdgeNarrowsMoreThanRaisedEdge() {
     float[] bounds = {0, 0, 200, 200};
     float[] up = HandsetPressMotion.rockerCorners(bounds, "UP", 1);
     float[] down = HandsetPressMotion.rockerCorners(bounds, "DOWN", 1);
     float[] left = HandsetPressMotion.rockerCorners(bounds, "LEFT", 1);
     float[] right = HandsetPressMotion.rockerCorners(bounds, "RIGHT", 1);
-    // For UP, the bottom edge depresses; LEFT depresses its right edge, etc.
-    assertTrue((up[5] + up[7]) > 390f);
-    assertTrue((down[1] + down[3]) < 10f);
-    assertTrue((left[2] + left[4]) > 390f);
-    assertTrue((right[0] + right[6]) < 10f);
+    assertTrue(up[2] - up[0] < up[4] - up[6]);
+    assertTrue(down[2] - down[0] > down[4] - down[6]);
+    assertTrue(left[7] - left[1] < left[5] - left[3]);
+    assertTrue(right[7] - right[1] > right[5] - right[3]);
+    float[] diagonal = HandsetPressMotion.rockerCorners(bounds, "UP+LEFT", 1);
+    assertEquals(diagonal[0], diagonal[1], EPSILON);
+    assertTrue(diagonal[0] > diagonal[3] && diagonal[3] > 200 - diagonal[5]);
   }
 
   @Test
@@ -103,6 +106,7 @@ public class HandsetPressMotionTest {
     assertArrayEquals(rest, HandsetPressMotion.rockerCorners(bounds, "UP", Float.NaN), EPSILON);
     assertArrayEquals(rest, HandsetPressMotion.rockerCorners(bounds, "UP", -10), EPSILON);
     assertArrayEquals(rest, HandsetPressMotion.rockerCorners(bounds, "OK", 1), EPSILON);
+    assertArrayEquals(rest, HandsetPressMotion.rockerCorners(bounds, "VOLUME_UP", 1), EPSILON);
     assertArrayEquals(HandsetPressMotion.rockerCorners(bounds, "UP", 1),
         HandsetPressMotion.rockerCorners(bounds, "UP", Float.POSITIVE_INFINITY), EPSILON);
   }

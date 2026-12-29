@@ -87,6 +87,11 @@ public final class PortableKeyMappingTest {
           continue;
         }
         float x = (bounds[0] + bounds[2]) / 2, y = (bounds[1] + bounds[3]) / 2;
+        if (model.isE71() && (key.targetId.equals("SOFT_LEFT") || key.targetId.equals("SOFT_RIGHT")
+            || key.targetId.equals("CALL") || key.targetId.equals("END"))) {
+          x = "SOFT_LEFT".equals(key.targetId) || "CALL".equals(key.targetId) ? 70 : 775;
+          y = "SOFT_LEFT".equals(key.targetId) || "SOFT_RIGHT".equals(key.targetId) ? 950 : 1115;
+        }
         String control = model.keyAt(x, y);
         assertEquals(model.id + ": " + key.targetId, key.targetId, control);
         assertEquals(model.id + ": " + control, key.bits, mapping.bits(control));

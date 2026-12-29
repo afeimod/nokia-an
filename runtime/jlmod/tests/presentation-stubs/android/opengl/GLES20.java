@@ -38,7 +38,7 @@ public final class GLES20 {
 	public static final class Draw {
 		public final int texture, framebuffer, width, height, mode, program;
 		public final String fragment;
-		public final float[] matrix, size, extent, pixelScale, origin;
+		public final float[] matrix, size, extent, pixelScale, origin, resolveSpan;
 		public final float[][] lcd = new float[5][];
 		public final float[] quad = new float[16];
 		Draw() {
@@ -49,6 +49,7 @@ public final class GLES20 {
 			matrix = matrices.get(location(program,"matrix"));
 			size = vectors.get(location(program,"size"));
 			extent = vectors.get(location(program,"extent"));
+			resolveSpan = vectors.get(location(program,"resolveSpan"));
 			pixelScale = vectors.get(location(program,"displayPixelScale"));
 			origin = vectors.get(location(program,"displayPixelOrigin"));
 			texture=boundTextures.getOrDefault(GL_TEXTURE0,GLES20.texture); framebuffer=GLES20.framebuffer;

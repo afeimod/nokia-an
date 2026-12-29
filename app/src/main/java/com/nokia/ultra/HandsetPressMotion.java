@@ -27,28 +27,38 @@ public final class HandsetPressMotion {
     };
   }
 
-  /**
-   * Tilt the complete physical rocker. The pressed edge recedes and narrows more than the
-   * opposite edge; all four corners move, with the same strength for every direction.
-   * The resulting convex quad stays inside the original pad, clear of neighboring keys.
-   */
+  static int axisX(String key) {
+    if (key == null) return 0;
+    if (!EightWayDirectionPolicy.isChord(key))
+      return "LEFT".equals(key) ? -1 : "RIGHT".equals(key) ? 1 : 0;
+    return key.contains("LEFT") ? -1 : key.contains("RIGHT") ? 1 : 0;
+  }
+
+  static int axisY(String key) {
+    if (key == null) return 0;
+    if (!EightWayDirectionPolicy.isChord(key))
+      return "UP".equals(key) ? -1 : "DOWN".equals(key) ? 1 : 0;
+    return key.contains("UP") ? -1 : key.contains("DOWN") ? 1 : 0;
+  }
+
+  /** Perspective of one rigid rocker. The far rim narrows while the near rim stays raised. */
   public static float[] rockerCorners(float[] bounds, String direction, float amount) {
     float[] result = corners(bounds);
-    int dx = "LEFT".equals(direction) ? 1 : "RIGHT".equals(direction) ? -1 : 0;
-    int dy = "UP".equals(direction) ? 1 : "DOWN".equals(direction) ? -1 : 0;
-    if (dx == 0 && dy == 0) return result;
+    int dx = axisX(direction), dy = axisY(direction);
+    int axes = Math.abs(dx) + Math.abs(dy);
+    if (axes == 0) return result;
     float strength = clamp(amount);
-    float cx = (bounds[0] + bounds[2]) * .5f;
-    float cy = (bounds[1] + bounds[3]) * .5f;
     float shortSide = Math.min(bounds[2] - bounds[0], bounds[3] - bounds[1]);
     for (int i = 0; i < 4; i++) {
-      int nx = (i == 0 || i == 3) ? -1 : 1;
+      int nx = i == 0 || i == 3 ? -1 : 1;
       int ny = i < 2 ? -1 : 1;
-      float edge = (nx * dx + ny * dy + 1) * .5f;
-      float inset = shortSide * (.003f + .019f * edge) * strength;
-      float shift = shortSide * .004f * strength;
-      result[i * 2] = cx + (result[i * 2] - cx) - nx * inset + dx * shift;
-      result[i * 2 + 1] = cy + (result[i * 2 + 1] - cy) - ny * inset + dy * shift;
+      // Project each corner onto the direction of the thumb. Normalizing by the
+      // number of active axes keeps the diagonal corners inside the original bezel.
+      float depth = .5f + .5f * (nx * dx + ny * dy) / axes;
+      float inset = shortSide * (.003f + .037f * depth) * strength;
+      float shift = shortSide * .0005f * strength;
+      result[2*i] -= nx * inset + dx * shift;
+      result[2*i+1] -= ny * inset + dy * shift;
     }
     return result;
   }

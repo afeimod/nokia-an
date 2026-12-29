@@ -135,6 +135,12 @@ public final class LcdDisplayPolicy {
 
   /** The portrait hardware arrows follow the currently visible content axes. */
   public static String direction(String key, int rotation) {
+    if (EightWayDirectionPolicy.isChord(key)) {
+      int separator = key.indexOf('+');
+      String a = direction(key.substring(0, separator), rotation);
+      String b = direction(key.substring(separator + 1), rotation);
+      return "UP".equals(a) || "DOWN".equals(a) ? a + "+" + b : b + "+" + a;
+    }
     String[] order = {"UP", "RIGHT", "DOWN", "LEFT"};
     for (int i = 0; i < order.length; i++)
       if (order[i].equals(key)) return order[(i - normalizeRotation(rotation) / 90 + 4) % 4];

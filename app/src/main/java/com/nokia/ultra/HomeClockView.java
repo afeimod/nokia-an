@@ -4,6 +4,7 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Typeface;
+import android.graphics.Rect;
 import android.view.View;
 import java.util.Calendar;
 import java.util.Locale;
@@ -20,6 +21,13 @@ public final class HomeClockView extends View {
   private final int accent;
   private final String style;
   private Typeface clockTypeface;
+  private boolean e71Presentation;
+  private final Rect numeralBounds = new Rect();
+
+  public void setE71Presentation(boolean enabled) {
+    e71Presentation = enabled;
+    invalidate();
+  }
   private float presentationScale = 1f;
   private float digitalTextSize = 42f;
   private final Runnable tick = new Runnable() {
@@ -83,20 +91,20 @@ public final class HomeClockView extends View {
     int width = getWidth();
     int height = getHeight();
     if (width <= 0 || height <= 0) return;
-    float left = 7f;
+    float left = e71Presentation ? width * .05f : 7f;
     float availableWidth = width - left * 2f;
-    float availableHeight = height - 8f;
+    float availableHeight = e71Presentation ? height * .8f : height - 8f;
     if (availableWidth <= 0f || availableHeight <= 0f) return;
     int checkpoint = canvas.save();
     canvas.translate(width * (1f - presentationScale) * .5f,
         height * (1f - presentationScale) * .5f);
     canvas.scale(presentationScale, presentationScale);
     if (STYLE_ANALOG.equals(style)) {
-      float diameter = Math.min(76f, Math.min(availableHeight, availableWidth));
-      drawAnalog(canvas, left + diameter * .5f, height * .5f, diameter);
+      float diameter = Math.min(e71Presentation ? availableHeight : 76f, Math.min(availableHeight, availableWidth));
+      drawAnalog(canvas, e71Presentation ? width * .5f : left + diameter * .5f, height * .5f, diameter);
     } else if (STYLE_HYBRID.equals(style)) {
       float gap = Math.min(8f, availableWidth * .05f);
-      float diameter = Math.min(60f, Math.min(availableHeight, (availableWidth - gap) * .45f));
+      float diameter = Math.min(e71Presentation ? availableHeight : 60f, Math.min(availableHeight, (availableWidth - gap) * .45f));
       drawAnalog(canvas, left + diameter * .5f, height * .5f, diameter);
       float digitalLeft = left + diameter + gap;
       drawDigital(canvas, digitalLeft, height * .5f, width - left - digitalLeft,
@@ -113,12 +121,25 @@ public final class HomeClockView extends View {
     Calendar now = Calendar.getInstance();
     int hour = now.get(Calendar.HOUR_OF_DAY);
     int minute = now.get(Calendar.MINUTE);
-    String text = String.format(Locale.ROOT, "%02d:%02d", hour, minute);
+    String text = String.format(Locale.ROOT, e71Presentation ? "%02d.%02d" : "%02d:%02d", hour, minute);
     float size = compact ? digitalTextSize * .74f : digitalTextSize;
     paint.setColor(foreground);
     paint.setTypeface(clockTypeface != null ? clockTypeface
         : Typeface.create("sans-serif-medium", Typeface.NORMAL));
     paint.setTextAlign(Paint.Align.LEFT);
+    if (e71Presentation) {
+      // Fit the actual numerals, including the bearings of a custom clock face.
+      paint.setTextSize(availableHeight);
+      paint.getTextBounds(text, 0, text.length(), numeralBounds);
+      if (numeralBounds.isEmpty()) return;
+      int save = canvas.save();
+      canvas.translate(left, centerY);
+      canvas.scale(availableWidth / numeralBounds.width(),
+          availableHeight * (compact ? .55f : 1f) / numeralBounds.height());
+      canvas.drawText(text, -numeralBounds.left, -numeralBounds.exactCenterY(), paint);
+      canvas.restoreToCount(save);
+      return;
+    }
     paint.setTextSize(size);
     Paint.FontMetrics metrics = paint.getFontMetrics();
     float textWidth = paint.measureText(text);

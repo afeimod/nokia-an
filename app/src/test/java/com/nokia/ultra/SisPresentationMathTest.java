@@ -7,6 +7,19 @@ import static org.junit.Assert.assertTrue;
 import org.junit.Test;
 
 public class SisPresentationMathTest {
+  @Test public void startupVideosFitTheLcdAndCompensateForLcdScale() {
+    assertArrayEquals(new int[] {0, 10, 320, 219},
+        SisPresentationMath.fitViewport(320, 240, 520, 356, 1, 1));
+    assertArrayEquals(new int[] {0, 10, 160, 219},
+        SisPresentationMath.fitViewport(160, 240, 520, 356, 2, 1));
+    assertArrayEquals(new int[] {140, 0, 360, 480},
+        SisPresentationMath.fitViewport(640, 480, 516, 688, 1, 1));
+    assertArrayEquals(new int[] {0, 0, 480, 640},
+        SisPresentationMath.fitViewport(480, 640, 516, 688, 1, 1));
+    assertArrayEquals(new int[] {70, 0, 180, 480},
+        SisPresentationMath.fitViewport(320, 480, 516, 688, 2, 1));
+  }
+
   @Test public void upscaleActuallyCreatesLargerIntermediate() {
     assertArrayEquals(new int[] {960, 1280},
         SisPresentationMath.intermediateSize(240, 320, 4, 4096));

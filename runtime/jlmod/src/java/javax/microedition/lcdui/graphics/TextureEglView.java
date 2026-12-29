@@ -52,6 +52,7 @@ public final class TextureEglView extends TextureView implements TextureView.Sur
 	private volatile Session outputSession;
 	private long nextGeneration;
 	private volatile boolean paused;
+	private volatile float[] displayScale = {1f, 1f};
 
 	public TextureEglView(@NonNull Context context, Listener listener) {
 		super(context);
@@ -75,6 +76,15 @@ public final class TextureEglView extends TextureView implements TextureView.Sur
 		return inputConnection;
 	}
 
+	/** Called on the UI thread. Changing a parent transform need not resize the local View. */
+	public void setDisplayPixelScale(float x, float y) {
+		float[] previous = displayScale;
+		if (previous[0] == x && previous[1] == y) return;
+		displayScale = new float[] {x, y};
+		Session session = current;
+		if (session != null) session.requestResize();
+	}
+
 	public void requestRender() {
 		Session session = current;
 		if (session != null && !paused && !released.get()) session.requestDraw();
@@ -95,7 +105,7 @@ public final class TextureEglView extends TextureView implements TextureView.Sur
 						|| !EGL14.eglMakeCurrent(requested.display, requested.window, requested.window, requested.context))
 					throw new IllegalStateException("Presentation context unavailable");
 				Renderer target = renderer;
-				target.onSurfaceChanged(requested.width, requested.height);
+				requested.updateViewport(target);
 				target.onDrawFrame();
 				capture.run();
 				if (!EGL14.eglSwapBuffers(requested.display, requested.window)) throw requested.eglFailure("capture swap");
@@ -116,7 +126,7 @@ public final class TextureEglView extends TextureView implements TextureView.Sur
 		paused = false;
 		Session session = outputSession;
 		if (session != null && session.failed && !released.get()) gl.post(() -> session.recover(true));
-		requestRender();
+		else if (session != null && !released.get()) session.requestResize();
 	}
 
 	/** Ends this Canvas's adapter lifetime. Safe from any thread and idempotent. */
@@ -148,7 +158,10 @@ public final class TextureEglView extends TextureView implements TextureView.Sur
 
 	@Override public void onSurfaceTextureSizeChanged(SurfaceTexture texture, int width, int height) {
 		Session session = current;
-		if (session != null && session.output == texture) session.resize(width, height);
+		if (session != null && session.output == texture) {
+			// A native-window size callback must never feed physical pixels back into layout.
+			session.resize(getWidth() > 0 ? getWidth() : width, getHeight() > 0 ? getHeight() : height);
+		}
 	}
 
 	@Override public boolean onSurfaceTextureDestroyed(SurfaceTexture texture) {
@@ -176,6 +189,9 @@ public final class TextureEglView extends TextureView implements TextureView.Sur
 		final SurfaceTexture output;
 		final AtomicBoolean drawQueued = new AtomicBoolean();
 		volatile int width, height;
+		final AtomicBoolean resizePending = new AtomicBoolean(true);
+		final int[] actual = new int[2];
+		int requestedWidth, requestedHeight;
 		EGLDisplay display = EGL14.EGL_NO_DISPLAY;
 		EGLContext context = EGL14.EGL_NO_CONTEXT;
 		EGLSurface window = EGL14.EGL_NO_SURFACE;
@@ -196,7 +212,29 @@ public final class TextureEglView extends TextureView implements TextureView.Sur
 		void resize(int width, int height) {
 			this.width = Math.max(1, width);
 			this.height = Math.max(1, height);
+			requestResize();
+		}
+
+		void requestResize() {
+			resizePending.set(true);
 			requestDraw();
+		}
+
+		void resizeOutput() {
+			float[] axes = displayScale;
+			requestedWidth = Math.max(1, Math.round(width * axes[0]));
+			requestedHeight = Math.max(1, Math.round(height * axes[1]));
+			output.setDefaultBufferSize(requestedWidth, requestedHeight);
+		}
+
+		void updateViewport(Renderer target) {
+			boolean resized = resizePending.getAndSet(false);
+			if (resized) resizeOutput();
+			require(EGL14.eglQuerySurface(display, window, EGL14.EGL_WIDTH, actual, 0)
+					&& EGL14.eglQuerySurface(display, window, EGL14.EGL_HEIGHT, actual, 1), "output size");
+			target.onSurfaceChanged(actual[0], actual[1]);
+			// Android may latch the new backing only after swap. Redraw a static frame once.
+			if (resized && (actual[0] != requestedWidth || actual[1] != requestedHeight)) requestDraw();
 		}
 
 		void requestDraw() {
@@ -210,7 +248,7 @@ public final class TextureEglView extends TextureView implements TextureView.Sur
 						throw eglFailure("make current");
 					Renderer target = renderer;
 					if (target == null) return;
-					target.onSurfaceChanged(width, height);
+					updateViewport(target);
 					target.onDrawFrame();
 					if (!EGL14.eglSwapBuffers(display, window)) throw eglFailure("swap buffers");
 				} catch (RuntimeException | Error failure) {
@@ -238,6 +276,7 @@ public final class TextureEglView extends TextureView implements TextureView.Sur
 				context = EGL14.eglCreateContext(display, configs[0], EGL14.EGL_NO_CONTEXT,
 						new int[] {EGL14.EGL_CONTEXT_CLIENT_VERSION, 2, EGL14.EGL_NONE}, 0);
 				require(context != EGL14.EGL_NO_CONTEXT, "create context");
+				resizeOutput();
 				surface = new Surface(output);
 				window = EGL14.eglCreateWindowSurface(display, configs[0], surface,
 						new int[] {EGL14.EGL_NONE}, 0);
@@ -247,7 +286,7 @@ public final class TextureEglView extends TextureView implements TextureView.Sur
 				Renderer target = renderer;
 				if (target == null) throw new IllegalStateException("Renderer is not configured");
 				target.onSurfaceCreated();
-				target.onSurfaceChanged(width, height);
+				updateViewport(target);
 				initialized = true;
 				Surface createdSurface = surface;
 				if (listener != null) ui.post(() -> {

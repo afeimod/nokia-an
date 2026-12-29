@@ -29,16 +29,22 @@ public final class PresentationPostProcessor {
 	private ProgramBindings presentBindings, reconstructionBindings;
 	private final ChainPipeline chain;
 	private String appliedFilterChain, fallbackReason = "";
+	private boolean adaptiveBitmapApplied;
 
 	public PresentationPostProcessor(PresentationPolicy policy) { this(policy, false); }
 
 	/** External OES input is supported only on the first executed pass. */
 	public PresentationPostProcessor(PresentationPolicy policy, boolean externalOes) {
+		this(policy, externalOes, false);
+	}
+
+	/** Opt in only for EKA profiles that can present repeated guest framebuffer pixels. */
+	public PresentationPostProcessor(PresentationPolicy policy, boolean externalOes, boolean adaptiveBitmap) {
 		if (policy == null) throw new IllegalArgumentException("policy == null");
 		this.policy = policy;
 		appliedFilterChain = policy.filterKey;
 		if (externalOes || policy.filters().length > 1) {
-			chain = new ChainPipeline(externalOes);
+			chain = new ChainPipeline(externalOes, externalOes && adaptiveBitmap);
 			return;
 		}
 		chain = null;
@@ -137,7 +143,6 @@ public final class PresentationPostProcessor {
 		float outputExtentX = scaled ? 1f : extentX, outputExtentY = scaled ? 1f : extentY;
 		glActiveTexture(GL_TEXTURE0);
 		glBindTexture(GL_TEXTURE_2D, outputTexture);
-		textureFilter(scaled || !(finalLinearSampling || "linear".equals(policy.filterKey)));
 		quad.clear();
 		for (int i = 0; i < 4; i++) {
 			quad.put(vertices.get(i * 4)).put(vertices.get(i * 4 + 1));
@@ -147,6 +152,13 @@ public final class PresentationPostProcessor {
 				? reconstructionBindings : presentBindings;
 		bind(outputProgram, outputWidth, outputHeight, outputExtentX, outputExtentY,
 				!scaled && policy.needsScaling, true);
+		float fitWidth = Math.abs(vertices.get(8) - vertices.get(0)) * .5f * viewportWidth;
+		float fitHeight = Math.abs(vertices.get(5) - vertices.get(1)) * .5f * viewportHeight;
+		boolean linear = !scaled && (finalLinearSampling || "linear".equals(policy.filterKey));
+		boolean resolve = outputProgram == presentBindings && bindResolve(outputProgram,
+				scaled ? targetWidth : activeWidth, scaled ? targetHeight : activeHeight,
+				Math.round(fitWidth), Math.round(fitHeight), linear);
+		textureFilter(!linear && !resolve);
 		glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
 		// The renderer uploads into this texture on the next frame.
 		glActiveTexture(GL_TEXTURE0);
@@ -155,7 +167,7 @@ public final class PresentationPostProcessor {
 
 	/** Locations belong to a linked program and never change during its lifetime. */
 	private static final class ProgramBindings {
-		final int id, position, uv, image, size, extent, pixelScale, origin, matrix, lookup;
+		final int id, position, uv, image, size, extent, pixelScale, origin, matrix, lookup, resolveSpan;
 		final LcdColorUniforms color;
 		ProgramBindings(int program) {
 			id = program;
@@ -164,12 +176,25 @@ public final class PresentationPostProcessor {
 			image = glGetUniformLocation(program, "image");
 			size = glGetUniformLocation(program, "size");
 			extent = glGetUniformLocation(program, "extent");
+			resolveSpan = glGetUniformLocation(program, "resolveSpan");
 			pixelScale = glGetUniformLocation(program, "displayPixelScale");
 			origin = glGetUniformLocation(program, "displayPixelOrigin");
 			matrix = glGetUniformLocation(program, "matrix");
 			lookup = glGetUniformLocation(program, "hqLut");
 			color = new LcdColorUniforms(program);
 		}
+	}
+
+	/** Minify only the active image into the fitted output, excluding padding and LCD bars. */
+	private boolean bindResolve(ProgramBindings program, int width, int height,
+			int fitWidth, int fitHeight, boolean linear) {
+		if (program.resolveSpan < 0) return false;
+		boolean reduce = policy.upscale > 1 && (width > fitWidth || height > fitHeight);
+		float unchanged = linear ? 1f : 0f;
+		glUniform2f(program.resolveSpan,
+				reduce && width > fitWidth ? (float) width / Math.max(1, fitWidth) : unchanged,
+				reduce && height > fitHeight ? (float) height / Math.max(1, fitHeight) : unchanged);
+		return reduce;
 	}
 
 	private void fullQuad(float extentX, float extentY) {
@@ -284,6 +309,7 @@ public final class PresentationPostProcessor {
 	}
 
 	public String getAppliedFilterChain() { return appliedFilterChain; }
+	public boolean isAdaptiveBitmapApplied() { return adaptiveBitmapApplied; }
 	public String getFallbackReason() { return fallbackReason; }
 
 	/** Physical fitted viewport; SurfaceTexture matrix is consumed exactly once, by pass zero. */
@@ -306,7 +332,7 @@ public final class PresentationPostProcessor {
 
 	private final class ChainPipeline {
 		private static final int EXTERNAL_OES = 0x8D65;
-		final boolean external;
+		final boolean external, adaptiveBitmap;
 		final java.util.Map<String, Effect> effects = new java.util.LinkedHashMap<>();
 		final int[] textures = new int[2], fbos = new int[2], widths = new int[2], heights = new int[2];
 		final String[] requested = policy.filters();
@@ -321,26 +347,31 @@ public final class PresentationPostProcessor {
 		String allocationKey = "";
 		int limit;
 
-		ChainPipeline(boolean external) {
+		ChainPipeline(boolean external, boolean adaptiveBitmap) {
 			this.external = external;
+			this.adaptiveBitmap = adaptiveBitmap;
 			try {
 				String[] filters = policy.filters();
-				for (int i = 0; i < filters.length; i++) effect(filters[i], external && i == 0);
+				for (int i = 0; i < filters.length; i++) effect(filters[i], external && !adaptiveBitmap && i == 0);
 				effect("nearest", false);
 				glGetIntegerv(GL_MAX_TEXTURE_SIZE, ids, 0); limit = Math.max(1, ids[0]);
 			} catch (RuntimeException | OutOfMemoryError error) { release(); throw error; }
 		}
 
 		Effect effect(String key, boolean oes) {
-			String id = key + (oes ? ":oes" : ":2d");
+			return effect(key, oes, false);
+		}
+
+		Effect effect(String key, boolean oes, boolean adaptive) {
+			String id = key + (adaptive ? ":adaptive" : oes ? ":oes" : ":2d");
 			Effect found = effects.get(id);
 			if (found != null) return found;
-			try { found = new Effect(key, oes); }
+			try { found = new Effect(key, oes, adaptive); }
 			catch (RuntimeException | OutOfMemoryError error) {
 				drainErrors();
 				compileReason = "Requested layer " + key + " unavailable; nearest applied: " + error.getMessage();
 				Log.w(TAG, compileReason);
-				found = new Effect("nearest", oes);
+				found = new Effect("nearest", oes, false);
 			}
 			effects.put(id, found);
 			return found;
@@ -369,21 +400,24 @@ public final class PresentationPostProcessor {
 			}
 			if (cachedPlan == null || cachedSourceWidth != activeWidth || cachedSourceHeight != activeHeight
 					|| cachedOutputWidth != fittedWidth || cachedOutputHeight != fittedHeight) {
-				cachedPlan = PresentationRenderPlan.create(policy, activeWidth, activeHeight, fittedWidth, fittedHeight, limit);
+				cachedPlan = PresentationRenderPlan.create(policy, activeWidth, activeHeight, fittedWidth, fittedHeight, limit, adaptiveBitmap);
 				cachedSourceWidth = activeWidth; cachedSourceHeight = activeHeight;
 				cachedOutputWidth = fittedWidth; cachedOutputHeight = fittedHeight;
 				allocationKey = java.util.Arrays.toString(cachedPlan.slotWidths) + java.util.Arrays.toString(cachedPlan.slotHeights);
 				passEffects = new Effect[cachedPlan.passes.length];
 				StringBuilder actual = new StringBuilder();
+				int firstFilter = cachedPlan.passes[0].adaptiveBitmap ? 1 : 0;
 				for (int i = 0; i < passEffects.length; i++) {
-					passEffects[i] = effect(cachedPlan.passes[i].filter, external && i == 0);
-					if (i == passEffects.length - 1 && i >= requested.length) continue;
-					if (actual.length() != 0) actual.append('+');
+					PresentationRenderPlan.Pass pass = cachedPlan.passes[i];
+					passEffects[i] = effect(pass.filter, external && i == 0, pass.adaptiveBitmap);
+					if (pass.adaptiveBitmap || i - firstFilter >= requested.length) continue;
+					if (i > firstFilter) actual.append('+');
 					actual.append(passEffects[i].key);
 				}
 				actualChain = actual.toString();
 			}
 			PresentationRenderPlan plan = cachedPlan;
+			adaptiveBitmapApplied = false;
 			boolean allocated = !allocationKey.equals(failedAllocation) && allocate(plan);
 			if (!allocated) failedAllocation = allocationKey;
 			fallbackReason = appendReason(compileReason, plan.fallbackReason);
@@ -445,6 +479,7 @@ public final class PresentationPostProcessor {
 				}
 			}
 			appliedFilterChain = actualChain;
+			adaptiveBitmapApplied = passEffects[0].adaptive;
 			fallbackReason = appendReason(compileReason, fallbackReason);
 			if (external) {
 				retainedValid = true; retainedPlan = plan; retainedSource = sourceTexture;
@@ -467,8 +502,12 @@ public final class PresentationPostProcessor {
 			glDisable(GL_SCISSOR_TEST); glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
 			glViewport(x, y, passWidth, passHeight);
 			glActiveTexture(GL_TEXTURE0); glBindTexture(target, texture);
-			int sampling = output && finalLinearSampling || "linear".equals(effect.key)
-					? GL_LINEAR : GL_NEAREST;
+			ProgramBindings program = effect.bindings;
+			glUseProgram(effect.id);
+			boolean linear = output && finalLinearSampling || "linear".equals(effect.key);
+			boolean resolve = bindResolve(program, Math.round(width * extentX), Math.round(height * extentY),
+					output ? cachedOutputWidth : passWidth, output ? cachedOutputHeight : passHeight, linear);
+			int sampling = linear || resolve ? GL_LINEAR : GL_NEAREST;
 			glTexParameteri(target, GL_TEXTURE_MIN_FILTER, sampling);
 			glTexParameteri(target, GL_TEXTURE_MAG_FILTER, sampling);
 			quad.clear();
@@ -476,12 +515,11 @@ public final class PresentationPostProcessor {
 				for (int i = 0; i < 4; i++) quad.put(vertices.get(i * 4)).put(vertices.get(i * 4 + 1))
 						.put(i >= 2 ? extentX : 0).put((i & 1) != 0 ? extentY : 0);
 			} else fullQuad(extentX, extentY);
-			ProgramBindings program = effect.bindings;
-			glUseProgram(effect.id);
 			program.color.bind(output ? colorMatrix : LcdColorMatrix.IDENTITY);
 			attributes(program);
 			glUniform1i(program.image, 0);
-			glUniform2f(program.size, width, height);
+			int grid = effect.adaptive ? policy.upscale : 1;
+			glUniform2f(program.size, width / grid, height / grid);
 			glUniform2f(program.extent, extentX, extentY);
 			// Java's top-UV-zero final quad mirrors the FBO's bottom-UV-zero storage.
 			// Map intermediate mask coordinates to their eventual physical screen pixel,
@@ -544,13 +582,13 @@ public final class PresentationPostProcessor {
 
 		final class Effect {
 			final String key;
-			final boolean oes;
+			final boolean oes, adaptive;
 			int id, lookup;
 			ProgramBindings bindings;
-			Effect(String key, boolean oes) {
-				this.key = key; this.oes = oes;
+			Effect(String key, boolean oes, boolean adaptive) {
+				this.key = key; this.oes = oes; this.adaptive = adaptive;
 				try {
-					id = link(PresentationShaders.fragment(key, oes, oes));
+					id = link(PresentationShaders.fragment(key, oes, oes, adaptive));
 					bindings = new ProgramBindings(id);
 					if (key.startsWith("hq")) {
 						glGenTextures(1, ids, 0); lookup = ids[0];

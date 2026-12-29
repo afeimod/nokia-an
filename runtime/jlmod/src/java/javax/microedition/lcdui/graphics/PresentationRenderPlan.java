@@ -9,10 +9,14 @@ public final class PresentationRenderPlan {
 	public static final class Pass {
 		public final String filter;
 		public final int width, height;
-		public final boolean output, physical;
+		public final boolean output, physical, adaptiveBitmap;
 		Pass(String filter, int width, int height, boolean output, boolean physical) {
+			this(filter, width, height, output, physical, false);
+		}
+		Pass(String filter, int width, int height, boolean output, boolean physical, boolean adaptiveBitmap) {
 			this.filter = filter; this.width = width; this.height = height;
 			this.output = output; this.physical = physical;
+			this.adaptiveBitmap = adaptiveBitmap;
 		}
 	}
 	public final Pass[] passes;
@@ -27,6 +31,11 @@ public final class PresentationRenderPlan {
 
 	public static PresentationRenderPlan create(PresentationPolicy policy, int sourceWidth,
 			int sourceHeight, int outputWidth, int outputHeight, int maxTextureSize) {
+		return create(policy, sourceWidth, sourceHeight, outputWidth, outputHeight, maxTextureSize, false);
+	}
+
+	static PresentationRenderPlan create(PresentationPolicy policy, int sourceWidth,
+			int sourceHeight, int outputWidth, int outputHeight, int maxTextureSize, boolean adaptiveBitmap) {
 		if (sourceWidth < 1 || sourceHeight < 1 || outputWidth < 1 || outputHeight < 1 || maxTextureSize < 1)
 			throw new IllegalArgumentException("Invalid filter chain dimensions");
 		String[] filters = policy.filters();
@@ -34,6 +43,14 @@ public final class PresentationRenderPlan {
 		int width = sourceWidth, height = sourceHeight;
 		boolean physical = false;
 		String reason = "";
+		// EKA has already allocated the scaled surface. Replace repeated blocks in place
+		// in the image grid, without multiplying the requested filter chain's input size.
+		int scale = policy.upscale;
+		if (adaptiveBitmap && scale >= 2 && scale <= 4) {
+			if (width % scale == 0 && height % scale == 0)
+				passes.add(new Pass("hq" + scale + "x", width, height, false, false, true));
+			else reason = "位图自动高清已跳过，缓冲尺寸与倍率不匹配";
+		}
 		for (int i = 0; i < filters.length; i++) {
 			String key = filters[i];
 			int factor = PresentationShaders.filterScale(key);
@@ -75,6 +92,11 @@ public final class PresentationRenderPlan {
 		if (widths[0] > maxTextureSize || widths[1] > maxTextureSize
 				|| heights[0] > maxTextureSize || heights[1] > maxTextureSize
 				|| total > PresentationPolicy.MAX_INTERMEDIATE_PIXELS) {
+			if (passes.get(0).adaptiveBitmap) {
+				PresentationRenderPlan base = create(policy, sourceWidth, sourceHeight, outputWidth, outputHeight, maxTextureSize);
+				return new PresentationRenderPlan(java.util.Arrays.asList(base.passes), base.slotWidths, base.slotHeights,
+						base.appliedFilterChain, append(base.fallbackReason, "纹理预算不足，已跳过位图自动高清"));
+			}
 			String last = filters[filters.length - 1];
 			List<Pass> fallback = new ArrayList<>();
 			fallback.add(new Pass(last, outputWidth, outputHeight, true, PresentationPolicy.isScreenMask(last)));

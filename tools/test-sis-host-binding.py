@@ -121,15 +121,18 @@ public class MainActivity {
  static class Title{void setOnClickListener(java.util.function.Consumer<Object> listener){}}
  static class SisPresentationView{
   interface Listener{void onSurfaceReady(Surface s);void onSurfaceSizeChanged();void onSurfaceDestroyed();void onRenderError(String m);void onRenderFatal(String m);}
-  final Listener listener;SisPresentationView(MainActivity h,int filter,int upscale,Listener l){listener=l;}
+  final Listener listener;SisPresentationView(MainActivity h,int filter,int upscale,boolean auto,Listener l){listener=l;check(auto,"legacy profile enabled at launch");}
+  void setOnTouchListener(Object input){}
  }
- static class GameGraphicsSettings{GameGraphicsSettings(MainActivity h){}int getFilter(boolean b){return 0;}int getUpscale(boolean b){return 0;}}
+ static class GameGraphicsSettings{GameGraphicsSettings(MainActivity h){}boolean isSisBitmapReconstructionEnabled(){return true;}int getFilter(boolean b){return 0;}int getUpscale(boolean b){return 0;}}
  static class GameFrameRateSettings{final MainActivity host;GameFrameRateSettings(MainActivity h){host=h;}void applySis(EkaRuntime runtime,int uid){host.trace.add("fps:"+uid);}}
  static class EkaRuntime{
   interface Progress{void report(String s,int done,int total);}final MainActivity host;int launches,lastUid;boolean fail;
+  EkaRuntime getProfile(){return this;}boolean supportsBitmapReconstruction(){return true;}
   EkaRuntime(MainActivity h){host=h;}void prepare(Progress p){host.trace.add("prepare");}void refreshInstalledAppsWhenIdle(boolean idle){check(idle,"prepare reset before guest launch");host.trace.add("reset");}
   void launchUid(int uid){host.trace.add("launch:"+uid);if(fail)throw new IllegalStateException("missing executable");launches++;lastUid=uid;}
  }
+ final Object sisTouchInput=new Object();boolean isV5Handset(){return false;}void beginGameLayout(String id,int w,int h,boolean keys){}void applyGameViewport(){}
  final Queue worker=new Queue(),handler=new Queue();final List<String> trace=new ArrayList<>();final Map<String,TaskSession> taskSessions=new HashMap<>();final EkaRuntime eka=new EkaRuntime(this);
  final FrameLayout body=new FrameLayout();final Title title=new Title();
  boolean nativeRunning,nativeClosePending,nativeLaunchReady,installedCatalogDestroyed,javaRunning,blocked,destroyed,finishing;

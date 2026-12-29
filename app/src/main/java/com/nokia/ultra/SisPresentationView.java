@@ -43,8 +43,20 @@ public final class SisPresentationView extends TextureView {
   private final Listener listener;
   private volatile GraphicsChoice graphicsChoice;
   private volatile String graphicsStatus = "等待首帧滤镜输出";
-  /** Thread-safe snapshot of the applied chain, never a claim about guest render resolution. */
-  public String getGraphicsStatus() { return graphicsStatus; }
+  private String bufferMode = "等待内核";
+
+  @UiThread
+  void setBufferMode(boolean nativeScale, boolean known) {
+    bufferMode = !nativeScale ? "兼容模式（按固件默认尺寸）" : known ? "EKA 原生模式" : "等待 EKA 报告屏幕尺寸";
+  }
+
+  @UiThread
+  public String getGraphicsStatus() {
+    Size size = sourceSize;
+    if (size.width == 1 && size.height == 1) return "请求 " + graphicsChoice.renderScale + "×，等待首帧。";
+    return "请求 " + graphicsChoice.renderScale + "×，" + bufferMode + "。输出缓冲 "
+        + size.width + "×" + size.height + "。" + graphicsStatus;
+  }
   private final Handler ui = new Handler(Looper.getMainLooper());
   private final HandlerThread renderThread;
   private final Handler renderHandler;
@@ -87,9 +99,14 @@ public final class SisPresentationView extends TextureView {
 
   @UiThread
   public SisPresentationView(Context context, String filter, int upscale, Listener listener) {
+    this(context, filter, upscale, false, listener);
+  }
+
+  @UiThread
+  SisPresentationView(Context context, String filter, int upscale, boolean autoBitmap, Listener listener) {
     super(context);
     this.listener = listener;
-    graphicsChoice = new GraphicsChoice(filter, upscale);
+    graphicsChoice = new GraphicsChoice(filter, upscale, autoBitmap);
     setOpaque(false);
     renderThread = new HandlerThread("SisPresentation-EGL");
     renderThread.start();
@@ -183,10 +200,15 @@ public final class SisPresentationView extends TextureView {
   /** Changes display filters on the existing EGL session, including its last static frame. */
   @UiThread
   public void updateGraphics(String filter, int renderScale) {
+    updateGraphics(filter, renderScale, false);
+  }
+
+  @UiThread
+  void updateGraphics(String filter, int renderScale, boolean autoBitmap) {
     if (releaseRequested.get()) return;
-    GraphicsChoice next = new GraphicsChoice(filter, renderScale);
+    GraphicsChoice next = new GraphicsChoice(filter, renderScale, autoBitmap);
     GraphicsChoice previous = graphicsChoice;
-    if (previous.filter.equals(next.filter) && previous.renderScale == next.renderScale) return;
+    if (previous.sameAs(next)) return;
     graphicsChoice = next;
     Session session = current;
     if (session != null) renderHandler.post(session::requestDraw);
@@ -226,9 +248,23 @@ public final class SisPresentationView extends TextureView {
   private static final class GraphicsChoice {
     final String filter;
     final int renderScale;
-    GraphicsChoice(String filter, int renderScale) {
+    final boolean fixedBitmap;
+    final boolean adaptiveBitmap;
+    GraphicsChoice(String filter, int renderScale, boolean autoBitmap) {
       this.renderScale = GameGraphicsPolicy.normalizeUpscale(renderScale);
-      this.filter = GameGraphicsPolicy.effectiveFilter(filter, this.renderScale);
+      fixedBitmap = GameGraphicsPolicy.SIS_FIXED.equals(filter) && this.renderScale > 1;
+      adaptiveBitmap = autoBitmap && !fixedBitmap && this.renderScale >= 2 && this.renderScale <= 4;
+      this.filter = fixedBitmap ? "hq" + Math.min(4, this.renderScale) + "x"
+          : GameGraphicsPolicy.effectiveFilter(filter, this.renderScale);
+    }
+
+    boolean sameAs(GraphicsChoice other) {
+      return renderScale == other.renderScale && fixedBitmap == other.fixedBitmap
+          && adaptiveBitmap == other.adaptiveBitmap && filter.equals(other.filter);
+    }
+
+    int sampleDivisor(int width, int height) {
+      return fixedBitmap && width % renderScale == 0 && height % renderScale == 0 ? renderScale : 1;
     }
   }
 
@@ -532,10 +568,17 @@ public final class SisPresentationView extends TextureView {
           fittedWindowWidth = outputGeometry.windowWidth; fittedWindowHeight = outputGeometry.windowHeight;
         }
         drawTouchRevision = touchGeometryRevision.get();
-        postProcessor.drawExternal(oesTexture, source.width, source.height, transform,
+        // Fixed framebuffer games repeat the same guest texel across a block in the
+        // EKA compositor. Reconstruct once on that logical grid. Input stays in producer pixels.
+        int divisor = appliedGraphics.sampleDivisor(source.width, source.height);
+        postProcessor.drawExternal(oesTexture, source.width / divisor, source.height / divisor, transform,
             fittedViewport[0], fittedViewport[1], fittedViewport[2], fittedViewport[3], sourceChanged);
         String fallback = postProcessor.getFallbackReason();
-        graphicsStatus = "实际滤镜：" + postProcessor.getAppliedFilterChain()
+        String bitmapStatus = postProcessor.isAdaptiveBitmapApplied()
+            ? "位图自动高清 " + appliedGraphics.renderScale + "×，"
+            : divisor > 1 ? "固定画面高清 " + source.width / divisor + "×" + source.height / divisor + "，" : "";
+        graphicsStatus = bitmapStatus
+            + "实际滤镜：" + postProcessor.getAppliedFilterChain()
             + (fallback.isEmpty() ? "" : "；兼容回退：" + fallback);
         if (!fallback.isEmpty() && !fallback.equals(reportedFallback)) {
           reportedFallback = fallback;
@@ -560,15 +603,13 @@ public final class SisPresentationView extends TextureView {
     @WorkerThread
     private void rebuildGraphics() {
       GraphicsChoice choice = graphicsChoice;
-      // Render multipliers resize the producer independently; filter programs and plans
-      // depend on the selected effects and observed source/output dimensions only.
-      if (postProcessor != null && appliedGraphics != null && appliedGraphics.filter.equals(choice.filter)) {
+      if (postProcessor != null && appliedGraphics != null && appliedGraphics.sameAs(choice)) {
         appliedGraphics = choice;
         return;
       }
       if (postProcessor != null) { postProcessor.release(); postProcessor = null; }
       postProcessor = new PresentationPostProcessor(
-          new PresentationPolicy(choice.filter, choice.renderScale), true);
+          new PresentationPolicy(choice.filter, choice.renderScale), true, choice.adaptiveBitmap);
       appliedGraphics = choice;
       reportedFallback = "";
       graphicsStatus = "等待滤镜输出：" + choice.filter;

@@ -207,10 +207,25 @@ class GL:
         return tex
 
     def draw(self, program, rgba, sw, sh, ow, oh, active=None, lut=None, linear=False,
-             pixel_scale=1, flip=False, matrix=None, pixel_origin=(0,0)):
+             pixel_scale=1, flip=False, matrix=None, pixel_origin=(0,0), resolve=(0,0), external=False, grid=None):
         if max(ow, oh) > 512: raise ValueError('pbuffer bounded to 512')
         aw, ah = active or (sw, sh)
         tex = self.texture(sw, sh, rgba, linear=linear)
+        if external:
+            # Import the RGBA producer through EGLImage to execute the actual samplerExternalOES shader.
+            P,U,I = C.c_void_p,C.c_uint,C.c_int
+            def proc(name, result, *args):
+                return C.CFUNCTYPE(result,*args)(self.e.eglGetProcAddress(name.encode()))
+            create = proc('eglCreateImageKHR',P,P,P,U,P,C.POINTER(I))
+            destroy = proc('eglDestroyImageKHR',U,P,P)
+            bind_image = proc('glEGLImageTargetTexture2DOES',None,U,P)
+            image = create(self.display,self.context,0x30B1,tex.value,(I*3)(0x30D2,1,0x3038))
+            self.require(image, 'import texture into EGLImage')
+            oes = U(); self.g.glGenTextures(1, C.byref(oes))
+            self.g.glBindTexture(0x8D65,oes.value)
+            for param in (0x2801,0x2800): self.g.glTexParameteri(0x8D65,param,0x2601 if linear else 0x2600)
+            bind_image(0x8D65,image)
+            destroy(self.display,image)
         table = self.texture(*lut, unit=1) if lut else None
         self.g.glUseProgram(program)
         for name in ('image', 'decal', 'Texture'):
@@ -219,9 +234,11 @@ class GL:
         for name, x, y in [('size', sw, sh), ('extent', aw / sw, ah / sh),
                            ('TextureSize', sw, sh), ('InputSize', aw, ah), ('OutputSize', ow, oh)]:
             self.g.glUniform2f(self.g.glGetUniformLocation(program, name.encode()), x, y)
+        if grid: self.g.glUniform2f(self.g.glGetUniformLocation(program,b'size'), *grid)
         sx, sy = pixel_scale if isinstance(pixel_scale, tuple) else (pixel_scale, pixel_scale)
         self.g.glUniform2f(self.g.glGetUniformLocation(program, b'displayPixelScale'), sx, sy)
         self.g.glUniform2f(self.g.glGetUniformLocation(program, b'displayPixelOrigin'), *pixel_origin)
+        self.g.glUniform2f(self.g.glGetUniformLocation(program, b'resolveSpan'), *resolve)
         identity = (C.c_float * 16)(*(matrix or [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]))
         for name in ('matrix', 'MVPMatrix'):
             self.g.glUniformMatrix4fv(self.g.glGetUniformLocation(program, name.encode()), 1, 0, identity)
@@ -243,6 +260,7 @@ class GL:
         self.g.glReadPixels(0, 0, ow, oh, 0x1908, 0x1401, buffer)
         error = self.g.glGetError()
         self.g.glDeleteTextures(1, C.byref(tex))
+        if external: self.g.glDeleteTextures(1, C.byref(oes))
         if table: self.g.glDeleteTextures(1, C.byref(table))
         if error: raise RuntimeError('GLES error ' + hex(error))
         return bytes(buffer)
@@ -285,10 +303,12 @@ public class ExportPresentation {
   Class<?> c=Class.forName("javax.microedition.lcdui.graphics.PresentationShaders"); Path p=Path.of(a[0]);
   Method v=c.getDeclaredMethod("vertex");v.setAccessible(true);Files.writeString(p.resolve("vertex.glsl"),(String)v.invoke(null));
   Method f=c.getDeclaredMethod("fragment",String.class,boolean.class,boolean.class);f.setAccessible(true);
+  Method adaptive=c.getDeclaredMethod("fragment",String.class,boolean.class,boolean.class,boolean.class);adaptive.setAccessible(true);
   Method l=c.getDeclaredMethod("lookupRgba",String.class);l.setAccessible(true);
   for(String k:a[1].split(",")){
    for(boolean oes:new boolean[]{false,true})for(boolean transform:new boolean[]{false,true})
     Files.writeString(p.resolve(k+"-"+(oes?"oes":"2d")+"-"+transform+".glsl"),(String)f.invoke(null,k,oes,transform));
+   if(k.startsWith("hq"))Files.writeString(p.resolve(k+"-adaptive.glsl"),(String)adaptive.invoke(null,k,true,true,true));
    if(k.startsWith("hq")){ByteBuffer b=((ByteBuffer)l.invoke(null,k)).duplicate();b.rewind();byte[] bytes=new byte[b.remaining()];b.get(bytes);Files.write(p.resolve(k+".rgba"),bytes);}
   }
   String[] keys=a[1].split(",");java.util.ArrayList<String> chains=new java.util.ArrayList<>();
@@ -407,12 +427,76 @@ def exercise(gl, exported):
                 ref = png_read_rgba(original)
                 compare(key+'-LUT-original-upstream-identical',raw,ref[2],0)
             else: skip(key+'-LUT-reference','upstream PNG unavailable')
+    # One-texel lines on the edges of each output cell disappear with point sampling.
+    # Every scale is presented at the same size. Check alpha, OES-like flip and padding.
+    for scale in (2, 3, 4):
+        w, h = 12 * scale, 8 * scale
+        data = pixels(w+3, h+2, lambda x, y: (255, 0, 255, 255) if x>=w or y>=h else
+                      (255 if x % scale == 0 else 0, 255 if y % scale == 0 else 0, 20*(y//scale), 255))
+        for flip in (False, True):
+            matrix = [1,0,0,0, 0,-1,0,0, 0,0,1,0, 0,h/(h+2),0,1] if flip else None
+            actual = gl.draw(programs['nearest',flip], data, w+3, h+2, 12, 8, active=(w,h),
+                             matrix=matrix, linear=True, resolve=(scale,scale))
+            ref = pixels(12, 8, lambda x, y: (round(255/scale), round(255/scale), 20*(7-y if flip else y), 255))
+            compare(f'resolve-{scale}x-lines-flip-{flip}', actual, ref, 1)
+    for w,h in ((19,13), (35,23), (47,31)):
+        data = pixels(w,h,lambda x,y: ((29*x+7*y)%256,(35*x+91*y)%256,(x+17*y)%256,255))
+        def box(x,y):
+            # Exact integer overlap in units of 1/12 and 1/8 input texel.
+            totals = [0,0,0,0]
+            for j in range(y*h//8, ((y+1)*h+7)//8):
+                dy = min((j+1)*8,(y+1)*h) - max(j*8,y*h)
+                for i in range(x*w//12, ((x+1)*w+11)//12):
+                    dx = min((i+1)*12,(x+1)*w) - max(i*12,x*w)
+                    for k in range(4): totals[k] += dx*dy*data[(j*w+i)*4+k]
+            return tuple(round(c/(w*h)) for c in totals)
+        actual = gl.draw(programs['nearest',False],data,w,h,12,8,linear=True,resolve=(w/12,h/8))
+        compare(f'resolve-fractional-{w}-{h}', actual, pixels(12,8,box), 2)
     patterns = {
         'diagonal': pixels(8,8,lambda x,y: (238,211,65,255) if x>y else (17,42,93,255)),
         'low-contrast': pixels(8,8,lambda x,y: (108,112,116,255) if x>y else (100,104,108,255)),
         'asymmetric': pixels(8,8,lambda x,y: ((35+23*x)%256,(24+29*y)%256,(13+19*x+31*y)%256,255)),
         'corners': pixels(8,8,lambda x,y: ((247,70,25,255) if (x<2 and y<3) else (24,200,72,255) if x>5 else (25,61,235,255) if y>5 else (115,100,80,255))),
     }
+    if gl.info['oes_external_supported'] and b'EGL_KHR_gl_texture_2D_image' in gl.e.eglQueryString(gl.display,0x3055):
+        lcd = [nearest(patterns['diagonal'],8,8,19,19)]
+        for scale in (2,3,4):
+            key = f'hq{scale}x'
+            side = 8*scale
+            original = patterns['diagonal']
+            repeated = nearest(original,8,8,side,side)
+            oes = gl.compile(vertex,(exported/(key+'-oes-true.glsl')).read_text())
+            output = gl.draw(oes,repeated,side,side,side,side,lut=luts[key],grid=(8,8),external=True)
+            expected = gl.draw(programs[key,False],original,8,8,side,side,lut=luts[key])
+            compare(f'fixed-grid-OES-{key}',output,expected,1)
+            check(f'fixed-grid-OES-{key}-reconstructs-edges',output != repeated)
+            gl.g.glDeleteProgram(oes)
+            adaptive = gl.compile(vertex,(exported/(key+'-adaptive.glsl')).read_text())
+            def reconstruct(data):
+                return gl.draw(adaptive,data,side,side,side,side,lut=luts[key],grid=(8,8),external=True)
+            result = reconstruct(repeated)
+            compare(f'adaptive-bitmap-{scale}x',result,expected,1)
+            lcd.append(gl.draw(programs['nearest',False],result,side,side,19,19,
+                               linear=side>19,resolve=(side/19,side/19) if side>19 else (0,0)))
+            check(f'adaptive-final-LCD-{scale}x',all(sum(a!=b for a,b in zip(lcd[-1],old))>30 for old in lcd[:-1]))
+            hd = pixels(side,side,lambda x,y:(x*7,y*7,51,255))
+            compare(f'adaptive-native-{scale}x',reconstruct(hd),hd,0)
+            mixed = bytearray(repeated)
+            # A one-producer-pixel-wide stroke in the middle of a repeated image.
+            offset = 3*scale+1
+            for y in range(side):
+                start = 4*(y*side+offset)
+                mixed[start:start+4]=bytes([255,0,0,255])
+            output = reconstruct(bytes(mixed))
+            check(f'adaptive-mixed-{scale}x',output != mixed and all(output[4*(y*side+offset):4*(y*side+offset)+4] == bytes([255,0,0,255]) for y in range(side)))
+            gl.g.glDeleteProgram(adaptive)
+            oes = gl.compile(vertex,(exported/'nearest-oes-true.glsl').read_text())
+            matrix = [1,0,0,0, 0,-1,0,0, 0,0,1,0, 0,1,0,1]
+            output = gl.draw(oes,expected,side,side,8,8,linear=True,resolve=(scale,scale),matrix=matrix,external=True)
+            reference = gl.draw(programs['nearest',False],expected,side,side,8,8,linear=True,resolve=(scale,scale),flip=True)
+            compare(f'OES-resolve-{scale}x-flip',output,reference,1)
+            gl.g.glDeleteProgram(oes)
+    else: skip('EGLImage-OES','EGLImage texture import unavailable')
     # Guest row zero is upload row zero, represented at readPixels row zero; no implicit flip.
     orientation = pixels(4,4,lambda x,y: ((240,30,20,255) if y<2 else (20,40,240,255)))
     padded = pixels(13,11,lambda x,y: tuple(patterns['asymmetric'][(y*8+x)*4:(y*8+x)*4+4]) if x<8 and y<8 else (255,0,255,255))
@@ -629,7 +713,8 @@ def main():
     try:
         gl=GL();report['renderer']=gl.info
         check('surfaceless-EGL-GLES2-context-pbuffer',True,**gl.info)
-        check('software-renderer-llvmpipe', 'llvmpipe' in gl.info['renderer'].lower())
+        expected = 'softpipe' if os.environ.get('GALLIUM_DRIVER') == 'softpipe' else 'llvmpipe'
+        check('software-renderer-'+expected, expected in gl.info['renderer'].lower())
         copy=gl.compile(VERTEX,COPY)
         red=gl.draw(copy,bytes((255,0,0,255))*4,2,2,8,8)
         compare('baseline-red-readPixels',red,bytes((255,0,0,255))*64,0)
@@ -642,7 +727,7 @@ def main():
             LIMITATIONS.append('Software renderer does not advertise GL_OES_EGL_image_external; OES variants are exported only, not compiled or rendered.')
             skip('Android-OES-end-to-end','No software external-OES extension or Android SurfaceTexture producer')
         else:
-            skip('Android-OES-end-to-end','Host extension does not provide Android SurfaceTexture producer; only sampler2D path is tested')
+            skip('Android-OES-end-to-end','Host extension does not provide Android SurfaceTexture producer; EGLImage is tested separately when supported')
         if not args.baseline_only:
             if not (SOURCE/'PresentationShaders.java').exists():
                 raise RuntimeError('PresentationShaders.java not present yet; baseline complete, rerun when production class is available')

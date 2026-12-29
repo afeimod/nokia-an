@@ -16,7 +16,7 @@ public final class PresentationShadersTest {
       check(!gl.contains("__HQ") && !gl.contains("__XBR"));
     }
     String linear=PresentationShaders.fragment("linear",false,false);
-    check(linear.contains("void main(){vec3 col=samplePixel(uv).rgb;"));
+    check(linear.contains("void main(){vec3 col=resolvedPixel(uv);"));
     check(!linear.contains("samplePixel(uv-dx)"));
     check(!linear.contains(".5*col+.125"));
     String scan=PresentationShaders.fragment("scanlines",false,false);

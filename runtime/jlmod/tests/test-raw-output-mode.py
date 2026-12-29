@@ -42,12 +42,22 @@ public class RawOutputTest {
     check(effective.equals(scale==1?"nearest":choice),"effective raw bypass "+choice+scale);
     check(getHostLcdColorTransform().isIdentity()==(scale==1),"Java LCD matrix reversible "+choice+scale);
     check(host.presentationBitmapFilter()==(scale!=1&&"linear".equals(choice)),"old profile smoothing bypass "+choice+scale);
-    GraphicsChoice sisChoice=new GraphicsChoice(choice,scale);
+    GraphicsChoice sisChoice=new GraphicsChoice(choice,scale,false);
     check(sisChoice.filter.equals(effective)&&sisChoice.renderScale==scale,"SIS raw effective choice");
     MrpPresentationPolicy mrp=new MrpPresentationPolicy(choice,scale);
     check(mrp.filter.equals(effective)&&mrp.width==240*scale&&mrp.height==320*scale,"MRP raw policy fixed guest pixels");
    }
    check(choice.equals(GameGraphicsPolicy.normalizeFilter(choice)),"saved chain retained");
+  }
+  for(int scale:new int[]{2,3,4,1,4}){
+   GraphicsChoice fixed=new GraphicsChoice(GameGraphicsPolicy.SIS_FIXED,scale,true);
+   check(!fixed.adaptiveBitmap,"manual fixed reconstruction never runs twice");
+   check(fixed.filter.equals(scale==1?"nearest":"hq"+scale+"x"),"reconstruction tracks scale");
+   check(fixed.sampleDivisor(176*scale,208*scale)==scale,"fixed SIS grid uses guest dimensions");
+   check(fixed.sampleDivisor(176*scale+1,208*scale)==1,"do not truncate incompatible buffers");
+   GraphicsChoice ordinary=new GraphicsChoice(fixed.filter,scale,false);
+   check(ordinary.sampleDivisor(176*scale,208*scale)==1,"explicit HQX retains the producer grid");
+   check(fixed.sameAs(ordinary)==(scale==1),"only raw mode shares the same shader and grid");
   }
   presentationGraphicsOverride=null;host.presentationGraphics=null;
   check(host.presentationBitmapFilter(),"standalone legacy smoothing preserved");

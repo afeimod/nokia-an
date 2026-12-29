@@ -116,13 +116,13 @@ public class TextureView {
 }''',
     'android/opengl/GLES11Ext.java': '''package android.opengl;
 public class GLES11Ext { public static final int GL_TEXTURE_EXTERNAL_OES = 1; }''',
-    'javax/microedition/lcdui/graphics/PresentationPolicy.java': '''package javax.microedition.lcdui.graphics;
-public class PresentationPolicy { public PresentationPolicy(String filter, int scale) {} }''',
+    'javax/microedition/lcdui/graphics/PresentationPolicy.java': (ROOT / 'runtime/jlmod/src/java/javax/microedition/lcdui/graphics/PresentationPolicy.java').read_text(),
     'javax/microedition/lcdui/graphics/PresentationPostProcessor.java': '''package javax.microedition.lcdui.graphics;
 public class PresentationPostProcessor {
   public static int draws, changedDraws, creations;
   public static int[] viewport;
-  public PresentationPostProcessor(PresentationPolicy p, boolean external) { creations++; }
+  public static boolean adaptiveBitmap;
+  public PresentationPostProcessor(PresentationPolicy p, boolean external, boolean adaptive) { creations++;adaptiveBitmap=adaptive; }
   public void drawExternal(int t, int w, int h, float[] matrix, int x, int y, int vw, int vh, boolean sourceChanged) {
     android.os.Handler.assertRender();
     if (sourceChanged) changedDraws++;
@@ -131,14 +131,10 @@ public class PresentationPostProcessor {
     draws++;
   }
   public String getFallbackReason() { return ""; }
-  public String getAppliedFilterChain() { return "none"; }
+  public boolean isAdaptiveBitmapApplied(){return false;} public String getAppliedFilterChain() { return "none"; }
   public void release() {}
 }''',
-    'com/nokia/ultra/GameGraphicsPolicy.java': '''package com.nokia.ultra;
-class GameGraphicsPolicy {
-  static String normalizeFilter(String filter) { return filter; }
-  static int normalizeUpscale(int scale) { return Math.max(1, scale); }
-}''',
+    'com/nokia/ultra/GameGraphicsPolicy.java': (ROOT / 'app/src/main/java/com/nokia/ultra/GameGraphicsPolicy.java').read_text(),
 }
 for name in ['AnyThread', 'UiThread', 'WorkerThread']:
     stubs[f'androidx/annotation/{name}.java'] = f'package androidx.annotation; public @interface {name} {{}}'
@@ -332,7 +328,8 @@ public class SisInputReturnHarness {
     }
     view.setStretchToFill(true); Handler.drain();
     for (int scale = 1; scale <= 4; scale++) { view.updateGraphics("none", scale); Handler.drain(); }
-    check(PresentationPostProcessor.creations == programs, "multiplier-only update rebuilt filters");
+    check(PresentationPostProcessor.creations == programs+3, "each new scale needs its own resolve policy");
+    programs=PresentationPostProcessor.creations;
     view.updateGraphics("linear", 4); Handler.drain();
     check(PresentationPostProcessor.creations == programs + 1, "filter change did not rebuild");
     check(view.getInputSurface() == producerSurface && producer.releases == 0 && listener.ready == 1,
@@ -340,6 +337,10 @@ public class SisInputReturnHarness {
     draws = PresentationPostProcessor.draws;
     view.onWindowFocusChanged(true); view.onWindowVisibilityChanged(0); Handler.drain();
     check(PresentationPostProcessor.draws > draws && producer.updates == frames, "window restore lost retained frame");
+    for(int scale:new int[]{2,3,4,1,4}) {
+      view.updateGraphics("nearest",scale,true);Handler.drain();
+      check(PresentationPostProcessor.adaptiveBitmap==(scale>1),"live automatic reconstruction follows multiplier");
+    }
     view.requestPresentationRedraw();
     check(!view.callbacks.onSurfaceTextureDestroyed(output), "output ownership incorrectly handed to framework");
     SurfaceTexture replacement = new SurfaceTexture(0);
@@ -353,6 +354,7 @@ public class SisInputReturnHarness {
         "stretch choice lost after session recreation");
     check(view.getInputSurfaceTexture().width == 240 && view.getInputSurfaceTexture().height == 320,
         "recreated producer inherited output geometry");
+    check(PresentationPostProcessor.adaptiveBitmap,"recreated session retains automatic reconstruction");
     Surface next = view.getInputSurface();
     view.requestPresentationRedraw(); view.release(); Handler.drain();
     int swaps = EGL14.swaps;

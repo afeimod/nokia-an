@@ -82,7 +82,7 @@ import android.content.Context;import android.view.*;import android.graphics.*;i
 class SisPresentationView extends View {
  interface Listener{void onSurfaceReady(Surface s);void onSurfaceSizeChanged();void onSurfaceDestroyed();void onRenderError(String m);default void onRenderFatal(String m){}}
  static SisPresentationView last;final Listener listener;final Handler renderHandler=new Handler(Looper.getMainLooper());final AtomicBoolean releaseRequested=new AtomicBoolean();boolean stretchToFill;
- final android.graphics.SurfaceTexture texture=new android.graphics.SurfaceTexture();Surface surface;Size sourceSize=new Size(240,320);Scale displayScale=new Scale(1,1);String graphicsStatus="";Object graphicsChoice=new Object();Session current;
+ final android.graphics.SurfaceTexture texture=new android.graphics.SurfaceTexture();Surface surface;Size sourceSize=new Size(240,320);Scale displayScale=new Scale(1,1);String graphicsStatus="";GraphicsChoice graphicsChoice=new GraphicsChoice("nearest",1,false);Session current;
  SisPresentationView(Context c,String f,int scale,Listener l){super(c);listener=l;last=this;}
  void setSourceSize(int w,int h){sourceSize=new Size(w,h);if(current!=null)current.source=sourceSize;}
  android.graphics.SurfaceTexture getInputSurfaceTexture(){return surface==null?null:texture;}
@@ -90,22 +90,27 @@ class SisPresentationView extends View {
  void setDisplayPixelScale(float x,float y){displayScale=new Scale(x,y);if(current!=null)renderHandler.post(current::requestDraw);}
  void updateGraphics(String f,int s){}void requestPresentationRedraw(){if(current!=null)current.requestDraw();}String getGraphicsStatus(){return graphicsStatus;}void release(){releaseRequested.set(true);listener.onSurfaceDestroyed();}
  __STRETCH__
+ __CHOICE__
+ final java.util.concurrent.atomic.AtomicLong touchGeometryRevision=new java.util.concurrent.atomic.AtomicLong();
+ void invalidateTouchViewport(){touchGeometryRevision.incrementAndGet();}
+ PresentedTouchViewport presentedTouchViewport;
+ class PresentedTouchViewport{PresentedTouchViewport(long rev,Session s,SisPresentationMath.TouchViewport vp){}}
  static class Size{final int width,height;Size(int w,int h){width=w;height=h;}}static class Scale{final float x,y;Scale(float a,float b){x=a;y=b;}}
  boolean isCurrent(Session s){return current==s;}void report(Session s,String m){}void require(boolean b,String m){if(!b)throw new IllegalStateException(m);}
  final class Session {
  final SurfaceTexture outputTexture=new SurfaceTexture();SurfaceTexture producerTexture=texture;Object display=new Object(),window=new Object();final SisPresentationMath.OutputGeometry outputGeometry=new SisPresentationMath.OutputGeometry(getWidth(),getHeight());
- Size source=sourceSize;boolean disposed,failed,outputGeometryDirty=true,framePending,hasFrame=true,drawQueued;Object appliedGraphics=graphicsChoice;final int[] actual=new int[2];final float[] transform=new float[16];int oesTexture=1;
+ Size source=sourceSize;boolean disposed,failed,outputGeometryDirty=true,framePending,hasFrame=true,drawQueued;GraphicsChoice appliedGraphics=graphicsChoice;final int[] actual=new int[2];final float[] transform=new float[16];int oesTexture=1;
  int[] fittedViewport;boolean fittedStretch;int fittedSourceWidth,fittedSourceHeight,fittedWindowWidth,fittedWindowHeight;String reportedFallback="";final Processor postProcessor=new Processor();
  void makeCurrent(){}void rebuildGraphics(){appliedGraphics=graphicsChoice;}
  void requestDraw(){draw();}
  __BUFFER__
  __DRAW__
  }
- static class Processor {int[] viewport;int draws;void drawExternal(int t,int w,int h,float[] m,int x,int y,int vw,int vh,boolean changed){viewport=new int[]{x,y,vw,vh};draws++;}String getFallbackReason(){return "";}String getAppliedFilterChain(){return "nearest";}}
+ static class Processor {int[] viewport;int draws;void drawExternal(int t,int w,int h,float[] m,int x,int y,int vw,int vh,boolean changed){viewport=new int[]{x,y,vw,vh};draws++;}String getFallbackReason(){return "";}boolean isAdaptiveBitmapApplied(){return false;} public String getAppliedFilterChain(){return "nearest";}}
  static class EGL14 {static final int EGL_WIDTH=1,EGL_HEIGHT=2;static boolean eglQuerySurface(Object d,Object w,int field,int[] a,int off){SisPresentationView v=last;SurfaceTexture t=v.current.outputTexture;a[off]=field==1?t.width:t.height;return true;}static boolean eglSwapBuffers(Object d,Object w){return true;}}
  static class GLES20 {static final int GL_FRAMEBUFFER=1,GL_COLOR_BUFFER_BIT=2,GL_NO_ERROR=0;static int[] clearViewport;static void glBindFramebuffer(int a,int b){}static void glViewport(int x,int y,int w,int h){clearViewport=new int[]{x,y,w,h};}static void glClearColor(int a,int b,int c,int d){}static void glClear(int a){}static int glGetError(){return 0;}}
 }
-''', STRETCH=block(sis, 'public void setStretchToFill(boolean stretch)'), BUFFER=block(sis, 'private void updateOutputBuffer()'), DRAW=block(sis, 'private void draw()'))
+''', CHOICE=block(sis, 'private static final class GraphicsChoice'), STRETCH=block(sis, 'public void setStretchToFill(boolean stretch)'), BUFFER=block(sis, 'private void updateOutputBuffer()'), DRAW=block(sis, 'private void draw()'))
 sources['android/graphics/SurfaceTexture.java'] = '''package android.graphics;public class SurfaceTexture {
  public int width=240,height=320;public void setDefaultBufferSize(int w,int h){width=w;height=h;}public void updateTexImage(){}public void getTransformMatrix(float[] m){}
 }'''
@@ -116,10 +121,12 @@ public class Canvas {
  static final Set<Canvas> liveCanvases=new LinkedHashSet<>();static float[] hostPresentationPixelScale={1,1};static boolean presentationStretch;
  static final Settings settings=new Settings();PresentationPolicy presentationGraphics=new PresentationPolicy("nearest",1);boolean hostViewportOverride=true,visible=true,fullscreen=true;
  int width=176,height=208,maxHeight=208,hostLogicalWidth=176,hostLogicalHeight=208,hostLogicalContentHeight,displayWidth=352,displayHeight=416,onWidth,onHeight,onX,onY,logicalLayoutHeight;
- float logicalSoftBarTextScale=1;final Handler presentationHandler=new Handler();final Object bufferLock=new Object(),surfaceLock=new Object();Counter fpsCounter;Image offscreenCopy;final RectF virtualScreen=new RectF();final SoftBar softBar=new SoftBar();final CanvasWrapper canvasWrapper=new CanvasWrapper();final Renderer renderer=new Renderer();SurfaceView innerView=new GLSurfaceView();int fixedSurfaceWidth,fixedSurfaceHeight,cancels,flushes;
+ float logicalSoftBarTextScale=1;final Handler presentationHandler=new Handler();final Object bufferLock=new Object(),surfaceLock=new Object();Counter fpsCounter;Image offscreenCopy;final RectF virtualScreen=new RectF();final SoftBar softBar=new SoftBar();final CanvasWrapper canvasWrapper=new CanvasWrapper();final Renderer renderer=new Renderer();final TextureEglView textureEglView=new TextureEglView();SurfaceView innerView=textureEglView;
+ static class TextureEglView extends SurfaceView {void setDisplayPixelScale(float x,float y){holder.setFixedSize(Math.round(getWidth()*x),Math.round(getHeight()*y));}}
+ int fixedSurfaceWidth,fixedSurfaceHeight,cancels,flushes;
  public Canvas(int w,int h){width=hostLogicalWidth=w;height=maxHeight=hostLogicalHeight=h;liveCanvases.add(this);}
  boolean sizeChangedCalled;final ViewCallbacks callbacks=new ViewCallbacks();
- public void measureHost(int w,int h){innerView.setSize(w,h);callbacks.updateDisplaySize(w,h);updatePresentationSurfaceSize();renderer.onSurfaceChanged(null,innerView.holder.width,innerView.holder.height);}
+ public void measureHost(int w,int h){innerView.setSize(w,h);callbacks.updateDisplaySize(w,h);updatePresentationSurfaceSize();renderer.onSurfaceChanged(innerView.holder.width,innerView.holder.height);}
  public void hideForSettings(){doHideNotify();}public void restoreSameSize(){callbacks.updateDisplaySize(displayWidth,displayHeight);doShowNotify();}public int flushes(){return flushes;}public int sizeEvents(){return Display.sizeEvents;}public void legacyProfile(){settings.screenScaleType=0;settings.screenScaleRatio=75;settings.screenPadding=12;}
  void showNotify(){}void hideNotify(){}
  __HIDE__
@@ -150,7 +157,7 @@ public class Canvas {
  __GLSURFACE__
  }static class GL10{}static class Program{int uPixelDelta=-1;}
 }
-''', HIDE=block(canvas, 'public void doHideNotify()'), SHOW=block(canvas, 'public void doShowNotify()'), CHECKSIZE=block(canvas, 'private boolean checkSizeChanged()'), DISPLAY_SIZE=block(canvas, 'private void updateDisplaySize(int newWidth, int newHeight)'), STRETCH=block(canvas, 'public static void setPresentationStretch(boolean stretch)'), AXES=block(canvas, 'public static void setHostPresentationPixelScale(float sx, float sy)'), SURFACE=block(canvas, 'private void updatePresentationSurfaceSize()'), SIZE=block(canvas, 'public void updateSize()'), SOFTWARE=block(canvas, 'public void onDraw(android.graphics.Canvas canvas)'), BITMAP_FILTER=block(canvas, 'private boolean presentationBitmapFilter()'), X=block(canvas, 'private int convertPointerX(float x)'), Y=block(canvas, 'private int convertPointerY(float y)'), QUAD=block(canvas, 'public void updateSize(float gl, float gt, float gr, float gb, float th, float tw)'), GLSURFACE=block(canvas, 'public void onSurfaceChanged(GL10 gl, int width, int height)'))
+''', HIDE=block(canvas, 'public void doHideNotify()'), SHOW=block(canvas, 'public void doShowNotify()'), CHECKSIZE=block(canvas, 'private boolean checkSizeChanged()'), DISPLAY_SIZE=block(canvas, 'private void updateDisplaySize(int newWidth, int newHeight)'), STRETCH=block(canvas, 'public static void setPresentationStretch(boolean stretch)'), AXES=block(canvas, 'public static void setHostPresentationPixelScale(float sx, float sy)'), SURFACE=block(canvas, 'private void updatePresentationSurfaceSize()'), SIZE=block(canvas, 'public void updateSize()'), SOFTWARE=block(canvas, 'public void onDraw(android.graphics.Canvas canvas)'), BITMAP_FILTER=block(canvas, 'private boolean presentationBitmapFilter()'), X=block(canvas, 'private int convertPointerX(float x)'), Y=block(canvas, 'private int convertPointerY(float y)'), QUAD=block(canvas, 'public void updateSize(float gl, float gt, float gr, float gb, float th, float tw)'), GLSURFACE=block(canvas, 'public void onSurfaceChanged(int width, int height)'))
 measure = block(block(main, 'private void startJava(String path, String name)'), 'protected void onMeasure(int widthSpec, int heightSpec)')
 main_methods = '\n'.join(block(main, signature) for signature in ['private void javaAspectOptions()', 'private void mrpAspectOptions(boolean floating)', 'private String applyLiveMrpGraphics()', 'private String applyLiveGameGraphics(boolean javaGame)'])
 sources['com/nokia/ultra/LcdStretchHarness.java'] = replace(r'''package com.nokia.ultra;
@@ -158,7 +165,7 @@ import java.util.*;import android.view.*;import android.widget.*;import android.
 public class LcdStretchHarness extends Context {
  static int checks;static void check(boolean v,String m){checks++;if(!v)throw new AssertionError(m);}static void same(int[] a,int[] b,String m){check(Arrays.equals(a,b),m+" "+Arrays.toString(a)+" vs "+Arrays.toString(b));}
  int lcdRotation;final Handset handset=new Handset();final Shell shell=new Shell();boolean javaRunning=true,nativeRunning,nativeLaunchReady,nativeAttached;Native nativePresentation;final Eka eka=new Eka();MrpGameView mrpGame;RowAction click;
- static class Handset{float lcdWidth=352,lcdHeight=416;}static class Shell{float scale=1;}static class Native{void updateGraphics(String f,int n){}}static class Eka{boolean setRenderScale(int s){return true;}}
+ final Handset lcd=handset;static class Handset{float lcdWidth=352,lcdHeight=416;float getScaleX(){return lcdWidth/352;}float getScaleY(){return lcdHeight/416;}}static class Shell{float scale=1;}static class Native{void updateGraphics(String f,int n,boolean auto){}}static class Eka{Eka getProfile(){return this;}boolean supportsBitmapReconstruction(){return true;}boolean setRenderScale(int s){return true;}}
  interface RowAction{void accept(DeviceServices.Row r);}void list(String t,List<DeviceServices.Row> r,RowAction a,Runnable refresh){click=a;}void showMrpGraphicsChoices(String t,List<DeviceServices.Row> r,RowAction a,boolean f,Runnable refresh,Runnable back){click=a;}void select(int i){}void foot(String a,Runnable r,String b,Runnable s){}void notice(String t,String m){}void accept(){}void back(){}void mrpGraphicsOptions(boolean f){}void updateNativeRenderBuffer(){}
  // LCD color compositing is outside this geometry fixture, as in beginLcdContentLayer above.
  void applyEffectiveLcdScreenFilter(){}
@@ -219,13 +226,13 @@ public class LcdStretchHarness extends Context {
 }
 class DeviceServices{static class Row{final String title,detail,key;Row(String a,String b,String c){title=a;detail=b;key=c;}}}
 ''', METHODS=main_methods, MEASURE=measure)
-for name in ['MrpGameView', 'MrpPresentationView', 'MrpPresentationPolicy', 'SisPresentationMath', 'GameGraphicsPolicy', 'GameGraphicsSettings', 'JavaResolutionPolicy', 'LcdDisplayPolicy']:
+for name in ['MrpGameView', 'MrpPresentationView', 'MrpPresentationPolicy', 'SisPresentationMath', 'GameGraphicsPolicy', 'GameGraphicsSettings', 'JavaResolutionPolicy', 'LcdDisplayPolicy', 'EightWayDirectionPolicy']:
     sources[f'com/nokia/ultra/{name}.java'] = (ROOT / f'app/src/main/java/com/nokia/ultra/{name}.java').read_text()
 sources['javax/microedition/lcdui/graphics/PresentationPolicy.java'] = (ROOT / 'runtime/jlmod/src/java/javax/microedition/lcdui/graphics/PresentationPolicy.java').read_text()
 variants = [('production', {})]
 if '--verify-mutants' in sys.argv:
     variants += [
-        ('old-main-3-to-4-parent', {'com/nokia/ultra/LcdStretchHarness.java': ('super.onMeasure(widthSpec, heightSpec);', '''float ratio=(240f/320f)*axes[1]/axes[0];int w=MeasureSpec.getSize(widthSpec),h=MeasureSpec.getSize(heightSpec);super.onMeasure(MeasureSpec.makeMeasureSpec(Math.min(w,Math.round(h*ratio)),MeasureSpec.EXACTLY),MeasureSpec.makeMeasureSpec(Math.min(h,Math.round(w/ratio)),MeasureSpec.EXACTLY));''')}),
+        ('old-main-3-to-4-parent', {'com/nokia/ultra/LcdStretchHarness.java': ('super.onMeasure(widthSpec, heightSpec);', '''float ratio=(240f/320f)*lcd.getScaleY()/lcd.getScaleX();int w=MeasureSpec.getSize(widthSpec),h=MeasureSpec.getSize(heightSpec);super.onMeasure(MeasureSpec.makeMeasureSpec(Math.min(w,Math.round(h*ratio)),MeasureSpec.EXACTLY),MeasureSpec.makeMeasureSpec(Math.min(h,Math.round(w/ratio)),MeasureSpec.EXACTLY));''')}),
         ('ignored-java-choice', {'javax/microedition/lcdui/Canvas.java': ('presentationStretch = stretch;', 'presentationStretch = false;')}),
         ('hidden-java-choice-retains-old-geometry', {'javax/microedition/lcdui/Canvas.java': ('if (canvas.displayWidth > 0 && canvas.displayHeight > 0) canvas.updateSize();', 'if (canvas.visible) canvas.updateSize();')}),
         ('host-fit-depends-on-filter', {'javax/microedition/lcdui/Canvas.java': ('if (presentationGraphics != null || hostViewportOverride)', 'if (presentationGraphics != null)')}),

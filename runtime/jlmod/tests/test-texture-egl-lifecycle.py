@@ -161,6 +161,8 @@ FAKES = {
         public class SurfaceTexture {
             public final int id;
             public int releases;
+            public int width,height;
+            public void setDefaultBufferSize(int w,int h){Trace.gl();width=w;height=h;}
             public SurfaceTexture(int id) { this.id = id; }
             public void release() {
                 if (++releases != 1) throw new AssertionError("Texture double release " + id);
@@ -271,6 +273,12 @@ FAKES = {
             }
             public static boolean eglSwapInterval(EGLDisplay display, int interval) {
                 require(display.live); return true;
+            }
+            public static final int EGL_WIDTH=0x3057,EGL_HEIGHT=0x3056;
+            public static boolean eglQuerySurface(EGLDisplay display,EGLSurface surface,int attr,int[] v,int offset){
+                require(display.live && surface.live && current==surface);
+                v[offset]=attr==EGL_WIDTH?surface.output.texture.width:surface.output.texture.height;
+                return true;
             }
             public static boolean eglSwapBuffers(EGLDisplay display, EGLSurface surface) {
                 require(display.live && surface.live && current == surface && surface.output.isValid());
@@ -392,6 +400,20 @@ public final class TextureEglLifecycleTest {
             check(failures.size() == 1 && failures.get(0) instanceof IllegalStateException,
                 reason + ": explicit single failure callback");
         }
+    }
+    private static void physicalOutput() {
+        Fixture f = new Fixture();
+        f.view.setDisplayPixelScale(2f,1.5f);
+        SurfaceTexture output=f.ready(1);
+        check(f.width==640 && f.height==360,"initial backing follows both host axes");
+        f.view.onSurfaceTextureSizeChanged(output,640,360);f.gl.drain();
+        check(f.width==640 && f.height==360,"physical resize callback does not double scale");
+        f.view.setDisplayPixelScale(3f,2.5f);f.gl.drain();
+        check(f.width==960 && f.height==600,"axis-only change repaints the output");
+        f.view.onPause();f.view.hostSize(240,320);f.view.onSurfaceTextureSizeChanged(output,240,320);
+        f.gl.drain();f.view.onResume();f.gl.drain();
+        check(f.width==720 && f.height==800,"resume uses new local bounds");
+        f.close();
     }
     private static void staleQueuedDraws() {
         Fixture f = new Fixture();
@@ -602,6 +624,7 @@ public final class TextureEglLifecycleTest {
         scenario("explicit unavailable screenshot failures", TextureEglLifecycleTest::screenshotUnavailable);
         scenario("screenshot EGL and readback failures", TextureEglLifecycleTest::screenshotExecutionFailures);
         scenario("failed initialization cleanup", TextureEglLifecycleTest::failedInitializationCleanup);
+        scenario("physical output backing", TextureEglLifecycleTest::physicalOutput);
         scenario("pause, resize and draw coalescing", TextureEglLifecycleTest::pauseResizeAndCoalescing);
         System.out.println("TextureEglView production lifecycle: " + scenarios + " scenarios, "
             + checks + " checks passed (queued host Android/EGL fakes)");

@@ -23,6 +23,8 @@ methods = '\n'.join(block(source, signature) for signature in (
     'private void resetMediaDisplay()',
     'private void back()',
     'private boolean canBeginBrowserTouch(String key)',
+    'private boolean browserComponentHeld(String component, int exceptPointer)',
+    'private boolean dispatchBrowserContact(String key, boolean down, int pointer)',
     'private void beginBrowserTouch(MotionEvent event, int index)',
     'private void releaseBrowserTouch(int pointerId)',
     'private void releaseBrowserTouches()',
@@ -134,6 +136,7 @@ class SystemClock {static long uptimeMillis(){return 1000;}}
 class MotionEvent {final int[] ids;final float[] xs;MotionEvent(int[] ids,float[] xs){this.ids=ids;this.xs=xs;}int getPointerId(int index){return ids[index];}float getX(int index){return xs[index];}float getY(int index){return 0;}}
 class Queue {ArrayDeque<Runnable> items=new ArrayDeque<>();void postDelayed(Runnable r,long delay){items.add(r);}void drain(){while(!items.isEmpty())items.remove().run();}}
 class MainActivity {
+ static class PortableGames {void back(){}} PortableGames portableGames;
  BrowserPanel browser;FlashPanel flashPlayer;View browserLastFocus;String browserHeld="",activeTaskId="",pageName="";
  FrameLayout body=new FrameLayout();TextView title=new TextView(),left=new TextView();ViewGroup footer=new ViewGroup();Runnable optionAction,overlayCancel,overlayMenuBack;
  boolean resumed=true,powered=true,ime,retained,booting,taskSwitcherOpen,mediaWindowFullscreen;int pageEpoch,bases,backs,effects,notices,dismisses,sheets;
@@ -141,13 +144,13 @@ class MainActivity {
  Object overlay;MediaPlayerPanel mediaPanel;TtpodOnlinePage onlineMusicPage;MrpGameView mrpGame;MaopaoCommunityView maopaoCommunity;CameraPanel camera;
  ArrayDeque<Runnable> history=new ArrayDeque<>();Shell shell=new Shell();
  final Map<Integer,String> browserTouchKeys=new LinkedHashMap<>();final Set<Integer> browserDirectionPointers=new HashSet<>();
- final Map<Integer,float[]> browserTouchPositions=new HashMap<>();final Map<String,Long> browserTouchPressTimes=new HashMap<>();
+ final Map<Integer,float[]> browserTouchPositions=new HashMap<>();final Map<Integer,Long> browserTouchPressTimes=new HashMap<>();
  boolean browserTouchGesture;int browserEscapePointer=-1,pulses;float ox,oy,scale=1;
  MainActivity(){footer.addView(left,null);}
  int getRequestedOrientation(){return requestedOrientation;}void setRequestedOrientation(int value){requestedOrientation=value;}
  void restoreLcdGeometry(){geometryRestores++;}boolean isRuntimeForeground(){return false;}void tapRuntime(String key){}void mrpCommand(String key){}
- String touchKeyAt(float x,float y){return x==1?"LEFT":x==2?"5":x==3?"END":"UNKNOWN";}
- boolean isDirectionKey(String key){return key.equals("LEFT");}void playKeySound(){}void keyHaptic(boolean value){}void invalidate(){}
+ String touchKeyAt(float x,float y){return x==1?"LEFT":x==2?"5":x==3?"END":x==4?"UP+LEFT":"UNKNOWN";}
+ boolean isDirectionKey(String key){return key.equals("LEFT")||key.equals("UP+LEFT")||key.equals("UP")||key.equals("RIGHT");}void playKeySound(){}void keyHaptic(boolean value){}void invalidate(){}
  void pulseAt(String key,float[] point,Long started){pulses++;}
  Map<String,TaskSession> taskSessions=new HashMap<>();Map<String,Boolean> retainedBrowserFullscreen=new HashMap<>();
  Queue handler=new Queue(),worker=new Queue();DeviceServices device=new DeviceServices();EkaRuntime eka=new EkaRuntime();
@@ -214,12 +217,15 @@ class Test {
   ok(tf.downs==1&&tf.ups==0&&touch.browserTouchKeys.get(10).equals("LEFT"),"Flash touch remains held beyond synthetic tap timer");
   touch.beginBrowserTouch(contacts,0);touch.beginBrowserTouch(contacts,1);
   ok(tf.downs==1&&touch.browserTouchKeys.size()==2,"two pointers on one Flash key share one DOWN");
-  touch.beginBrowserTouch(contacts,2);ok(tf.downs==2&&touch.browserDirectionPointers.contains(10)&&touch.browserTouchPressTimes.size()==2,"Flash direction and action form a sustained chord");
+  touch.beginBrowserTouch(contacts,2);ok(tf.downs==2&&touch.browserDirectionPointers.contains(10)&&touch.browserTouchPressTimes.size()==3,"Flash direction and action form a sustained chord");
   touch.releaseBrowserTouch(10);ok(tf.ups==0&&touch.browserTouchKeys.size()==2,"first duplicate pointer cannot release shared Flash key");
   touch.releaseBrowserTouch(11);ok(tf.ups==1&&touch.browserTouchKeys.size()==1,"last duplicate pointer releases its key exactly once");
+  MotionEvent diagonal=new MotionEvent(new int[]{13},new float[]{4,4});touch.beginBrowserTouch(diagonal,0);
+  ok(tf.downs==4&&tf.ups==1&&touch.browserTouchKeys.get(13).equals("UP+LEFT"),"N88 diagonal Flash contact dispatches both axes");
+  touch.releaseBrowserTouch(13);ok(tf.ups==3,"diagonal releases both axes once");
   touch.browserTouchGesture=true;touch.browserEscapePointer=99;touch.releaseBrowserTouches();
-  ok(tf.ups==2&&touch.browserTouchKeys.isEmpty()&&touch.browserTouchPressTimes.isEmpty()&&touch.browserTouchPositions.isEmpty()&&touch.browserDirectionPointers.isEmpty()&&!touch.browserTouchGesture&&touch.browserEscapePointer==-1,"cancel releases sustained Flash chord and clears contact state");
-  touch.releaseBrowserTouches();ok(tf.ups==2,"repeated touch cancellation is idempotent");
+  ok(tf.ups==4&&touch.browserTouchKeys.isEmpty()&&touch.browserTouchPressTimes.isEmpty()&&touch.browserTouchPositions.isEmpty()&&touch.browserDirectionPointers.isEmpty()&&!touch.browserTouchGesture&&touch.browserEscapePointer==-1,"cancel releases sustained Flash chord and clears contact state");
+  touch.releaseBrowserTouches();ok(tf.ups==4,"repeated touch cancellation is idempotent");
   touch.overlay=new Object();ok(!touch.canBeginBrowserTouch("LEFT"),"host overlay blocks sustained Flash input");touch.overlay=null;
   ok(!touch.canBeginBrowserTouch("END")&&!touch.canBeginBrowserTouch("MENU")&&!touch.canBeginBrowserTouch("POWER"),"handset escape keys never enter Flash touch mapping");
   MainActivity display=new MainActivity();display.lcdRotation=270;display.requestedOrientation=9;
@@ -259,7 +265,7 @@ class Test {
 '''
 java = java.replace('%METHODS%', methods).replace('%TAP%', tap).replace('%BROWSER_METHODS%', browser_methods)
 extra = {name: (ROOT / 'app/src/main/java/com/nokia/ultra' / name).read_text().replace('package com.nokia.ultra;', '')
-         for name in ('TaskSession.java', 'TaskPolicy.java')}
+         for name in ('TaskSession.java', 'TaskPolicy.java', 'EightWayDirectionPolicy.java')}
 run_java(java, extra, prefix='nokia-browser-flash-')
 restoration = block(source, 'private void switchToTask(String id)')
 assert 'setBrowserLcdFullscreen(fullscreen);' in restoration

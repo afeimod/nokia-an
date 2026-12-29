@@ -90,7 +90,7 @@ required = [
  'else if ("phone-picker".equals(row.key)) chooseInstallPackageFromPhone();',
  'startActivityForResult(InstallDocumentPicker.intent(), INSTALL_PACKAGE_DOCUMENT);',
  'InstallDocumentPicker.copy(in, out);',
- 'if (!beginMenuNavigation("touch:" + pointer, key)) MainActivity.this.key(key);',
+ 'if (!beginMenuNavigation("touch:" + pointer, key)) dispatchHostDirection(key);',
  'event.getAction() == KeyEvent.ACTION_UP && releaseMenuNavigation(owner)',
  'void cancelMenuNavigation()',
 ]

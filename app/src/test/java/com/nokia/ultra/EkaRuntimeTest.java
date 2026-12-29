@@ -6,6 +6,7 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.HashSet;
 import java.util.Set;
 import org.junit.Rule;
@@ -15,10 +16,64 @@ import org.junit.rules.TemporaryFolder;
 public final class EkaRuntimeTest {
   @Rule public TemporaryFolder temporary = new TemporaryFolder();
 
+  @Test public void automaticBitmapReconstructionIsLimitedToOlderFirmware() {
+    assertTrue(EkaRuntime.Profile.NOKIA_5320.supportsBitmapReconstruction());
+    assertTrue(EkaRuntime.Profile.NOKIA_E72I.supportsBitmapReconstruction());
+    assertTrue(EkaRuntime.Profile.NGAGE_QD.supportsBitmapReconstruction());
+    assertFalse(EkaRuntime.Profile.NOKIA_700.supportsBitmapReconstruction());
+  }
+
+  @Test public void legacyRenderSizesFollowFirmwareAcrossLiveScaleChanges() {
+    for (int scale : new int[] {2, 3, 4, 1, 4}) {
+      assertArrayEquals(new int[] {240 * scale, 320 * scale}, EkaRuntime.Profile.NOKIA_5320.defaultBufferSize(scale));
+      assertArrayEquals(new int[] {320 * scale, 240 * scale}, EkaRuntime.Profile.NOKIA_E72I.defaultBufferSize(scale));
+      assertArrayEquals(new int[] {176 * scale, 208 * scale}, EkaRuntime.Profile.NGAGE_QD.defaultBufferSize(scale));
+      assertArrayEquals(new int[] {360 * scale, 640 * scale}, EkaRuntime.Profile.NOKIA_700.defaultBufferSize(scale));
+    }
+  }
+
   @Test public void e71UsesTheDedicatedE72iFirmwareProfile() {
     assertEquals("rm-530", EkaRuntime.Profile.NOKIA_E72I.firmwareCode);
     assertEquals("Nokia E72i · 用户固件", EkaRuntime.Profile.NOKIA_E72I.title);
     assertTrue(EkaRuntime.Profile.NOKIA_E72I.isolatedDrives);
+  }
+
+  @Test
+  public void stockFirmwareLanguageTablesDefaultToChineseAtTheNativeLookupPath() throws Exception {
+    File root = temporary.newFolder("eka");
+    File z = new File(root, "data/drives/z");
+    File phone = new File(z, "rm-409/resource/bootdata/languages.txt");
+    Files.createDirectories(phone.getParentFile().toPath());
+    Files.write(phone.toPath(), "\ufeff158,d\r\n30\r\n31".getBytes(StandardCharsets.UTF_16LE));
+    byte[] chinese = "\ufeff159\r\n31,d\r\n".getBytes(StandardCharsets.UTF_16LE);
+    String[] devices = {"rm-530", "rm-670"};
+    for (String code : devices) {
+      File table = new File(z, code + "/resource/Bootdata/languages.txt");
+      Files.createDirectories(table.getParentFile().toPath());
+      Files.write(table.toPath(), chinese);
+    }
+
+    EkaRuntime.prepareFirmwareLanguages(root);
+    EkaRuntime.prepareFirmwareLanguages(root);
+    assertArrayEquals("\ufeff158\r\n30\r\n31,d".getBytes(StandardCharsets.UTF_16LE),
+        Files.readAllBytes(phone.toPath()));
+    for (String code : devices) {
+      File table = new File(z, code + "/resource/bootdata/languages.txt");
+      assertArrayEquals(chinese, Files.readAllBytes(table.toPath()));
+    }
+  }
+
+  @Test
+  public void customLanguageTableAndMissingDevicesAreLeftAlone() throws Exception {
+    File root = temporary.newFolder("custom");
+    File z = new File(root, "data/drives/z");
+    File phone = new File(z, "rm-409/resource/bootdata/languages.txt");
+    Files.createDirectories(phone.getParentFile().toPath());
+    byte[] custom = "\ufeff158\r\n30,d\r\n31".getBytes(StandardCharsets.UTF_16LE);
+    Files.write(phone.toPath(), custom);
+    EkaRuntime.prepareFirmwareLanguages(root);
+    assertArrayEquals(custom, Files.readAllBytes(phone.toPath()));
+    assertArrayEquals(new String[] {"rm-409"}, z.list());
   }
 
   @Test

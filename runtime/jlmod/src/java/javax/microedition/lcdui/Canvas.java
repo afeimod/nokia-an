@@ -407,10 +407,12 @@ public abstract class Canvas extends Displayable {
 		});
 	}
 
-	/** Texture output is composed by Android in View-local bounds, so no buffer resize is needed. */
+	/** Keep the display backing independent of the guest raster and the local touch bounds. */
 	private void updatePresentationSurfaceSize() {
-		// A TextureView's EGL window follows its local bounds. Ancestor transforms are applied
-		// by Android after composition and must never be copied into the guest buffer size.
+		TextureEglView view = textureEglView;
+		if (view == null) return;
+		float[] axes = hostPresentationPixelScale;
+		view.setDisplayPixelScale(hostViewportOverride ? axes[0] : 1f, hostViewportOverride ? axes[1] : 1f);
 	}
 
 	/** Set before launching a MIDlet; never sleeps on its update/repaint thread. */
@@ -966,6 +968,7 @@ public abstract class Canvas extends Displayable {
 				});
 				viewRef[0] = view;
 				textureEglView = view;
+				updatePresentationSurfaceSize();
 				view.setRenderer(renderer);
 				renderer.setView(view);
 				innerView = view;

@@ -37,6 +37,11 @@ MANIFEST = {
     "录音器": "recorder.png", "服务": "services.png", "Flash播...": "flash.png",
     "时钟": "clock.png", "相册": "album.png", "视频": "video.png", "照相": "camera.png",
     "贪吃蛇": "snake.png",
+    "电子邮件设置": "email-setup.png", "WLAN 状态": "wlan.png", "搜索": "search.png",
+    "音乐商店": "music-store.png", "播客": "podcast.png", "三维铃声": "ringtones.png",
+    "收音机": "radio.png", "互联网收音机": "web-radio.png", "在线共享": "web-share.png",
+    "照相摄像": "camera.png", "RealPlayer": "realplayer.png", "Flash播放": "flash.png",
+    "主页设置": "settings.png", "主题字体": "themes.png", "通话背景": "album.png",
 }
 DEFS = '''
 <linearGradient id="silver" x1="0" y1="0" x2=".85" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#fff"/><stop offset=".28" stop-color="#e7edf0"/><stop offset=".53" stop-color="#adbcc5"/><stop offset=".72" stop-color="#eff5f7"/><stop offset="1" stop-color="#74848e"/></linearGradient>
@@ -236,6 +241,38 @@ def make_icons():
     s=path('M17 42 L40 41 L48 28 L78 28 L86 40 L108 42 L116 52 L113 102 L19 104 L12 94 L12 53Z','steel','#e6f8ff',1.8)+path('M13 47 L108 47 L109 96 L17 98Z','silver','#6c8a9c',1.4)+rect(21,54,22,12,'paper',1,'#6c8a9c',1)+rect(86,53,16,9,'blue',1,'#6c8a9c',1)+ellipse(65,74,27,28,'steel','#3f596c',1.8)+ellipse(64,73,22,23,'black','#e8fbff',1.4)+ellipse(64,73,17,18,'lens','#1a263a',1.2)+ellipse(59,67,7,6,'#8cdbf2','none',0,extra='opacity=".7"')+ellipse(69,80,5,5,'#405fa9','none',0)+rect(50,22,22,7,'black',2,'#a7bfc9',1)+line('M23 50 L42 50','#fff',1.6)
     icons['camera']=s
     icons['snake']=path('M29 38 Q26 21 43 21 L90 21 Q108 22 107 40 L105 57 Q104 70 89 70 L54 70 Q42 70 43 82 Q44 96 60 95 L89 95','none','#266b1c',23)+path('M28 36 Q28 22 44 22 L88 22 Q103 23 102 39 L101 54 Q101 65 88 65 L52 65 Q37 66 37 83 Q38 102 58 102 L88 102','none','#88cf31',18)+path('M33 31 Q34 25 45 26 L87 26 Q97 27 97 37 M47 75 Q42 88 53 94 L83 95','none','#d9fca0',3)+ellipse(94,98,17,13,'green','#2e7225',1.4)+ellipse(98,93,4,4,'paper','#2d5b26',.6)+ellipse(99,93,1.8,2.5,'#132a11','none',0)+path('M108 102 L118 102 L122 97 M118 102 L122 107','none','#e93128',2)+ellipse(28,91,10,12,'red','#f4b28b',1)+path('M27 80 Q26 73 33 70','none','#725f24',2.4)+path('M29 78 Q34 67 40 75 Q35 82 29 78Z','green','#2e7225',.7)
+    icons['email-setup'] = (ellipse(64, 64, 53, 42, 'paper', '#8297ad', 3)
+                            + text(64, 86, '@', 75, '#24496d'))
+    icons['wlan'] = ''.join(rect(x,y,39,39,'navy',4,'#cbebff',3)
+                             for x in (19,70) for y in (19,70))
+    icons['search'] = (line('M74 74 L109 109','#d7e9f4',22) + line('M74 74 L109 109','#27568a',16)
+                       + ellipse(51,51,40,40,'silver','#ebfbff',2)
+                       + ellipse(51,51,32,32,'cyan','#527791',3) + sparkle(39,37,13))
+    icons['music-store'] = (line('M15 34 L28 34 L42 92 H100','#374657',10)
+                            + line('M15 34 L28 34 L42 92 H100','#d8e6ed',6)
+                            + path('M31 47 H105 L97 81 H39 Z','silver','#3c5767',2)
+                            + line('M48 50 V78 M65 50 V78 M82 50 V78 M37 63 H99','#54687a',2)
+                            + ''.join(ellipse(x,105,9,9,'black','#d3e3f1',2) for x in (48,91))
+                            + group(music_note(),'translate(44 1) scale(.68)'))
+    waves = 'M26 76 A45 45 0 1 1 102 76 M40 67 A29 29 0 1 1 88 67'
+    icons['podcast'] = (line(waves,'#e2f1ff',14) + line(waves,'#283b53',9)
+                        + ellipse(64,51,13,13,'steel','#2a3b57',3)
+                        + path('M46 83 C42 64 86 64 82 83 L75 111 Q64 121 53 111 Z','black','#dbf3ff',2))
+    icons['ringtones'] = (group(music_note(),'translate(-38 0) scale(1.03)')
+                          + group(music_note(),'translate(38 37) scale(.76) rotate(15 65 60)'))
+    icons['radio'] = (line('M89 44 L20 13','#3f4c59',7) + line('M89 44 L20 13','#f5fcff',3)
+                      + rect(14,39,100,69,'silver',6,'#344859',3)
+                      + rect(22,48,84,17,'black',1) + line('M28 58 H99','#80dded',3)
+                      + line('M75 49 V64','#ff4520',4)
+                      + ''.join(line(f'M24 {y} H72','#334453',3) for y in range(74,101,6))
+                      + ellipse(92,87,13,13,'steel','#303e54',2))
+    icons['web-radio'] = (group(globe(),'translate(-4 16) scale(.83)')
+                          + ellipse(80,60,10,23,'black','#b8dcff',2)
+                          + line('M92 34 Q110 60 92 86 M103 23 Q128 60 103 97','#28374f',7))
+    icons['web-share'] = (globe() + group(icons['album'],'translate(52 53) scale(.61)')
+                          + path('M30 61 H42 V91 H55 V61 H67 L48 35 Z','paper','#314560',2))
+    for name in ('podcast', 'web-radio', 'ringtones', 'web-share'):
+        icons[name] = group(icons[name], 'translate(6 6) scale(.90625)')
     return icons
 
 
@@ -288,7 +325,11 @@ def main():
         edges=[alpha.getpixel((x,y)) for x in range(128) for y in (0,127)]+[alpha.getpixel((x,y)) for y in range(128) for x in (0,127)]
         if any(edges):raise RuntimeError(f'Outline reaches a canvas edge: {name}')
         summary.append({'file':filename.name,'mode':image.mode,'size':list(image.size),'alpha':list(alpha.getextrema()),'transparent_pixels':transparent,'antialiased_pixels':partial,'bounds':list(alpha.getbbox())})
-    (args.output/'manifest.json').write_text(json.dumps(MANIFEST,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
+    # Keep entries maintained by other modules (including the vector console icon).
+    catalog = args.output/'manifest.json'
+    manifest = json.loads(catalog.read_text()) if catalog.exists() else {}
+    manifest.update(MANIFEST)
+    catalog.write_text(json.dumps(manifest,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
     preview_sheet(args.output,args.preview)
     report=args.preview.parent/'icons-validation.json'
     report.write_text(json.dumps({'count':len(summary),'menu_labels':len(MANIFEST),'icons':summary},ensure_ascii=False,indent=2)+'\n',encoding='utf-8')

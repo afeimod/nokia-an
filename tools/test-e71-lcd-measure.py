@@ -123,7 +123,7 @@ with tempfile.TemporaryDirectory(prefix='e71-lcd-measure-') as directory:
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_text(content)
         sources.append(str(dest))
-    for name in ['LcdViewportLayout.java', 'LcdDisplayPolicy.java', 'LcdGesturePolicy.java']:
+    for name in ['LcdViewportLayout.java', 'LcdDisplayPolicy.java', 'LcdGesturePolicy.java', 'EightWayDirectionPolicy.java']:
         sources.append(str(ROOT / 'app/src/main/java/com/nokia/ultra' / name))
     subprocess.run(['javac', '-encoding', 'UTF-8', '-d', str(out), *sources], check=True)
     subprocess.run(['java', '-cp', str(out), 'com.nokia.ultra.E71MeasureRegression'], check=True)

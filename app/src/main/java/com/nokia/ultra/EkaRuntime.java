@@ -16,6 +16,7 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.SequenceInputStream;
 import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -130,17 +131,32 @@ public final class EkaRuntime {
   }
 
   public enum Profile {
-    NOKIA_5320("rm-409", "Nokia 5320", false),
-    NGAGE_QD("rh-29", "N-Gage QD", false),
-    NOKIA_700("rm-670", "Nokia 700 V5", true),
-    NOKIA_E72I("rm-530", "Nokia E72i · 用户固件", true);
+    NOKIA_5320("rm-409", "Nokia 5320", false, 240, 320),
+    NGAGE_QD("rh-29", "N-Gage QD", false, 176, 208),
+    NOKIA_700("rm-670", "Nokia 700 V5", true, 360, 640),
+    NOKIA_E72I("rm-530", "Nokia E72i · 用户固件", true, 320, 240);
     public final String firmwareCode;
     public final String title;
     public final boolean isolatedDrives;
-    Profile(String firmwareCode, String title, boolean isolatedDrives) {
+    private final int screenWidth, screenHeight;
+    Profile(String firmwareCode, String title, boolean isolatedDrives, int width, int height) {
+      screenWidth = width;
+      screenHeight = height;
       this.firmwareCode = firmwareCode;
       this.title = title;
       this.isolatedDrives = isolatedDrives;
+    }
+
+    // These firmwares commonly present software-rendered bitmaps or direct screen writes.
+    boolean supportsBitmapReconstruction() {
+      return this == NOKIA_5320 || this == NOKIA_E72I || this == NGAGE_QD;
+    }
+
+    // The legacy launcher derives its render factor from the fitted producer viewport.
+    // Its mode list only enumerates supported modes. Host rotation never selects a guest mode.
+    int[] defaultBufferSize(int scale) {
+      if (scale < 1 || scale > 8) throw new IllegalArgumentException("Invalid render scale");
+      return new int[] {screenWidth * scale, screenHeight * scale};
     }
   }
 
@@ -149,6 +165,7 @@ public final class EkaRuntime {
   private final File root;
   private final Profile profile;
   private boolean prepared;
+  private boolean nativeScaleAccepted;
   private final InstalledAppsRefresh installedAppsRefresh = new InstalledAppsRefresh();
   private List<String> qdAppsSnapshot;
 
@@ -270,7 +287,10 @@ public final class EkaRuntime {
       writeDefaultConfigIfMissing();
       ensureDriveDirectories();
       progress(progress, "启动 EKA 内核", 3, 4);
-      if (!Emulator.isInitialized()) Emulator.initialize(context, root.getAbsolutePath());
+      if (!Emulator.isInitialized()) {
+        prepareFirmwareLanguages(root);
+        Emulator.initialize(context, root.getAbsolutePath());
+      }
       if (!Emulator.isInitialized()) throw new IllegalStateException("EKA 内核没有进入就绪状态");
       ensureE72iDeviceInstalled();
       Emulator.selectFirmware(profile.firmwareCode);
@@ -303,8 +323,13 @@ public final class EkaRuntime {
    * the core is not prepared or the loaded native library lacks the scale API.
    */
   public synchronized boolean setRenderScale(int scale) {
-    return scale >= 1 && scale <= 8 && prepared && Emulator.isInitialized()
+    nativeScaleAccepted = scale >= 1 && scale <= 8 && prepared && Emulator.isInitialized()
         && Emulator.setRenderScale(scale);
+    return nativeScaleAccepted;
+  }
+
+  synchronized boolean usesNativeRenderScale() {
+    return nativeScaleAccepted;
   }
 
   /**
@@ -683,6 +708,34 @@ public final class EkaRuntime {
     deleteOwnedTree(staged);
   }
 
+  // EKA reads every installed device's language table before selecting the active device.
+  // Its loader opens the literal lowercase path, even on case-sensitive Android storage.
+  static void prepareFirmwareLanguages(File root) throws IOException {
+    File z = SafeStoragePaths.normalize(new File(root, "data/drives/z"));
+    for (Profile device : new Profile[] {Profile.NOKIA_700, Profile.NOKIA_E72I}) {
+      normalizeBootdata(SafeStoragePaths.child(z, new File(z, device.firmwareCode)));
+    }
+
+    // Only the stock RM-409 table defaults to English. Preserve other variants and edits.
+    File table = SafeStoragePaths.child(z,
+        new File(z, Profile.NOKIA_5320.firmwareCode + "/resource/bootdata/languages.txt"));
+    String stock = "\ufeff158,d\r\n30\r\n31";
+    if (table.isFile() && table.length() == stock.length() * 2
+        && stock.equals(new String(readFile(table), StandardCharsets.UTF_16LE))) {
+      writeAtomicReplace(table, "\ufeff158\r\n30\r\n31,d".getBytes(StandardCharsets.UTF_16LE));
+    }
+  }
+
+  private static File normalizeBootdata(File drive) throws IOException {
+    File lower = SafeStoragePaths.child(drive, new File(drive, "resource/bootdata"));
+    if (!lower.exists()) {
+      File original = SafeStoragePaths.child(drive, new File(drive, "resource/Bootdata"));
+      if (original.isDirectory() && !original.renameTo(lower))
+        throw new IOException("无法修复固件语言目录：" + original);
+    }
+    return lower;
+  }
+
   private void ensureE72iDeviceInstalled() throws IOException {
     if (profile != Profile.NOKIA_E72I) return;
     String[] installed = Emulator.getDeviceFirmwareCodes();
@@ -696,6 +749,9 @@ public final class EkaRuntime {
     copyAssetPartsIfMissing(ASSET_E72I_RPKG, ASSET_E72I_RPKG_PARTS, rpkg);
     if (rom.length() < 40L * 1024 * 1024 || rpkg.length() < 100L * 1024 * 1024)
       throw new IOException("内置 E72i 固件文件不完整；请重新安装应用包。");
+    // The RPKG extractor reuses existing directories case-insensitively, then registers
+    // the device immediately. Seed the spelling before it reads Bootdata/languages.txt.
+    ensureDirectory(normalizeBootdata(SafeStoragePaths.normalize(new File(root, "data/drives/z/temp"))));
     int result = Emulator.installDevice(rpkg.getAbsolutePath(), rom.getAbsolutePath(), true, true);
     if (result != 0)
       throw new IOException("E72i 固件安装失败，EKA 错误码 " + result
@@ -705,7 +761,6 @@ public final class EkaRuntime {
     if (installed != null) for (String code : installed)
       if (profile.firmwareCode.equalsIgnoreCase(code)) found = true;
     if (!found) throw new IOException("E72i 固件安装后没有发现 RM-530 设备；为避免加载错误固件已停止。");
-    Emulator.selectFirmware(profile.firmwareCode);
   }
 
   private InputStream openPreset(Profile presetProfile) throws IOException {

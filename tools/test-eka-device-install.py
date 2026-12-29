@@ -33,6 +33,13 @@ public class Emulator {
  public static boolean initialized, card, externalVisible, failReset; public static int resets, cardCalls, cardCode; public static String firmware, root;
  public static boolean isInitialized(){return initialized;}
  public static void initialize(android.content.Context c,String value){initialized=true;root=value;}
+ public static boolean e72iInstalled;
+ public static String[] getDeviceFirmwareCodes(){return e72iInstalled?new String[]{"rm-409","rh-29","rm-530"}:new String[]{"rm-409","rh-29"};}
+ public static int installDevice(String rpkg,String rom,boolean raw,boolean isolated){
+  if(!new java.io.File(root,"data/drives/z/temp/resource/bootdata").isDirectory())
+   throw new AssertionError("E72i needs lowercase bootdata before native registration");
+  e72iInstalled=true; return 0;
+ }
  public static void selectFirmware(String code){firmware=code;}
  public static boolean isFirmwareSelected(String code){return code.equals(firmware);}
  public static boolean closeSessionNative(){resets++;if(failReset)return false;externalVisible=new java.io.File(root,"data/drives/e/sYsTeM/aPpS/external/external.app").isFile();return true;}
@@ -66,6 +73,8 @@ public class EkaDeviceInstallHostTest {
   File user=new File(root,"data/drives/c/resource/apps/ngiinstaller_loc.rsc");put(user,new byte[]{1,2,3});
   android.content.Context context=new android.content.Context(tmp,assets);
   EkaRuntime phone=new EkaRuntime(context,EkaRuntime.Profile.NOKIA_5320);phone.prepare(null);
+  File config=new File(root,"config.yml");
+  check(Files.readAllLines(config.toPath()).contains("language: 31"),"Chinese system language at first boot");
   String merged=new String(Files.readAllBytes(metadata.toPath()),"UTF-8");
   check(merged.startsWith(original)&&merged.contains("RH-29:")&&!merged.contains("isolated-drives: true"),"preserve existing device metadata; QD uses upstream shared drives");
   check(Arrays.equals(Files.readAllBytes(user.toPath()),new byte[]{1,2,3}),"never replace existing client/user files");
@@ -141,7 +150,11 @@ public class EkaDeviceInstallHostTest {
    try{EkaFirmwareStore.installQd(conflict,zip);throw new AssertionError("conflicting device");}catch(IOException expected){}
   }
   check(!new File(conflict,"data/roms/rh-29/SYM.ROM").exists(),"metadata conflict detected before publishing firmware");
-  System.out.println("PASS: real QD/client assets, shared card file copy/refresh, shared E pending import without automatic launch, conflict preservation, stale profile and metadata guards");
+  put(config,"language: 159\n".getBytes("UTF-8"));
+  EkaRuntime e72i=new EkaRuntime(context,EkaRuntime.Profile.NOKIA_E72I);e72i.prepare(null);
+  check(Emulator.e72iInstalled && "rm-530".equals(Emulator.firmware),"E72i install and select");
+  check(Files.readAllLines(config.toPath()).equals(Arrays.asList("language: 159")),"keep explicit language after migration");
+  System.out.println("PASS: Chinese default, E72i import, user language, QD/client assets, shared drives and metadata guards");
  }
 }'''
 }
@@ -150,7 +163,11 @@ with tempfile.TemporaryDirectory(prefix='eka-device-host-') as temp:
     sources=[]
     for name,text in STUBS.items():
         path=base/name;path.parent.mkdir(parents=True,exist_ok=True);path.write_text(text);sources.append(str(path))
-    for name in ['EkaRuntime.java','EkaFirmwareStore.java','InstallPackagePolicy.java','InstalledAppsRefresh.java','InstalledGameFiles.java','SisPackageRegistry.java','NgageCardInstaller.java','SafeStoragePaths.java']:
+    for name in ['EkaRuntime.java','Nokia700AppNames.java','EkaFirmwareStore.java','InstallPackagePolicy.java','InstalledAppsRefresh.java','InstalledGameFiles.java','SisPackageRegistry.java','NgageCardInstaller.java','SafeStoragePaths.java']:
         sources.append(str(ROOT/'app/src/main/java/com/nokia/ultra'/name))
     subprocess.run([JAVAC,'-encoding','UTF-8','-d',str(base/'classes'),*sources],check=True)
-    subprocess.run([JAVA,'-ea','-cp',str(base/'classes'),'com.nokia.ultra.EkaDeviceInstallHostTest',str(base/'files'),str(ROOT/'app/src/main/assets')],check=True)
+    assets=base/'assets'
+    assets.mkdir()
+    (assets/'eka-content').symlink_to(ROOT/'app/src/main/assets/eka-content')
+    (assets/'presets').symlink_to(ROOT/'app/src/standard/assets/presets')
+    subprocess.run([JAVA,'-ea','-cp',str(base/'classes'),'com.nokia.ultra.EkaDeviceInstallHostTest',str(base/'files'),str(assets)],check=True)

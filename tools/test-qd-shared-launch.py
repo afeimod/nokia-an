@@ -35,8 +35,11 @@ public class Emulator {
  public static void selectFirmware(String code){firmware=code;}
  public static boolean isFirmwareSelected(String code){return code.equals(firmware);}
  public static boolean closeSessionNative(){return true;}
- public static boolean setRenderScale(int n){return true;}
- public static int[] getRenderBufferSize(){return null;}
+ public static String[] getDeviceFirmwareCodes(){return new String[]{"rm-409","rh-29"};}
+ public static int installDevice(String p,String r,boolean a,boolean b){throw new AssertionError("unexpected device install");}
+ public static boolean legacy;public static int scale;
+ public static boolean setRenderScale(int n){scale=n;return !legacy;}
+ public static int[] getRenderBufferSize(){return legacy?null:new int[]{176*scale,208*scale};}
  public static void updateAppSetting(int uid){}
  public static void launchApp(int uid){launches++;lastUid=uid;}
  public static int installApp(String p){return 0;}
@@ -166,6 +169,14 @@ public class QdSharedLaunchHostTest {
    f(root,".qd-legacy-apps-v1").mkdirs();put(shared(root,"c/system/libs/shareddependency.dll"),"shared");put(old(root,"c/system/libs/qddependency.dll"),"qd");put(old(root,"e/system/apps/qdgame/qdgame.app"),"entry");File aif=old(root,"e/system/apps/qdgame/qdgame.aif");aif.getParentFile().mkdirs();Files.write(aif.toPath(),aif(0xdeadbeef));
    android.content.Context context=new android.content.Context(tmp,assets);EkaRuntime qd=new EkaRuntime(context,EkaRuntime.Profile.NGAGE_QD);qd.prepare(null);
    check(Emulator.initializes==1&&"rh-29".equals(Emulator.firmware),"only matching QD firmware selected");
+   for(boolean oldCore:new boolean[]{false,true}){
+    Emulator.legacy=oldCore;
+    for(int n:new int[]{2,3,4,1,4}){
+     check(qd.setRenderScale(n)==!oldCore&&qd.usesNativeRenderScale()==!oldCore,"scale interface selection");
+     int[] size=qd.usesNativeRenderScale()?qd.getRenderBufferSize():qd.getProfile().defaultBufferSize(n);
+     check(Arrays.equals(size,new int[]{176*n,208*n}),"QD native or fallback size");
+    }
+   }
    for(char d:new char[]{'c','d','e'})check(qd.driveRoot(d).equals(shared(root,String.valueOf(d))),"shared runtime drive "+d);
    check(qd.driveRoot('z').equals(f(root,"data/drives/z/rh-29")),"QD ROM Z remains device-specific");check(qd.packageRegistryDirectory().equals(shared(root,"c/sys/install/sisregistry")),"shared uninstall registry");
    check(text(saved(root,"e/system/apps/qdgame/qdgame.app")).equals("entry")&&!old(root,"").exists(),"old source archived outside guest drives before prepare");check(!new String(Files.readAllBytes(f(root,"data/devices.yml").toPath()),"UTF-8").contains("isolated-drives: true"),"native metadata shared");
@@ -191,11 +202,15 @@ def main():
             target.write_text(source)
             sources.append(str(target))
         sources.extend(str(ROOT / 'app/src/main/java/com/nokia/ultra' / name) for name in [
-            'EkaRuntime.java', 'EkaFirmwareStore.java', 'InstallPackagePolicy.java',
+            'EkaRuntime.java', 'Nokia700AppNames.java', 'EkaFirmwareStore.java', 'InstallPackagePolicy.java',
             'InstalledAppsRefresh.java', 'InstalledGameFiles.java', 'SisPackageRegistry.java', 'NgageCardInstaller.java', 'SafeStoragePaths.java'])
         subprocess.run([javac, '-encoding', 'UTF-8', '-d', str(base / 'classes'), *sources], check=True)
         command = [java, '-ea', '-cp', str(base / 'classes'), 'com.nokia.ultra.QdSharedLaunchHostTest']
-        subprocess.run([*command, str(base / 'files'), str(ROOT / 'app/src/main/assets')], check=True)
+        assets = base / 'assets'
+        assets.mkdir()
+        (assets / 'eka-content').symlink_to(ROOT / 'app/src/main/assets/eka-content')
+        (assets / 'presets').symlink_to(ROOT / 'app/src/standard/assets/presets')
+        subprocess.run([*command, str(base / 'files'), str(assets)], check=True)
         # Exercise an actual process kill during the real production copy, with no migration mock.
         crash = base / 'crash'
         source = crash / 'data/drives/rh-29/e/game.app'

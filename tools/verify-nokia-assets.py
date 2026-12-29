@@ -26,22 +26,22 @@ spec.loader.exec_module(themes)
 
 
 class ThemeResourcesTest(unittest.TestCase):
-    def test_original_47_remain_untouched(self):
-        manifest = json.loads((ASSETS/'icons/manifest.json').read_text())
+    def test_original_icons_remain_untouched(self):
+        manifest = themes.theme_manifest()
         catalog = json.loads((ASSETS/'icons-themes/catalog.json').read_text())
-        self.assertEqual(len(manifest), 47)
+        self.assertEqual(len(set(manifest.values())), 56)
         self.assertEqual(set(manifest.values()), set(catalog['originalSha256']))
         for filename, expected in catalog['originalSha256'].items():
             with self.subTest(filename=filename):
                 self.assertEqual(hashlib.sha256((ASSETS/'icons'/filename).read_bytes()).hexdigest(), expected)
 
     def test_complete_visible_themes_preserve_alpha(self):
-        manifest = json.loads((ASSETS/'icons/manifest.json').read_text())
+        manifest = themes.theme_manifest()
         for style in ('deep-blue', 'violet'):
             folder = ASSETS/'icons-themes'/style
             self.assertEqual(json.loads((folder/'manifest.json').read_text()), manifest)
-            self.assertEqual(len(list(folder.glob('*.png'))), 47)
-            for filename in manifest.values():
+            self.assertEqual(len(list(folder.glob('*.png'))), len(set(manifest.values())))
+            for filename in set(manifest.values()):
                 with self.subTest(style=style, filename=filename):
                     width, height, original = themes.read_png(ASSETS/'icons'/filename)
                     themed_width, themed_height, themed = themes.read_png(folder/filename)

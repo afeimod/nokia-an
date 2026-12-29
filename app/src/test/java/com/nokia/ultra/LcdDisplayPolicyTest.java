@@ -167,5 +167,8 @@ public class LcdDisplayPolicyTest {
       }
     }
     assertEquals("OK", LcdDisplayPolicy.direction("OK", 90));
+    assertEquals("UP+LEFT", LcdDisplayPolicy.direction("UP+RIGHT", 90));
+    assertEquals("DOWN+LEFT", LcdDisplayPolicy.direction("UP+RIGHT", 180));
+    assertEquals("DOWN+RIGHT", LcdDisplayPolicy.direction("UP+RIGHT", 270));
   }
 }

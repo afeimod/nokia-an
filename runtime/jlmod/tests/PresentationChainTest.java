@@ -81,7 +81,32 @@ public final class PresentationChainTest {
       release(intermediate);
     }
   }
+  static void adaptiveBitmap() {
+    for(String failure:new String[]{"none","grid","texture","shader","allocation","draw"}) {
+      GLES20.reset();
+      if(failure.equals("texture"))GLES20.maxTextureSize=1024;
+      if(failure.equals("shader"))GLES20.failShaderContaining="refColor";
+      PresentationPostProcessor pp=new PresentationPostProcessor(new PresentationPolicy("nearest",4),true,true);
+      if(failure.equals("allocation"))GLES20.failAllocations=1;
+      if(failure.equals("draw"))GLES20.failDrawNumber=1;
+      int width=failure.equals("grid")?959:960;
+      pp.drawExternal(42,width,1280,MATRIX,7,9,480,640);
+      boolean success=failure.equals("none");
+      check(pp.isAdaptiveBitmapApplied()==success,"report only executed bitmap reconstruction "+failure);
+      check(pp.getAppliedFilterChain().equals("nearest")&&pp.getFallbackReason().isEmpty()==success,"independent filter and fallback "+failure);
+      GLES20.Draw last=GLES20.draws.get(GLES20.draws.size()-1);
+      check(last.framebuffer==0&&last.width==480&&last.height==640,"fitted LCD after "+failure);
+      if(success) {
+        check(last.resolveSpan[0]==2&&last.resolveSpan[1]==2,"area resolve after adaptive pass");
+        check(GLES20.draws.size()==2&&java.util.Arrays.equals(GLES20.draws.get(0).matrix,MATRIX)&&last.matrix==null,"single OES transform");
+        pp.drawExternal(42,width,1280,MATRIX,7,9,480,640,false);
+        check(GLES20.draws.size()==3&&pp.isAdaptiveBitmapApplied(),"reuse retained adaptive result");
+      }
+      release(pp);
+    }
+  }
   public static void main(String[] args) {
+    adaptiveBitmap();
     for(String filter:new String[]{"nearest","linear","sharp","crt","scanlines","dot"})
       for(int scale=1;scale<=4;scale++) {
         GLES20.reset();
@@ -94,6 +119,21 @@ public final class PresentationChainTest {
             "filter sampling mode "+filter+"/"+scale);
         release(pp);
       }
+    for (boolean external : new boolean[]{false,true}) for (int scale=1;scale<=4;scale++) {
+      GLES20.reset();
+      PresentationPostProcessor pp=new PresentationPostProcessor(new PresentationPolicy("nearest",scale),external);
+      FloatBuffer fitted=FloatBuffer.wrap(new float[]{-.5f,1,0,0,-.5f,-1,0,1,.5f,1,1,0,.5f,-1,1,1});
+      if(external) pp.drawExternal(42,240*scale,320*scale,MATRIX,120,0,240,320);
+      else pp.draw(42,256*scale,512*scale,240*scale,320*scale,fitted,480,320);
+      GLES20.Draw out=GLES20.draws.get(0);
+      int span=scale==1?0:scale;
+      check(out.resolveSpan[0]==span&&out.resolveSpan[1]==span,"resolve uses fitted viewport and active pixels");
+      check(GLES20.textureParameters.get("42:"+GLES20.GL_TEXTURE_MIN_FILTER)==(scale==1?GLES20.GL_NEAREST:GLES20.GL_LINEAR),"paired area taps");
+      if(external) pp.drawExternal(42,240*scale,320*scale,MATRIX,120,0,960,1280);
+      else pp.draw(42,256*scale,512*scale,240*scale,320*scale,fitted,1920,1280);
+      check(GLES20.draws.get(1).resolveSpan[0]==0,"larger viewport clears old reduction");
+      release(pp);
+    }
     maskPhase();
     check(PresentationPolicy.normalizeFilterChain(" HQ2X + Dot + CRT ").equals("hq2x+dot+crt"),"canonical normalization");
     for(String invalid:new String[]{"","dot+","+dot","dot++crt","dot+crt+linear+sharp","invalid"}) {

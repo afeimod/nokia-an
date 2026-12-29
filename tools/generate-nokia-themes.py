@@ -102,9 +102,15 @@ def preview(sets, names, destination):
     write_png(destination, width, height, bytes(pixels))
 
 
-def generate():
+def theme_manifest():
+    # These module-specific icons retain their own palette, including one Android vector.
+    external = {'nesstation-original.png', 'mini-mobile.png', 'maopao.png', 'brick-game.png'}
     manifest = json.loads((SOURCE/'manifest.json').read_text())
-    assert len(manifest) == 47
+    return {key: name for key, name in manifest.items() if name not in external}
+
+
+def generate():
+    manifest = theme_manifest()
     originals = {name: read_png(SOURCE/name) for name in manifest.values()}
     before = {name: hashlib.sha256((SOURCE/name).read_bytes()).hexdigest() for name in manifest.values()}
     all_sets = [[item[2] for item in originals.values()]]
@@ -131,7 +137,7 @@ def generate():
     (OUTPUT/'catalog.json').write_text(json.dumps(metadata, ensure_ascii=False, indent=2)+'\n')
     assert before == {name: hashlib.sha256((SOURCE/name).read_bytes()).hexdigest() for name in before}
     preview(all_sets, list(originals), Path('/tmp/nokia-theme-icons-preview.png'))
-    print('Generated 94 distinct 128x128 RGBA PNGs; original 47 SHA-256 digests unchanged.')
+    print(f'Generated {len(before)*2} themed PNGs; {len(before)} original SHA-256 digests unchanged.')
     print('Preview bands: original, deep-blue, violet: /tmp/nokia-theme-icons-preview.png')
 
 
