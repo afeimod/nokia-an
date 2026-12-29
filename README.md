@@ -121,6 +121,7 @@ python3 tools/check-open-source.py --apk app/build/outputs/apk/debug/app-debug.a
 - JL-Mod 的 `:jlmod` 和 `:jlmod-dexlib` Gradle 模块位于 `runtime/jlmod`、`runtime/jlmod-dexlib`。0.2.4 的 J2ME 原生 TextBox / Form 输入流程对照 [JL-Mod 上游固定提交 `776f13e364380583338ce73af0bc984a7409f676`](https://github.com/woesss/JL-Mod/commit/776f13e364380583338ce73af0bc984a7409f676)，保留本项目的 Canvas 恢复、LCD 与机身按键适配。
 - App 使用 JDK 17，ABI 仅打包 `arm64-v8a` 与 `armeabi-v7a`。应用直接打包经校验的原生库，无需在构建 APK 时重新编译 C/C++。CI 保持仅手动触发，并递归 checkout 子模块，再校验运行时文件。
 - `tools/fetch-eka-runtime.py` 固定 GitHub artifact `15579441579`、上游 commit 和 SHA-256。默认通过 nightly.link 下载，失败后回退 GitHub Artifact API；两条路径均核对同一个完整 ZIP SHA-256，随后只提取指定 APK 中两种 ABI 的 `.so` 及 `compat/resources/patch/scripts` 到应用源码树。运行 `python3 tools/fetch-eka-runtime.py --check` 可离线校验生成文件；无参数运行可在源 artifact 保留期间重新提取。
+- `runtime-manifest.json` 的 `files` 校验当前随仓库提交的文件；`repository_overrides` 记录相对上游 artifact 替换的文件及其提交。目前包含两个 ABI 的 `libjavam3g.so` 和 arm64 的 `libnative-lib.so`。更新这些库时须同步 SHA-256；重新提取上游 artifact 会覆盖这些替换。
 - 运行时二进制来自可复现脚本引用的 pinned EKA2L1 build artifact；完整对应源代码通过 `runtime/eka` 子模块随项目提供。EKA2L1 按 GPL-3.0 许可；JL-Mod 按 Apache-2.0 许可。各自许可证与上游声明保存在子模块中。再分发修改版时应保留这些版权与许可声明，并一并提供相应源码和适用许可文本；其他预置 ROM 镜像不由此运行时提取脚本复制。
 
 

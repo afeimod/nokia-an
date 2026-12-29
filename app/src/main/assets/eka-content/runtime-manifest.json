@@ -15,6 +15,14 @@
     "patch",
     "scripts"
   ],
+  "repository_overrides": {
+    "commit": "a0e4745e76f0b4e33652f4547b58f7c49ce6b54f",
+    "files": [
+      "app/src/main/jniLibs/arm64-v8a/libjavam3g.so",
+      "app/src/main/jniLibs/arm64-v8a/libnative-lib.so",
+      "app/src/main/jniLibs/armeabi-v7a/libjavam3g.so"
+    ]
+  },
   "files": {
     "app/src/main/assets/eka-content/compat/101FD3DE.yml": "b9d512d1b9793a0e9f588b7add98ac57972722444bf9b82bb6b0f0d340c2016d",
     "app/src/main/assets/eka-content/compat/101FD3F5.yml": "078419b5cba408cab8175af5ad93dc2d9bbc74dc397c5c399add08717e64d372",
@@ -171,14 +179,14 @@
     "app/src/main/jniLibs/arm64-v8a/libcpufeatures.so": "2c9ee098a41282009b06ba139d088297c13981db9d0eb07793a9014ad011f75e",
     "app/src/main/jniLibs/arm64-v8a/libgles_utils.so": "906c8123423c38c3c6f9c895aa5295c942c95b42858736d3a76bcc7477fb4d02",
     "app/src/main/jniLibs/arm64-v8a/libimage_processing_util_jni.so": "2ead62ff358ae3a9e9cb5b0278a1d5132a7b410288bc74add8f6356d668fdc39",
-    "app/src/main/jniLibs/arm64-v8a/libjavam3g.so": "26db14b20fc5134abbb72821ea9eb433cd606015fa0d81aea46f22f6c8616d0b",
+    "app/src/main/jniLibs/arm64-v8a/libjavam3g.so": "bc9bbace9a7520de2545657291f4f6010d5e679589f5ef5ec3cec664aff6ea7b",
     "app/src/main/jniLibs/arm64-v8a/libmicro3d.so": "0f9a32fba1900334271e4e6b3a111ac6c18722781ae841d18e91da3ea89be16c",
     "app/src/main/jniLibs/arm64-v8a/libmmapi_common.so": "4862206cd398ca9d407f4b78fd35ef1b3d219756a9352a406d0ea837c3e742ae",
     "app/src/main/jniLibs/arm64-v8a/libmmapi_eas.so": "ec303efde7c59dabbcbca44c7e54aec3e05399dc9308f62a4fae01f3fcbcb1f1",
     "app/src/main/jniLibs/arm64-v8a/libmmapi_tsf.so": "a819fb6acf8da5e23289fe3ae34e3b1a462ee70913507a414f47bf9a593aa305",
     "app/src/main/jniLibs/arm64-v8a/libmobileffmpeg.so": "b19058d870c9db7283c43005b8d36ed120ecbda2f00376d9e9e6ed9668dc5007",
     "app/src/main/jniLibs/arm64-v8a/libmobileffmpeg_abidetect.so": "4e2fe5e07483b45857ca6687c07ba9263cf58cadc5bb618b5805d62d4d626327",
-    "app/src/main/jniLibs/arm64-v8a/libnative-lib.so": "73797f7a58a2cf8c3b6d9fead79362a71f598d960657fae184dc55e3fc8c8f13",
+    "app/src/main/jniLibs/arm64-v8a/libnative-lib.so": "f65069fbd12d5c584776c0379f97d929780fa98f637ef7c589a88423fdc5577b",
     "app/src/main/jniLibs/arm64-v8a/liboboe.so": "543696c7480025c571a6d3a26bef3f1ef91d4998a4d85955496cca967406f0df",
     "app/src/main/jniLibs/arm64-v8a/libswresample.so": "c5cd8b7d3d5338e84d69112025c685fda56ec55c8ffdce4d9f2256c5c7331fc2",
     "app/src/main/jniLibs/arm64-v8a/libswscale.so": "c770da33c571e9e60699a7cbd817135820c5a713643c965e69194154134d1887",
@@ -192,7 +200,7 @@
     "app/src/main/jniLibs/armeabi-v7a/libcpufeatures.so": "ff80280cc9edf96efb9bb34b43d1c1d0f7b3aa7a67edcba3f4f74bde1e746d00",
     "app/src/main/jniLibs/armeabi-v7a/libgles_utils.so": "e034209169de9699764366bedf20da2c0fad62bcfa464a2a29161f8e577e49fb",
     "app/src/main/jniLibs/armeabi-v7a/libimage_processing_util_jni.so": "107fd71eac6ac5f71e21fffb27dcacfb9c3b72d0262e360ab600f78a25b6b2d7",
-    "app/src/main/jniLibs/armeabi-v7a/libjavam3g.so": "8b82820af17f601d210f4e09cfc28131e0e736608fd90a51ee527a2a96fbe4a1",
+    "app/src/main/jniLibs/armeabi-v7a/libjavam3g.so": "58c97cb3659f4034eb8e2e11241625e4a53889a3523b9f647104e36e375a92aa",
     "app/src/main/jniLibs/armeabi-v7a/libmicro3d.so": "1106d02693d09897c11ce08f69fe18f491bd1bf13a8be289ace12ba82cd47665",
     "app/src/main/jniLibs/armeabi-v7a/libmmapi_common.so": "6fdd57f085ca29c8c4d6a36104b20cdef7ba289d37e45db57abdca01379631b6",
     "app/src/main/jniLibs/armeabi-v7a/libmmapi_eas.so": "fad6cc1aec67dd498c5e1d63f3c080c998210f212bb0fcdcdebcba98243f6f29",
