@@ -7,10 +7,10 @@ import android.graphics.drawable.Drawable;
 import android.os.Build;
 import android.text.TextUtils;
 import android.util.TypedValue;
-import android.widget.TextView;
+import androidx.appcompat.widget.AppCompatTextView;
 
 /** Fits compact one-line labels to their band, including fallback CJK glyphs. */
-final class E71Label extends TextView {
+final class E71Label extends AppCompatTextView {
   private final Paint probe = new Paint(Paint.ANTI_ALIAS_FLAG);
   private final Rect glyphs = new Rect();
   private float bandFraction;
