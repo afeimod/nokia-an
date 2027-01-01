@@ -382,6 +382,114 @@ public final class EkaFirmwareStore {
     atomic(marker, "Games 20003B78 / Installer 20007B38\n".getBytes(StandardCharsets.UTF_8));
   }
 
+  private static final String E72I_MARKER = ".e72i-defaults-v1";
+  private static final String E72I_NGAGE_REMOVED = ".e72i-ngage-removed-v1";
+
+  public static void removeE72iNgage(File root, InputStream inventory) throws IOException {
+    root = SafeStoragePaths.normalize(root);
+    directory(root);
+    File marker = new File(root, E72I_NGAGE_REMOVED);
+    plainPath(marker);
+    if (marker.isFile()) {
+      inventory.close();
+      return;
+    }
+    Set<String> paths = new HashSet<>();
+    try (BufferedReader reader = new BufferedReader(new InputStreamReader(inventory, StandardCharsets.UTF_8))) {
+      String path;
+      while ((path = reader.readLine()) != null) {
+        String normalized = InstallPackagePolicy.normalizeEntry(path);
+        if (!normalized.equals(path) || !path.startsWith("data/drives/rm-530/")
+            || !path.substring("data/drives/rm-530/".length()).matches("[cde]/.+")
+            || path.endsWith("/") || path.toLowerCase(Locale.ROOT).contains("/resource/fonts/")
+            || !paths.add(path.toLowerCase(Locale.ROOT)) || paths.size() > 30000)
+          throw new IOException("E72i N-Gage 清理清单无效：" + path);
+      }
+    }
+    if (paths.isEmpty()) throw new IOException("E72i N-Gage 清理清单为空");
+    List<File> targets = new ArrayList<>();
+    for (String path : paths) {
+      String[] parts = path.split("/");
+      File parent = existingCaseDirectory(root, Arrays.copyOf(parts, parts.length - 1));
+      if (parent != null) targets.addAll(caseMatches(parent, parts[parts.length - 1]));
+    }
+    for (String name : new String[] {".e72i-ngage-full-v2", ".eka-installed-uids-rm-530"}) {
+      File file = new File(root, name);
+      plainPath(file);
+      if (file.exists()) targets.add(file);
+    }
+    int[] entries = {0};
+    for (File target : targets) validateE72iNgageRemoval(target, 0, entries);
+    for (File target : targets) deleteE72iNgageTree(target);
+    atomic(marker, "E72i N-Gage platform, games and dependencies removed\n".getBytes(StandardCharsets.UTF_8));
+  }
+
+  private static void validateE72iNgageRemoval(File file, int depth, int[] entries) throws IOException {
+    if (depth > 128 || ++entries[0] > 100000) throw new IOException("E72i N-Gage 清理目录超过限制");
+    plainPath(file);
+    if (file.isDirectory())
+      for (File child : migrationChildren(file)) validateE72iNgageRemoval(child, depth + 1, entries);
+  }
+
+  private static void deleteE72iNgageTree(File file) throws IOException {
+    plainPath(file);
+    if (file.isDirectory())
+      for (File child : migrationChildren(file)) deleteE72iNgageTree(child);
+    if (file.exists() && !file.delete()) throw new IOException("无法删除 E72i N-Gage 文件：" + file);
+  }
+
+  public static void installE72iDefaults(File root, InputStream preset, InputStream inventory) throws IOException {
+    root = SafeStoragePaths.normalize(root);
+    List<String> paths = new ArrayList<>();
+    Set<String> seen = new HashSet<>();
+    try (BufferedReader reader = new BufferedReader(new InputStreamReader(inventory, StandardCharsets.UTF_8))) {
+      String path;
+      while ((path = reader.readLine()) != null) {
+        String normalized = InstallPackagePolicy.normalizeEntry(path);
+        if (!normalized.equals(path) || !e72iFont(path) || path.endsWith("/")
+            || !seen.add(path.toLowerCase(Locale.ROOT)) || paths.size() >= 30000)
+          throw new IOException("E72i 字体清单路径无效：" + path);
+        paths.add(path);
+      }
+    }
+    if (paths.size() != 9) throw new IOException("E72i 字体清单不完整");
+    File marker = new File(root, E72I_MARKER);
+    if (marker.isFile() && e72iDefaultsPresent(root, paths)) {
+      preset.close();
+      return;
+    }
+    extractMissing(root, preset, false, true, paths);
+    if (!e72iDefaultsPresent(root, paths)) throw new IOException("E72i 中文字体预置不完整");
+    if (!marker.isFile()) atomic(marker, "5320 Chinese fonts\n".getBytes(StandardCharsets.UTF_8));
+  }
+
+  private static boolean e72iDefaultsPresent(File root, List<String> paths) throws IOException {
+    for (String path : paths) {
+      String[] parts = path.split("/");
+      File parent = existingCaseDirectory(root, Arrays.copyOf(parts, parts.length - 1));
+      if (parent == null) return false;
+      String name = parts[parts.length - 1];
+      if (e72iFont(path)) {
+        if (e72iFontFiles(parent, name).isEmpty()) return false;
+      } else if (!caseChild(parent, name).isFile()) return false;
+    }
+    return true;
+  }
+
+  // Some E72i installations contain both the ROM and lowercase spelling of the same font.
+  // Preserve both. Directory, symlink and executable checks remain strict.
+  private static List<File> e72iFontFiles(File parent, String name) throws IOException {
+    List<File> matches = caseMatches(parent, name);
+    for (File file : matches)
+      if (!file.isFile()) throw new IOException("E72i 字体目标不是普通文件：" + file);
+    return matches;
+  }
+
+  private static boolean e72iFont(String name) {
+    return name.startsWith("data/drives/z/rm-530/resource/fonts/")
+        || name.startsWith("data/drives/rm-530/c/resource/fonts/");
+  }
+
   static String withQdDevice(String existing) throws IOException {
     String[] lines = existing.split("\n", -1);
     int start = -1, end = lines.length, isolationLine = -1;
@@ -428,6 +536,11 @@ public final class EkaFirmwareStore {
   }
 
   private static void extractMissing(File root, InputStream preset, boolean qd) throws IOException {
+    extractMissing(root, preset, qd, false, null);
+  }
+
+  private static void extractMissing(File root, InputStream preset, boolean qd, boolean e72i,
+      List<String> inventory) throws IOException {
     directory(root);
     File stage = new File(root, ".firmware-" + UUID.randomUUID());
     directory(stage);
@@ -442,7 +555,9 @@ public final class EkaFirmwareStore {
           if (++entries > 30000) throw new IOException("固件资源文件数量超过限制");
           String name = InstallPackagePolicy.normalizeEntry(entry.getName());
           if (!seen.add(name.toLowerCase(Locale.ROOT))) throw new IOException("固件资源存在重复路径：" + name);
-          boolean allowed = qd
+          boolean allowed = e72i
+              ? e72iFont(name)
+              : qd
               ? name.equals("data/devices.yml") || name.startsWith("data/roms/rh-29/")
                   || name.startsWith("data/drives/z/rh-29/")
               : name.startsWith("data/drives/c/") || name.startsWith("data/drives/e/");
@@ -466,25 +581,44 @@ public final class EkaFirmwareStore {
         }
       }
       if (entries == 0) throw new IOException("固件资源为空");
-      publishMissing(stage, stage, root, qd);
+      if (e72i && (seen.size() != inventory.size() || !e72iDefaultsPresent(stage, inventory)))
+        throw new IOException("E72i 字体资源与文件清单不符");
+      publishMissing(stage, stage, root, qd, e72i);
     } finally {
       if (!deleteTree(stage)) throw new IOException("无法清理固件暂存目录：" + stage);
     }
   }
 
-  private static void publishMissing(File base, File directory, File root, boolean qd) throws IOException {
+  private static void publishMissing(File base, File directory, File root, boolean qd, boolean e72i) throws IOException {
     File[] files = directory.listFiles();
     if (files == null) throw new IOException("无法读取固件暂存目录");
     for (File file : files) {
-      if (file.isDirectory()) { publishMissing(base, file, root, qd); continue; }
+      if (file.isDirectory()) { publishMissing(base, file, root, qd, e72i); continue; }
       String relative = base.toURI().relativize(file.toURI()).getPath();
       if (qd && relative.equals("data/devices.yml")) continue;
       File destination = contained(root, relative);
+      if (e72i) {
+        String[] parts = relative.split("/");
+        File parent = root;
+        for (int i = 0; i < parts.length - 1; i++) parent = caseDirectory(parent, parts[i]);
+        String name = parts[parts.length - 1];
+        if (e72iFont(relative)) {
+          List<File> fonts = e72iFontFiles(parent, name);
+          if (fonts.size() > 1 || (!fonts.isEmpty() && new File(root, E72I_MARKER).isFile())) continue;
+          destination = fonts.isEmpty() ? new File(parent, name) : fonts.get(0);
+        } else {
+          destination = caseChild(parent, name);
+        }
+      }
       if (destination.exists()) {
         if (!destination.isFile()) throw new IOException("固件文件目标不是普通文件：" + relative);
-        continue;
+        if (!e72i || !e72iFont(relative)) continue;
       }
       directory(destination.getParentFile());
+      if (e72i) {
+        if (!file.renameTo(destination)) throw new IOException("无法发布 E72i 字体文件：" + relative);
+        continue;
+      }
       if (!file.renameTo(destination) && !destination.isFile())
         throw new IOException("无法发布固件文件：" + relative);
     }

@@ -286,6 +286,10 @@ public final class EkaRuntime {
       stageAssets(ASSET_CONTENT, root);
       writeDefaultConfigIfMissing();
       ensureDriveDirectories();
+      // Upgrade an already imported E72i before the core opens its fonts/registries.
+      if (profile == Profile.NOKIA_E72I
+          && new File(driveRoot('z'), "resource/bootdata/languages.txt").isFile())
+        installE72iDefaults();
       progress(progress, "启动 EKA 内核", 3, 4);
       if (!Emulator.isInitialized()) {
         prepareFirmwareLanguages(root);
@@ -293,6 +297,7 @@ public final class EkaRuntime {
       }
       if (!Emulator.isInitialized()) throw new IllegalStateException("EKA 内核没有进入就绪状态");
       ensureE72iDeviceInstalled();
+      if (profile == Profile.NOKIA_E72I) installE72iDefaults();
       Emulator.selectFirmware(profile.firmwareCode);
       writeReadyMarker();
       if (profile == Profile.NGAGE_QD) qdAppsSnapshot = currentQdAppsSnapshot();
@@ -517,7 +522,7 @@ public final class EkaRuntime {
   /**
    * Recognizes SIS/SISX, .n-gage and card ZIPs. Invoke on the serialized runtime worker,
    * with no guest session running, just like install(File). A pending .n-gage container is copied
-   * to the shared E: inbox and survives temporary-plan cleanup; it never requests a client launch.
+   * to the current device's E: inbox and survives temporary-plan cleanup; it never requests a client launch.
    */
   public synchronized InstallResult installAuto(File source, Progress progress) throws IOException {
     requireInitialized();
@@ -540,14 +545,14 @@ public final class EkaRuntime {
           return new InstallResult(plan.kind, "卡带已安装到 N-Gage QD：" + source.getName(), false);
         case NGAGE2:
           if (profile != Profile.NOKIA_5320)
-            throw new IOException("N-Gage2 需要 Nokia 5320 / S60v3 固件；QD 运行一代卡带，未导入游戏数据");
+            throw new IOException("N-Gage2 仅支持 Nokia 5320 固件；E72i 已移除 N-Gage 平台，未导入游戏数据");
           progress(progress, "复制 N-Gage2 安装包", 0, 1);
-          InstallPackagePolicy.importNgage2(plan.payload, new File(root, "data/drives/e"));
-          // The shared E: inbox is intentional. Copy only; the user opens Games manually so its
+          InstallPackagePolicy.importNgage2(plan.payload, driveRoot('e'));
+          // Use the active device's E: inbox. Copy only; the user opens Games manually so its
           // own auto-installer handles the pending container. Never launch/reset the guest here.
           progress(progress, "N-Gage2 安装包已复制", 1, 1);
           return new InstallResult(plan.kind,
-              "安装包已复制到共享 E:\\n-gage\\，请手动启动 N-Gage 游戏平台以触发自动安装；复制不代表安装完成", false);
+              "安装包已复制到当前固件 E:\\n-gage\\，请手动启动 N-Gage 游戏平台以触发自动安装；复制不代表安装完成", false);
         default:
           throw new IOException("无法识别安装包类型");
       }
@@ -562,7 +567,8 @@ public final class EkaRuntime {
    */
   public synchronized App continueNgage2Installation() throws IOException {
     requireInitialized();
-    if (profile != Profile.NOKIA_5320) throw new IOException("请在 Nokia 5320 中继续 N-Gage2 安装");
+    if (profile != Profile.NOKIA_5320)
+      throw new IOException("请在 Nokia 5320 中继续 N-Gage2 安装");
     if (pendingNgage2Packages().isEmpty()) throw new IOException("E:\\n-gage 没有待安装的 .n-gage 文件");
     return new App(InstallPackagePolicy.NGAGE_CLIENT_UID, "N-Gage 游戏平台", false);
   }
@@ -572,7 +578,7 @@ public final class EkaRuntime {
     requireInitialized();
     ArrayList<File> result = new ArrayList<>();
     if (profile != Profile.NOKIA_5320) return Collections.unmodifiableList(result);
-    File[] roots = new File(root, "data/drives/e").listFiles();
+    File[] roots = driveRoot('e').listFiles();
     if (roots == null) throw new IOException("无法读取 N-Gage2 E: 驱动器");
     File directory = null;
     for (File candidate : roots) if (candidate.getName().equalsIgnoreCase("n-gage")) {
@@ -734,6 +740,16 @@ public final class EkaRuntime {
         throw new IOException("无法修复固件语言目录：" + original);
     }
     return lower;
+  }
+
+  private void installE72iDefaults() throws IOException {
+    try (InputStream cleanup = assets.open("presets/e72i-ngage-remove.files")) {
+      EkaFirmwareStore.removeE72iNgage(root, cleanup);
+    }
+    try (InputStream defaults = assets.open("presets/e72i-defaults.zip");
+         InputStream inventory = assets.open("presets/e72i-defaults.files")) {
+      EkaFirmwareStore.installE72iDefaults(root, defaults, inventory);
+    }
   }
 
   private void ensureE72iDeviceInstalled() throws IOException {

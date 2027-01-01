@@ -1839,7 +1839,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
       labels.add("游戏设置");
       callbacks.add(() -> push(selectedGame == null
           ? this::gameSettings : () -> gameTypeSettings(selectedGame.key.startsWith("java:"))));
-      labels.add("安装 SIS / Java / N-Gage");
+      labels.add(handset.isE71() ? "安装 SIS / Java" : "安装 SIS / Java / N-Gage");
       callbacks.add(() -> push(this::installationCenter));
       labels.add("刷新游戏");
       callbacks.add(
@@ -8723,7 +8723,8 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
             }
             rows.add(
                 new DeviceServices.Row(
-                    "安装 SIS / Java / N-Gage", "SIS / SISX / JAR / JAD / .n-gage / ZIP", "files"));
+                    handset.isE71() ? "安装 SIS / Java" : "安装 SIS / Java / N-Gage",
+                    handset.isE71() ? "SIS / SISX / JAR / JAD / ZIP" : "SIS / SISX / JAR / JAD / .n-gage / ZIP", "files"));
             handler.post(
                 () -> {
                   if (installedCatalogDestroyed || isDestroyed() || isFinishing()) return;
@@ -8763,7 +8764,8 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
   private void showRuntimeManager() {
     ArrayList<DeviceServices.Row> initialRows = new ArrayList<>();
     initialRows.add(new DeviceServices.Row("贪吃蛇", "内置游戏", "snake"));
-    initialRows.add(new DeviceServices.Row("安装 SIS / Java / N-Gage", "从文件管理安装游戏与程序", "files"));
+    initialRows.add(new DeviceServices.Row(handset.isE71() ? "安装 SIS / Java" : "安装 SIS / Java / N-Gage",
+        "从文件管理安装游戏与程序", "files"));
     folder("游戏", cachedGames == null ? initialRows : cachedGames, cachedGameIcons, this::openGame);
     currentPage = this::runtimeManager;
     watchInstalledCatalogPage(this::showRuntimeManager);
@@ -8958,22 +8960,22 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
   private void installationCenter() {
     ArrayList<DeviceServices.Row> rows = new ArrayList<>();
     rows.add(new DeviceServices.Row("选择 SIS / Java 安装包", "SIS / SISX / JAR / JAD", "package"));
-    rows.add(new DeviceServices.Row(handset.isQd() ? "安装 N-Gage 一代卡带" : "安装 N-Gage 2 游戏",
+    if (!handset.isE71()) rows.add(new DeviceServices.Row(handset.isQd() ? "安装 N-Gage 一代卡带" : "安装 N-Gage 2 游戏",
         handset.isQd() ? "ZIP · System → QD E:；无 System 时导入 apps"
             : ".n-gage / ZIP · 复制后手动打开游戏平台", "ngage"));
-    if (!handset.isQd()) rows.add(new DeviceServices.Row("查看 N-Gage 2 待安装包",
+    if (!handset.isQd() && !handset.isE71()) rows.add(new DeviceServices.Row("查看 N-Gage 2 待安装包",
         "检查 E:/n-gage，手动打开平台自动安装", "continue-ngage"));
     rows.add(new DeviceServices.Row("从内屏文件管理选择", "手机文件、已授权目录与当前设备模拟盘", "files"));
     rows.add(new DeviceServices.Row("从手机文件管理器选择", "Android 系统单文件授权，无需存储或媒体权限", "phone-picker"));
-    rows.add(new DeviceServices.Row("N-Gage 安装说明", handset.isQd()
+    if (!handset.isE71()) rows.add(new DeviceServices.Row("N-Gage 安装说明", handset.isQd()
         ? "当前 RH-29 / S60v1 / EKA1" : "当前 RM-409 / S60v3 / EKA2", "help"));
-    list("安装 SIS / Java / N-Gage", rows, row -> {
+    list(handset.isE71() ? "安装 SIS / Java" : "安装 SIS / Java / N-Gage", rows, row -> {
       if ("files".equals(row.key)) chooseInstallPackage();
       else if ("phone-picker".equals(row.key)) chooseInstallPackageFromPhone();
       else if ("continue-ngage".equals(row.key)) continueNgageInstall();
       else if ("help".equals(row.key)) notice("N-Gage 安装", handset.isQd()
           ? "当前使用 RH-29 N-Gage QD 固件，用户盘采用默认共享 C:/D:/E:。卡带 ZIP 中有 System 文件夹时，将它解压到 E: 盘根目录；没有 System 时识别 apps，放入 E:/system/apps。目录名不区分大小写。SIS 按当前固件安装；S60v3 / N-Gage 2 软件请切换 5320 机身。"
-          : "选择 .n-gage 或含安装包的 ZIP，文件会复制到 files/eka/data/drives/e/n-gage/。复制后请手动打开 N-Gage 游戏平台，进入平台后由它自动安装；宿主不再自动打开安装器。复制不代表安装完成，一代卡带请切换 N-Gage QD 机身。");
+          : "选择 .n-gage 或含安装包的 ZIP，文件会复制到当前固件的 E:/n-gage/。复制后请手动打开 N-Gage 游戏平台，进入平台后由它自动安装；宿主不再自动打开安装器。复制不代表安装完成，一代卡带请切换 N-Gage QD 机身。");
       else chooseInstallPackage();
     }, this::installationCenter);
     foot("选择", this::accept, "返回", this::back);
@@ -8992,7 +8994,7 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
           runtimePackageBusy = false;
           if (installedCatalogDestroyed || isDestroyed() || isFinishing() || runtime != eka) return;
           if (epoch == pageEpoch) notice("N-Gage 待安装包",
-              "files/eka/data/drives/e/n-gage/ 中有 " + pendingCount + " 个待安装包。\n\n"
+              "当前固件 E:/n-gage/ 中有 " + pendingCount + " 个待安装包。\n\n"
                   + (pendingCount == 0 ? "请先复制 .n-gage 文件。"
                       : "请手动打开 N-Gage 游戏平台，进入后由平台自动安装。"));
         });
@@ -9037,7 +9039,9 @@ public class MainActivity extends javax.microedition.shell.MicroActivity
 
   private void installPackage(DeviceServices.Row row) {
     base("安装程序", () -> installPackage(row));
-    textPage(row.title + "\n\nSIS / Java 安装到私有运行环境；N-Gage 一代卡带解压到 QD 独立 E: 盘，二代安装包复制后需手动打开 N-Gage 游戏平台。安装后的程序可在“游戏”文件夹运行。");
+    textPage(row.title + (handset.isE71()
+        ? "\n\nSIS / Java 安装到 E72i 私有运行环境。安装后的程序可在“游戏”文件夹运行。"
+        : "\n\nSIS / Java 安装到私有运行环境；N-Gage 一代卡带解压到 QD 独立 E: 盘，二代安装包复制后需手动打开 N-Gage 游戏平台。安装后的程序可在“游戏”文件夹运行。"));
     foot(
         "安装",
         () -> {

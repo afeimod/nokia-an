@@ -39,7 +39,7 @@ class MainActivity {
   void drain(){while(!pending.isEmpty())pending.remove().run();}
  }
  static final class Label {String text="";void setText(String s){text=s;}}
- static final class Handset {boolean qd;boolean isQd(){return qd;}}
+ static final class Handset {boolean qd,e71;boolean isQd(){return qd;}boolean isE71(){return e71;}}
  interface RowAction {void accept(DeviceServices.Row row);}
  static final class EkaRuntime {
   interface Progress {void update(String stage,long done,long total);}
@@ -75,6 +75,7 @@ class MainActivity {
  void list(String name,List<DeviceServices.Row> r,RowAction a,Runnable refresh){rows=r;rowAction=a;pageName=name;}
  void foot(String a,Runnable b,String c,Runnable d){}void accept(){}void back(){}
  void push(Runnable action){action.run();}void fileRoots(String s){}void chooseInstallPackage(){chooseCalls++;}
+ int phonePickerCalls;void chooseInstallPackageFromPhone(){phonePickerCalls++;}
  void notice(String t,String s){noticeTitle=t;noticeText=s;}
  void sheetContent(String t,String s,String[] labels,Runnable[] actions){sheetTitle=t;sheetText=s;sheetLabels=labels;sheetActions=actions;}
  void dismissOverlay(){}void base(String s,Runnable redraw){pageName=s;pageEpoch++;}void textPage(String s){text=s;}
@@ -117,13 +118,17 @@ public class Test {
  public static void main(String[] args)throws Exception{
   run("installation center offers manual pending check and no eager service/launch",()->{
    MainActivity h=new MainActivity();h.showInstallCenter();
-   check(h.rows.size()==5,"5320 installation menu entries");
+   check(h.rows.size()==6,"5320 installation menu entries");
    check(h.rows.stream().filter(r->r.key.equals("ngage")).findFirst().orElseThrow().detail.contains("手动打开"),"NG2 entry explains manual open");
    check(h.rows.stream().filter(r->r.key.equals("continue-ngage")).findFirst().orElseThrow().title.contains("待安装包"),"continue entry is inventory");
    check(h.worker.pending.isEmpty()&&h.eka.prepares==0&&h.eka.pendingReads==0,"showing menu has no runtime side effects");
    choose(h,"help");check(h.noticeText.contains("手动打开")&&h.noticeText.contains("复制不代表安装完成"),"help distinguishes copy and manual install");
    choose(h,"ngage");check(h.chooseCalls==1,"NG2 selection chooses file without launching");
-   h.handset.qd=true;h.showInstallCenter();check(h.rows.size()==4&&h.rows.stream().noneMatch(r->r.key.equals("continue-ngage")),"QD menu excludes NG2 continuation");
+   choose(h,"phone-picker");check(h.phonePickerCalls==1&&h.chooseCalls==1,"separate Android file picker");
+   h.handset.qd=true;h.showInstallCenter();check(h.rows.size()==5&&h.rows.stream().noneMatch(r->r.key.equals("continue-ngage")),"QD menu excludes NG2 continuation");
+   h.handset.qd=false;h.handset.e71=true;h.showInstallCenter();
+   check(h.rows.size()==3&&h.rows.stream().noneMatch(r->r.title.contains("N-Gage")),"E72i menu excludes all N-Gage actions");
+   check(h.pageName.equals("安装 SIS / Java"),"E72i installation title omits N-Gage");
   });
   run("NG2 foreground copy acknowledgement never launches",()->{
    MainActivity h=new MainActivity();begin(h,source(h,"game.n-gage"));finish(h);copied(h,"game.n-gage");

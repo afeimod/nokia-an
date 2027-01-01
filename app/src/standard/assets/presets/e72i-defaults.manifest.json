@@ -1,0 +1,53 @@
+{
+  "source_5320_sha256": "e32aa3a1b630d9206ed04b1127145f5e9b085d55dc22930f93f520ee061f78e9",
+  "font_files": 9,
+  "client_files": 0,
+  "ngage_cleanup_sha256": "159926d061b0aecd667fef2460ab19b077443019c628ecdd6c4fb2e70c0fa6b5",
+  "files": {
+    "data/drives/rm-530/c/resource/fonts/MHei18030C5.ttf": {
+      "source": "data/drives/c/resource/fonts/MHei18030C5.ttf",
+      "bytes": 2272184,
+      "sha256": "b3a8a52c9afd92205931ecf31c068231d8b6197456e8488f21ae8d3b2e389367"
+    },
+    "data/drives/z/rm-530/resource/fonts/heiseigoths60.ttf": {
+      "source": "data/drives/z/rm-409/resource/fonts/heiseigoths60.ttf",
+      "bytes": 3334360,
+      "sha256": "e84242ad12b7cdc0454acc354b121fda06edad15b6cd076b1caca42f76917a24"
+    },
+    "data/drives/z/rm-530/resource/fonts/nosnr60.ttf": {
+      "source": "data/drives/z/rm-409/resource/fonts/nosnr60.ttf",
+      "bytes": 3334360,
+      "sha256": "e84242ad12b7cdc0454acc354b121fda06edad15b6cd076b1caca42f76917a24"
+    },
+    "data/drives/z/rm-530/resource/fonts/nssb60.ttf": {
+      "source": "data/drives/z/rm-409/resource/fonts/nssb60.ttf",
+      "bytes": 3334360,
+      "sha256": "e84242ad12b7cdc0454acc354b121fda06edad15b6cd076b1caca42f76917a24"
+    },
+    "data/drives/z/rm-530/resource/fonts/nstsb60.ttf": {
+      "source": "data/drives/z/rm-409/resource/fonts/nstsb60.ttf",
+      "bytes": 3334360,
+      "sha256": "e84242ad12b7cdc0454acc354b121fda06edad15b6cd076b1caca42f76917a24"
+    },
+    "data/drives/z/rm-530/resource/fonts/s60sc.ccc": {
+      "source": "data/drives/z/rm-409/resource/fonts/s60sc.ccc",
+      "bytes": 2344856,
+      "sha256": "45a80845876312d6b9f469d40aa8f99a9c4a48764e4572dc0639cddc66addd3a"
+    },
+    "data/drives/z/rm-530/resource/fonts/s60snrb.ttf": {
+      "source": "data/drives/z/rm-409/resource/fonts/s60snrb.ttf",
+      "bytes": 3334360,
+      "sha256": "e84242ad12b7cdc0454acc354b121fda06edad15b6cd076b1caca42f76917a24"
+    },
+    "data/drives/z/rm-530/resource/fonts/s60tchk.ccc": {
+      "source": "data/drives/z/rm-409/resource/fonts/s60tchk.ccc",
+      "bytes": 2043264,
+      "sha256": "0f69763a02601a4179482d889342a7a80ee7f2b25d312e7b6ff63b7c6c5d7a30"
+    },
+    "data/drives/z/rm-530/resource/fonts/s60zdigi.ttf": {
+      "source": "data/drives/z/rm-409/resource/fonts/s60zdigi.ttf",
+      "bytes": 3334360,
+      "sha256": "e84242ad12b7cdc0454acc354b121fda06edad15b6cd076b1caca42f76917a24"
+    }
+  }
+}

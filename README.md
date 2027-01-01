@@ -136,7 +136,17 @@ QD 机身选用真实 RH-29 ROM / Z: 与设备元数据，提供独立待机和�
 “游戏 → 安装”按当前固件区分 N-Gage 两代：
 
 - **N-Gage 一代卡带仅供 QD 环境安装**：ZIP 内有 `System` 文件夹时，把它解压到默认 `files/eka/data/drives/e/`；没有 `System` 时识别 `apps`，放到 `files/eka/data/drives/e/system/apps/`。目录名不区分大小写，并复用目标现有大小写。安装前检查冲突，已有不同内容不会被静默覆盖；安装后刷新 QD 程序列表。
-- **N-Gage 二代仅供 5320 环境处理**：`.n-gage` 或其 ZIP 容器内的安装包复制到固定共享目录 `files/eka/data/drives/e/n-gage/`，随后提示手动打开 N-Gage 游戏平台，由平台自动安装。宿主不自动启动平台或 `ngiinstaller`。“查看 N-Gage 2 待安装包”仅检查数量并提示操作。复制只表示待安装，不表示游戏已经安装成功。
+- **N-Gage 二代仅供 5320 环境处理**：`.n-gage` 或其 ZIP 容器内的安装包复制到 5320 的 E:/n-gage/，随后提示手动打开 N-Gage 游戏平台，由平台自动安装。宿主不自动启动平台或 `ngiinstaller`。“查看 N-Gage 2 待安装包”仅检查数量并提示操作。复制只表示待安装，不表示游戏已经安装成功。E72i 已移除 N-Gage 平台，拒绝导入二代安装包。
+
+## 0.5 · E72i 中文字体与 N-Gage 清理
+
+版本为 **0.5（versionCode 51）**。
+
+- E71 使用的 E72i 固件首次准备时，直接以 5320 的 9 个字体文件覆盖同名字体，包含 Z:/resource/fonts 和 C:/resource/fonts；已有 E72i 安装也会在升级后首次准备时应用。
+- E72i 不再预装 N-Gage 平台、安装器、四款 N-Gage 游戏及其依赖。`e72i-defaults.zip` 仅包含 9 个中文字体文件，来源路径、大小及 SHA-256 记录在 `e72i-defaults.manifest.json`。
+- 覆盖升级后，下次准备 E72i 时按 `e72i-ngage-remove.files` 清理旧版移植的程序、资源、游戏数据与存档、SIS 安装记录、文件哈希及专属依赖，并删除平台私有目录、待安装包和相关持久化配置。清理在原生内核读取已有 E72i 前执行，成功后写入 `.e72i-ngage-removed-v1`；失败可重试，拒绝越界和符号链接。
+- E71 安装中心仅显示 SIS / Java 和文件选择入口，不再显示 N-Gage 安装、待安装包或说明入口。已有中文字体、其他 E72i 软件与文件、5320 / QD 内容保留。
+- 字体逐字节取自仓库内 5320 预置；ROM/RPKG 分片保持原文件。可运行 `python3 tools/build-e72i-defaults.py --check` 验证字体来源与清理清单。
 
 ## 0.3 · 游戏画面倍率与内屏输入
 
